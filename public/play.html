@@ -118,7 +118,9 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
     <div id="hostPick" style="display:none; flex-direction:column; gap:12px">
       <div class="title" style="font-size:22px">Pick a game</div>
       <div id="gameOpts" style="display:flex; flex-direction:column; gap:10px"></div>
+      <div id="tableSetupIntro" hidden><div class="party-art poker-setup-art" aria-hidden="true"><!--POKER_NIGHT--></div><div class="party-eyebrow">Texas Hold’em</div><h1 class="party-title">Set your table.</h1><p class="party-copy">Pick the stakes. Then deal everyone in.</p></div>
       <div id="tableOpts" style="display:flex; flex-direction:column; gap:8px"></div>
+      <button id="setupBack" class="ghost" hidden>‹ Choose another game</button>
       <div id="kartPrefs" style="display:none; flex-direction:column; gap:8px"></div>
       <div class="err" id="lobbyErr"></div>
     </div>
@@ -256,7 +258,8 @@ document.addEventListener('pointerdown', () => ac(), { passive: true });
 
 /* Lobby */
 $('gameOpts').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) send({ t: 'pick', game: b.dataset.g }); });
-$('startBtn').onclick = () => send({ t: 'start' });
+$('startBtn').onclick = () => send({ t: S && S.phase === 'setup' ? 'deal' : 'start' });
+$('setupBack').onclick = () => send({ t: 'menu' });
 $('againBtn').onclick = () => send({ t: 'start' });
 $('endBtn').onclick = () => { if (confirm('End the game for everyone?')) send({ t: 'quit' }); };
 $('tableOpts').addEventListener('click', (e) => {
@@ -612,8 +615,8 @@ function render(s, you) {
   $('meDot').style.background = you.color;
   $('meDot').textContent = you.name.charAt(0).toUpperCase();
   $('meName').textContent = you.name;
-  $('endBtn').style.display = you.isHost ? 'block' : 'none';
-  if (s.phase === 'lobby') renderLobby();
+  $('endBtn').style.display = you.isHost && s.phase === 'game' ? 'block' : 'none';
+  if (s.phase === 'lobby' || s.phase === 'setup') renderLobby();
   else if (s.phase === 'final') renderFinal();
   else if (s.g && s.g.kind === 'poker') renderPoker();
   else if (s.g && s.g.kind === 'kart') renderKart();
@@ -626,21 +629,27 @@ function renderLobby() {
   $('meInfo').textContent = `Room ${S.code}`;
   const host = S.players.find((p) => p.isHost);
   const game = S.games.find((g) => g.id === S.selected);
+  const setup = S.phase === 'setup';
+  $('gameOpts').hidden = setup;
+  $('tableSetupIntro').hidden = !setup;
+  $('setupBack').hidden = !setup;
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';
   $('startBtn').style.display = YOU.isHost ? 'block' : 'none';
   if (YOU.isHost) {
     $('gameOpts').innerHTML = S.games.map((g) => { const gi = KA.info(g.id); return `<button class="gameopt" data-g="${g.id}" aria-pressed="${g.id === S.selected}"><span class="pic">${KA.game(g.id)}</span><span data-g="${g.id}"><b data-g="${g.id}">${g.name}</b><span class="muted" data-g="${g.id}">${gi.tag || g.blurb} · ${gi.players || `${g.min}–${g.max} players`}</span></span></button>`; }).join('');
     const st = S.settings && S.settings[game.id];
-    $('tableOpts').innerHTML = game.options && st ? Object.entries(game.options).map(([k, vals]) =>
+    $('tableOpts').hidden = !setup;
+    $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>
       `<label>${OPT_LABEL[k]}</label><div class="opts">${vals.map((v) => `<button data-k="${k}" data-v="${v}" aria-pressed="${st[k] === v}">${optText(k, v)}</button>`).join('')}</div>`).join('') +
       (game.id === 'poker' ? '<div class="muted">Play money only — no real money involved.</div>' : '') : '';
     const n = S.players.filter((p) => p.connected).length;
-    $('startBtn').textContent = `Start ${game.name}`;
-    $('startBtn').disabled = n < game.min;
-    $('lobbyErr').textContent = n < game.min ? `Needs ${game.min}+ players — ${n} here` : S.notice || '';
+    $('startBtn').textContent = setup ? 'Deal the first hand' : `Start ${game.name}`;
+    const needsPlayers = n < game.min && (setup || game.id !== 'poker');
+    $('startBtn').disabled = needsPlayers;
+    $('lobbyErr').textContent = needsPlayers ? `Needs ${game.min}+ players — ${n} here` : S.notice || '';
   } else {
-    $('lobbyInfo').textContent = `${host ? host.name : 'The host'} is picking a game — ${game.name} selected` + (game.options ? ` (${settingsLine(game)})` : '');
+    $('lobbyInfo').textContent = setup ? `${host ? host.name : 'The host'} is setting up Texas Hold’em. ${settingsLine(game)}. You’ll be dealt in when the table is ready.` : `${host ? host.name : 'The host'} is picking a game — ${game.name} selected`;
   }
 }
 
@@ -676,7 +685,8 @@ function renderPoker() {
   if (!S || !S.g || S.g.kind !== 'poker') return;
   show('poker');
   const g = S.g, me = YOU.g;
-  $('meInfo').innerHTML = me.seated ? `${money(me.chips)} · <span style="color:${me.net > 0 ? '#5EE6C8' : me.net < 0 ? '#FF9F9F' : '#A9AEC8'}">net ${signed(me.net)}</span>` : '';
+  const seatNumber = g.seats.findIndex((seat) => seat.pid === YOU.id) + 1;
+  $('meInfo').innerHTML = me.seated ? `Seat ${seatNumber} · ${money(me.chips)} · <span style="color:${me.net > 0 ? '#5EE6C8' : me.net < 0 ? '#FF9F9F' : '#A9AEC8'}">net ${signed(me.net)}</span>` : '';
   const b = $('pkBanner');
   b.style.background = '#1A1D33'; b.style.color = '#F4F5FA';
   const turnSeat = g.seats.find((x) => x.turn);

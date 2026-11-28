@@ -317,6 +317,11 @@ The shipped menu portraits and item icons are rendered with Blender using `rende
 The simpler CPU scripts remain useful for geometry inspection; rebuilding them alone will replace the
 studio UI artwork, so rerun the Blender icon render and pack step before an art release.
 
+Poker setup happens after selecting **Start Texas Hold’em**: the host chooses the
+buy-in, blinds and rebuys, then taps **Deal the first hand**. The TV shows the table
+choices before any cards are dealt. During play, numbered seats and their bets
+surround the oval table; the phone shows its matching seat number.
+
 The server fetches the TV and phone pages from this repo at the commit in its `PAGES_REF` setting.
 After changing a page: `npm run build`, commit `web-dist/pages`, push, then set `PAGES_REF` to that commit.
 Server code changes still need a function deploy.

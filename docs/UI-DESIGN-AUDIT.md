@@ -4,6 +4,28 @@ Reviewed 2026-11-28. This covers the existing TV, phone, solo and art-viewer
 surfaces. There are two games in this repository: Kario Mart and play-money
 Texas Hold'em. No unrelated VTeam screens or data services are involved.
 
+## Poker and cover follow-up
+
+Bryan requested a better Kario Mart cover, a dedicated poker setup after selecting
+and starting the game, and players seated around the table instead of a roster.
+
+- `public/kart-cover.jpg` is an offline Blender render of the actual Mario, Luigi
+  and Peach kart meshes, lit together on a track. It replaces the tiny cartoon
+  cover on both TV and phone game pickers. Rebuild with `export-art-scenes.mjs`
+  and `scripts/render-kart-cover.py`; it is artwork, not a gameplay screenshot.
+- Poker now transitions lobby → setup → game. No poker engine, buy-in or deal
+  starts until the host confirms “Deal the first hand.” Stakes only change in
+  setup; choices survive returning to game selection. Invalid values, guest
+  changes and attempts to switch games from setup are rejected by the server.
+- TV setup shows the chosen stakes while the host configures them on their phone.
+- Two through twelve seats sit around an oval felt table in server seat order.
+  Each seat has its number, player name, stack, dealer/turn/winner state and last
+  action. Bets sit closer to the center at the matching seat angle, with matching
+  chip color and player label. The phone identifies its matching seat number.
+- Automated real-room and DOM checks cover this flow and 2–12 seat/bet placement.
+  Browser and device layout checks remain pending. Updated review scenes include
+  three players, a full twelve-player table, setup on phone/TV, and private cards.
+
 ## Design decisions
 
 The shared direction is a welcoming living-room arcade: midnight blue surfaces,
@@ -61,7 +83,7 @@ mode; B always overrides it. This supersedes the earlier two-button/pedal drafts
 
 Automated DOM fixtures execute the real phone/TV render functions, including
 joining, hosting, waiting, poker turn controls, hiding cards, menus, controller,
-results and connection states. They generate twelve static review scenes with
+results and connection states. They generate fifteen static review scenes with
 sample data and no live connections. They are previews, not device screenshots.
 The review helper uses the `jsdom` development dependency; it is not included
 in the production function or the game bundles.

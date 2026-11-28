@@ -54,12 +54,13 @@ if (which !== 'cycles') {
   send(phones[1], { t: 'pick', game: 'poker' }); await wait(100);
   console.log('non-host pick ignored ->', tv.last.s.selected);
   send(phones[0], { t: 'pick', game: 'poker' }); await wait(100);
+  send(phones[0], { t: 'start' }); await wait(100); // open the table setup
   send(phones[0], { t: 'set', game: 'poker', key: 'buyIn', value: 100 });
   send(phones[0], { t: 'set', game: 'poker', key: 'blinds', value: '5/10' });
   send(phones[0], { t: 'set', game: 'poker', key: 'buyIn', value: 12345 }); // invalid: ignored
   await wait(100);
   console.log('settings:', JSON.stringify(tv.last.s.settings.poker));
-  send(phones[0], { t: 'start' });
+  send(phones[0], { t: 'deal' });
   const t0 = Date.now();
   while (tv.last.s.phase !== 'final' && Date.now() - t0 < 25000) await wait(200);
   if (tv.last.s.phase !== 'final') { send(phones[0], { t: 'quit' }); await wait(300); }

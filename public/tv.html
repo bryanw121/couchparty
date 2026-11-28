@@ -189,17 +189,21 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   </div>
 </div>
 
+<div id="pokerSetup" class="screen">
+  <div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Texas Hold’em · Table setup</div></div>
+  <div class="tv-table-setup"><div class="party-art" aria-hidden="true"><!--POKER_NIGHT--></div><div><div class="party-eyebrow">Make it your table</div><h1>Good friends.<br>Questionable bluffs.</h1><p class="party-copy" id="pkSetupHost"></p><div class="table-stakes" id="pkSetupStakes"></div><p class="muted" id="pkSetupPlayers"></p></div></div>
+</div>
 <div id="poker" class="screen">
   <div class="row between">
     <div class="logo">Card Club · <span id="pkStreet">Preflop</span></div>
     <div class="muted" style="font-size:1rem" id="pkBlinds"></div>
   </div>
-  <div class="felt">
+  <div class="poker-arena" id="pkArena"><div class="felt">
     <div style="font-size:1.4rem; font-weight:800; margin-bottom:0.8rem" id="pkPot"></div>
     <div id="pkBoard"></div>
     <div style="font-size:1.3rem; font-weight:800; margin-top:0.8rem; color:#FFE08A; min-height:1.6rem" id="pkWin"></div>
   </div>
-  <div class="seats" id="pkSeats"></div>
+  <div class="seats" id="pkSeats"></div><div id="pkBets" class="table-bets"></div></div>
 </div>
 
 <div id="kart" class="screen" style="padding:0">
@@ -376,6 +380,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
+    else if (s.phase === 'setup') renderPokerSetup(s);
     else if (s.phase === 'final') renderFinal(s);
     else if (s.g && s.g.kind === 'poker') renderPoker(s.g);
     else if (s.g && s.g.kind === 'kart') renderKart(s.g);
@@ -670,6 +675,13 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     CELE.timer = setTimeout(function () { el.className = ''; el.innerHTML = ''; }, monster ? 4200 : big ? 3200 : 1700);
   }
   window.CPCelebrate = function (g) { CELE.key = ''; show('poker'); celebrate(g); }; // for testing
+  function renderPokerSetup(s) {
+    show('pokerSetup');
+    var host = s.players.filter(function (p) { return p.isHost; })[0], st = s.settings.poker;
+    $('pkSetupHost').textContent = (host ? host.name : 'The host') + ' is choosing the stakes on their phone. Cards stay on your phones.';
+    $('pkSetupStakes').innerHTML = '<div><small>BUY-IN</small><b>' + money(st.buyIn) + '</b></div><div><small>BLINDS</small><b>' + esc(st.blinds) + '</b></div><div><small>REBUYS</small><b>' + (st.rebuys ? 'On' : 'Off') + '</b></div>';
+    $('pkSetupPlayers').textContent = s.players.filter(function (p) { return p.connected; }).length + ' players ready · Play money';
+  }
   function renderPoker(g) {
     show('poker');
     lastPhase = 'poker';
@@ -686,21 +698,23 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     $('pkWin').textContent = win;
     var winIds = {}; for (i = 0; i < g.winners.length; i++) winIds[g.winners[i].pid] = 1;
     html = '';
-    var turnSeat = null;
+    var turnSeat = null, bets = '';
     for (i = 0; i < g.seats.length; i++) {
       var s = g.seats[i], cls = 'seat' + (s.turn ? ' turn' : '') + (winIds[s.pid] ? ' win' : '') + ((s.folded && s.dealt) || !s.dealt || s.cashed ? ' out' : '');
       if (s.turn) turnSeat = s;
       var note = s.turn ? 'Thinking… <span class="gold" id="pkTimer"></span>' : esc(s.last || '');
       if (s.cards) note = card(s.cards[0], true) + card(s.cards[1], true) + ' <span style="font-size:0.9rem">' + esc(s.hand) + '</span>';
-      html += '<div class="' + cls + '"><div class="row between" style="font-size:1.15rem;font-weight:800"><span style="color:' + s.color + '">' + esc(s.name) + (s.dealer ? '<span class="dbtn">D</span>' : '') + '</span><span>' + money(s.chips) + '</span></div>' +
-        '<div style="font-size:0.85rem;font-weight:700;text-align:right;color:' + netColor(s.net) + '">net ' + signed(s.net) + '</div>' +
-        '<div class="muted" style="font-size:0.95rem;margin-top:0.4rem">' + note + '</div>' +
-        (s.bet ? '<div style="font-size:0.95rem;margin-top:0.3rem;color:#FFE08A;font-weight:700">Bet ' + money(s.bet) + '</div>' : '') +
-        (s.away ? '<div class="muted" style="font-size:0.85rem">Disconnected</div>' : '') + '</div>';
+      var angle = -Math.PI / 2 + i * Math.PI * 2 / g.seats.length;
+      var x = Math.cos(angle), y = Math.sin(angle);
+      html += '<div class="' + cls + '" data-seat="' + (i + 1) + '" style="left:' + (50 + 42 * x).toFixed(2) + '%;top:' + (50 + 38 * y).toFixed(2) + '%">' +
+        '<div class="seat-heading"><span class="seat-number" style="background:' + s.color + '">' + (i + 1) + '</span><b>' + esc(s.name) + '</b>' + (s.dealer ? '<span class="dbtn">D</span>' : '') + '</div>' +
+        '<div class="seat-stack">' + money(s.chips) + '<small style="color:' + netColor(s.net) + '"> ' + signed(s.net) + '</small></div>' +
+        '<div class="seat-note muted">' + note + '</div>' + (s.away ? '<div class="muted seat-note">Disconnected</div>' : '') + '</div>';
+      if (s.bet) bets += '<div class="table-bet" data-seat="' + (i + 1) + '" style="left:' + (50 + 29 * x).toFixed(2) + '%;top:' + (50 + 24 * y).toFixed(2) + '%"><i style="--chip:' + s.color + '"></i><span>' + money(s.bet) + '</span><small>' + esc(s.name) + '</small></div>';
     }
     $('pkSeats').innerHTML = html;
-    $('pkSeats').className = 'seats' + (g.seats.length > 8 ? ' many' : '');
-    var felt = document.querySelector('#poker .felt'); if (felt) felt.className = 'felt' + (g.seats.length > 8 ? ' many' : '');
+    $('pkBets').innerHTML = bets;
+    $('pkArena').className = 'poker-arena' + (g.seats.length > 8 ? ' many' : '');
     if (tick) clearInterval(tick);
     if (turnSeat) {
       var ends = Date.now() + g.turnEndsIn;

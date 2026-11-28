@@ -72,9 +72,12 @@ check(tv.last?.s.players.length === 3, 'TV on A sees all 3 players (2 joined thr
 check(phones[1].msgs.some((m) => m.t === 'joined'), 'phone on B got its join confirmation');
 check(phones[2].last?.s.players.length === 3, 'phone on B gets live state');
 
+phones[0].send({ t: 'start' }); // open poker setup
+await wait(300);
+check(tv.last?.s.phase === 'setup', 'poker setup is shared across copies before dealing');
 phones[0].send({ t: 'set', game: 'poker', key: 'blinds', value: '5/10' });
 await wait(300);
-phones[0].send({ t: 'start' });
+phones[0].send({ t: 'deal' });
 const t0 = Date.now();
 let hands = 0;
 while (Date.now() - t0 < 20000) { hands = tv.last?.s.g?.hands || hands; if (hands >= 15) break; await wait(200); }
@@ -116,7 +119,9 @@ let polling = true;
 (async () => { let i = 0; while (polling) { await pollOnce(i++ % 2 ? A : B); } })();
 await wait(1500);
 check(roku.state?.players.length === 2, 'HTTP TV sees both players');
-await call(A, 'key?tv=' + tvId + '&k=ok', 'POST'); // OK on the remote starts the game
+await call(A, 'key?tv=' + tvId + '&k=ok', 'POST'); // first OK opens poker setup
+await wait(500);
+await call(A, 'key?tv=' + tvId + '&k=ok', 'POST'); // second OK deals with the chosen stakes
 const t1 = Date.now();
 while (Date.now() - t1 < 15000 && !((roku.state?.g?.hands || 0) >= 8)) await wait(200);
 check((roku.state?.g?.hands || 0) >= 8, `HTTP TV game running: ${roku.state?.g?.hands} hands, ${roku.fx} sounds`);

@@ -31,7 +31,7 @@ function createRoom(code) {
     code: code || makeCode(),
     tvs: new Set(),
     players: new Map(),
-    phase: 'lobby', // lobby | game | final
+    phase: 'lobby', // lobby | setup | game | final
     selected: 'poker',
     settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS } }, // table options the host picks per game
     game: null,
@@ -106,6 +106,13 @@ function broadcast(room) {
 function startGame(room, id) {
   const mod = GAMES[id || room.selected];
   if (!mod || room.phase === 'game') return;
+  if (mod.meta.id === 'poker' && room.phase === 'lobby') {
+    room.selected = mod.meta.id;
+    room.phase = 'setup';
+    room.results = null;
+    broadcast(room);
+    return;
+  }
   const n = [...room.players.values()].filter((p) => p.connected).length;
   if (n < mod.meta.min) {
     room.notice = `${mod.meta.name} needs at least ${mod.meta.min} players`;
@@ -158,7 +165,9 @@ function tvKey(room, key) {
       room.selected = GAME_LIST[(i + (key === 'right' ? 1 : GAME_LIST.length - 1)) % GAME_LIST.length].id;
       broadcast(room);
     } else if (key === 'ok') startGame(room);
-  } else if (room.phase === 'final' && key === 'ok') backToLobby(room);
+  } else if (room.phase === 'setup' && key === 'ok') startGame(room);
+  else if (room.phase === 'setup' && key === 'back') backToLobby(room);
+  else if (room.phase === 'final' && key === 'ok') backToLobby(room);
   else if (room.phase === 'game' && room.game && room.game.tvKey) room.game.tvKey(key);
 }
 
@@ -219,12 +228,15 @@ export function handleSocket(ws) {
     const isHost = hostId(room) === me.id;
 
     if (m.t === 'pick' && isHost && room.phase === 'lobby' && GAMES[m.game]) { room.selected = m.game; broadcast(room); return; }
-    if (m.t === 'set' && isHost && room.phase === 'lobby') {
+    if (m.t === 'set' && isHost && (room.phase === 'lobby' || room.phase === 'setup')) {
+      if (m.game === 'poker' && room.phase !== 'setup') return;
+      if (room.phase === 'setup' && m.game !== room.selected) return;
       const opts = GAME_LIST.find((g) => g.id === m.game)?.options;
       if (opts && opts[m.key] && opts[m.key].includes(m.value)) { room.settings[m.game][m.key] = m.value; broadcast(room); }
       return;
     }
     if (m.t === 'start' && isHost) { if (room.phase === 'lobby') startGame(room, m.game); else if (room.phase === 'final') backToLobby(room); return; }
+    if (m.t === 'deal' && isHost && room.phase === 'setup') { startGame(room, room.selected); return; }
     if (m.t === 'quit' && isHost && room.phase === 'game' && room.game) { room.game.quit ? room.game.quit() : backToLobby(room); return; }
     if (m.t === 'menu' && isHost && room.phase !== 'game') { backToLobby(room); return; }
     if (room.phase === 'game' && room.game) room.game.input(me, m);
