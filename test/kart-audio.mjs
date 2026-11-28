@@ -28,7 +28,7 @@ class Audio {
   constructor(url){this.url=url;this.paused=true;this.currentTime=0;this.plays=0;tracks.push(this);}
   play(){this.paused=false;this.plays++;return Promise.resolve();} pause(){this.paused=true;} load(){}
 }
-const fixture = {Audio, MUSIC_BASE:'https://example.test/audio/',AUDIO_BASE:'https://example.test/',$:id=>nodes[id]||(nodes[id]={style:{}})};
+const fixture = {Audio,setInterval:()=>1,clearInterval(){}, MUSIC_BASE:'https://example.test/audio/',AUDIO_BASE:'https://example.test/',$:id=>nodes[id]||(nodes[id]={style:{}})};
 vm.createContext(fixture);
 const block=tv.slice(tv.indexOf("  var musicWant ="),tv.indexOf('  var FX ='));
 vm.runInContext(block,fixture);

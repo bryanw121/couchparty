@@ -26,7 +26,9 @@
     "test:kart-driver-voices": "node test/kart-driver-voices.mjs",
     "build:driver-voice-preview": "node scripts/render-driver-voice-preview.mjs",
     "test:party-flow": "node test/party-flow.mjs",
-    "test:party-ui": "node test/party-ui.mjs"
+    "test:party-ui": "node test/party-ui.mjs",
+    "build:menu-music": "node scripts/render-menu-theme.mjs",
+    "test:menu-music": "node test/menu-music.mjs"
   },
   "keywords": [],
   "author": "",
@@ -36,6 +38,7 @@
     "three": "^0.185.1"
   },
   "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@napi-rs/canvas": "^1.2.1",
     "esbuild": "^0.28.2",
     "jsdom": "^20.0.3",

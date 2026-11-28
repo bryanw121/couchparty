@@ -9,8 +9,14 @@ Play-money Texas Hold'em and Kario Mart for the TV, with everyone's phone as a c
 
 1. Open the link in the TV's browser. Press **OK** once on the remote to turn on sound and music.
 2. Everyone scans the QR code, types a name and picks a color.
-3. The first player to join is the host. The host picks table options (buy-in, blinds, rebuys) on their phone and taps **Start**.
-4. At the end, the TV shows the play-money ledger. Press OK, or the host taps **Back to menu**.
+3. The first player to join is the host. Choose a game, open it, then configure its settings. For poker, finish with **Deal the first hand**.
+4. At the end, the TV shows the results. Press OK, or the host taps **Back to menu**.
+
+The home and Kario Mart setup share **“Come On In,”** an original 69-second
+piano/marimba menu theme. Poker and victory music fade in smoothly; races stop
+menu music immediately. Rebuild with `npm run build:menu-music` and verify the
+score/playback lifecycle with `npm run test:menu-music`. Music plays on the TV,
+so connected phones do not create overlapping copies.
 
 ## Texas Hold'em (2-12 players, play money only)
 

@@ -33,6 +33,15 @@ and starting the game, and players seated around the table instead of a roster.
 
 ## Design decisions
 
+Menu audio follow-up: added the original 69-second instrumental “Come On In” to
+TV home and Kario Mart setup, replacing the earlier chiptune menu recordings.
+The first TV interaction enables playback. Switching setup screens preserves
+position; poker/victory tracks crossfade over 720 ms. Race starts stop all menu
+tracks and cancel fades, and race key presses cannot restart menu music.
+PCM checks cover clipping/finite samples, stereo mix, every bar and loop bounds;
+playback fixtures cover the interaction gate and transition lifecycle. Listening
+and musical balance on real TV speakers/headphones remain user review tasks.
+
 The shared direction is a welcoming living-room arcade: midnight blue surfaces,
 warm cream text, mint actions, muted rose and gold accents, rounded panels,
 deliberate spacing and original room/card artwork. Artwork supports joining and

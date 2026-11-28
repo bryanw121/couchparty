@@ -1,5 +1,20 @@
 # Music
 
+## Original main-menu theme
+
+`main-menu.mp3` — **“Come On In”**, an original 68.57-second, 112 BPM stereo
+instrumental composed and rendered for CouchParty. Warm piano, marimba melody,
+rounded bass, light rim/hat percussion and a small stereo room. No vocals,
+third-party recordings or Nintendo melodies/samples. The track uses the original
+instrument synthesis in `web/kart/game/instruments.ts` and the score/mix in
+`scripts/menu-theme-score.mjs`. Rebuild with `npm run build:menu-music`.
+
+It plays on the TV home, game picker, Kario Mart setup and poker table setup after
+the first local click or remote/key press. Moving between the home and kart menus
+keeps the theme playing. Poker and victory music crossfade in over 720 ms.
+Race starts stop menu audio immediately. Old `lobby.mp3` and `kart-menu.mp3` are
+retained as legacy files but are no longer the main-menu tracks.
+
 ## Victory music — CC BY 3.0
 
 `kart-victory.mp3` — **“Victory!”**, composed, performed, mixed and mastered by **Viktor Kraus**.
