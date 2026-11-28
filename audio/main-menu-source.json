@@ -1,0 +1,12 @@
+{
+  "title": "Jazzy blues",
+  "artist": "LushoGames",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "sourceUrl": "https://opengameart.org/content/jazzy-blues",
+  "downloadUrl": "https://opengameart.org/sites/default/files/blues_0.mp3",
+  "sha256": "9e410244ba3bf767b57a97564a3886fada87661ec51346329f0c2b3435fe9858",
+  "bytes": 2103507,
+  "sourceChecked": "2026-11-28",
+  "changes": "Original MP3 bytes unchanged; stored as main-menu.mp3. Playback loops at a reduced volume."
+}

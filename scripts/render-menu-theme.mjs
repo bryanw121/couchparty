@@ -14,6 +14,6 @@ function mp3(seconds,kbps){
   parts.push(Buffer.from(encoder.encodeBuffer(l,r)));
  }parts.push(Buffer.from(encoder.flush()));return Buffer.concat(parts);
 }
-fs.writeFileSync('audio/main-menu.mp3',mp3(theme.seconds,160));
-fs.writeFileSync('dist/main-menu-preview.mp3',mp3(17.15,96));
-console.log(THEME.title+': '+theme.seconds.toFixed(2)+'s stereo, '+THEME.bpm+' BPM, peak '+theme.peak.toFixed(3)+', RMS '+theme.rms.toFixed(3)+'. Rendered full menu track and listening preview.');
+fs.writeFileSync('dist/original-menu-study.mp3',mp3(theme.seconds,160));
+fs.writeFileSync('dist/original-menu-study-preview.mp3',mp3(17.15,96));
+console.log(THEME.title+': '+theme.seconds.toFixed(2)+'s stereo, '+THEME.bpm+' BPM, peak '+theme.peak.toFixed(3)+', RMS '+theme.rms.toFixed(3)+'. Rendered an archived composition study; the active licensed track is unchanged.');

@@ -1,19 +1,25 @@
 # Music
 
-## Original main-menu theme
+## Main-menu music — CC0 1.0
 
-`main-menu.mp3` — **“Come On In”**, an original 68.57-second, 112 BPM stereo
-instrumental composed and rendered for CouchParty. Warm piano, marimba melody,
-rounded bass, light rim/hat percussion and a small stereo room. No vocals,
-third-party recordings or Nintendo melodies/samples. The track uses the original
-instrument synthesis in `web/kart/game/instruments.ts` and the score/mix in
-`scripts/menu-theme-score.mjs`. Rebuild with `npm run build:menu-music`.
+`main-menu.mp3` — **“Jazzy blues” by LushoGames**, recorded in 2009.
+Source: https://opengameart.org/content/jazzy-blues
+Original file: https://opengameart.org/sites/default/files/blues_0.mp3
+License listed by the creator: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+Source and license checked 2026-11-28. Original MP3 bytes are included unchanged;
+only the filename and playback volume differ. Courtesy credit appears on the TV.
+`main-menu-source.json` records provenance and the SHA-256 digest. Restore the
+verified download with `npm run build:menu-music`; ordinary builds work offline.
 
 It plays on the TV home, game picker, Kario Mart setup and poker table setup after
 the first local click or remote/key press. Moving between the home and kart menus
 keeps the theme playing. Poker and victory music crossfade in over 720 ms.
 Race starts stop menu audio immediately. Old `lobby.mp3` and `kart-menu.mp3` are
 retained as legacy files but are no longer the main-menu tracks.
+
+The earlier original “Come On In” composition is an archived study. Its score is
+retained in `scripts/menu-theme-score.mjs`; `npm run build:menu-music-study`
+renders only to `dist/` and cannot overwrite the active licensed recording.
 
 ## Victory music — CC BY 3.0
 

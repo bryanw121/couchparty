@@ -33,12 +33,14 @@ and starting the game, and players seated around the table instead of a roster.
 
 ## Design decisions
 
-Menu audio follow-up: added the original 69-second instrumental “Come On In” to
-TV home and Kario Mart setup, replacing the earlier chiptune menu recordings.
+Menu audio follow-up: TV home and Kario Mart setup now use “Jazzy blues” by
+LushoGames (CC0, OpenGameArt), replacing the initial procedural menu study.
+Source URL, license and original-file digest are recorded in the music credits
+and `audio/main-menu-source.json`; the recording is stored unchanged in the repo.
 The first TV interaction enables playback. Switching setup screens preserves
 position; poker/victory tracks crossfade over 720 ms. Race starts stop all menu
 tracks and cancel fades, and race key presses cannot restart menu music.
-PCM checks cover clipping/finite samples, stereo mix, every bar and loop bounds;
+Asset checks verify the original recording's bytes/digest and credits;
 playback fixtures cover the interaction gate and transition lifecycle. Listening
 and musical balance on real TV speakers/headphones remain user review tasks.
 
