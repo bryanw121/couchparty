@@ -23,7 +23,7 @@ Texas Hold'em for the TV with play money. The TV shows the game, everyone's phon
 
 ## Audio
 
-Recorded sounds stream from the public `bryanw121/couchparty-audio` repo through jsDelivr; if they can't load, the TV falls back to synthesized sounds.
+Recorded sounds and music live in `audio/` and are served through `/game-assets/audio/`; if they can't load, the TV falls back to synthesized sounds.
 
 - Card sounds: [Casino Audio](https://kenney.nl/assets/casino-audio) by Kenney, CC0.
 - Music: "Airport Lounge" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (credited on screen).
