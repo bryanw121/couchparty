@@ -1,6 +1,6 @@
 # CouchParty
 
-Texas Hold'em for the TV with play money. The TV shows the game, everyone's phone is the controller. No app installs, no accounts.
+Play-money Texas Hold'em and Kario Mart for the TV, with everyone's phone as a controller. No app installs, no accounts.
 
 **Live:** https://is.gd/couchpartytv
 (redirects to https://br-raspy-feather-bdoyz6f3-couchparty.compute.c-8.us-east-2.aws.neon.tech/, a Neon Function in the `couchparty` Neon project)
@@ -12,7 +12,7 @@ Texas Hold'em for the TV with play money. The TV shows the game, everyone's phon
 3. The first player to join is the host. The host picks table options (buy-in, blinds, rebuys) on their phone and taps **Start**.
 4. At the end, the TV shows the play-money ledger. Press OK, or the host taps **Back to menu**.
 
-## Texas Hold'em (2-8 players, play money only)
+## Texas Hold'em (2-12 players, play money only)
 
 - Host options: buy-in $100 / $200 / $500, blinds $1/$2, $2/$5 or $5/$10, rebuys on/off.
 - Your two cards show only on your phone (tap them to hide). On your turn your phone pings and buzzes: Fold, Check/Call, or Raise (min, half pot, pot, all in, or the slider). 30 seconds per turn.
@@ -112,11 +112,15 @@ Without `DATABASE_URL` (local `npm start`) everything stays in memory. Test with
 
 ### Holistic review and follow-up improvements
 
-Phone controls now default to a floating joystick on the left, with full-width B/Item and A/Drift
-touch zones on the right and a separate Brake/Reverse strip. The circular letters are visual
-markers; the entire rectangular zones accept touches. Moving the steering thumb down never
-brakes. Each gesture keeps its own pointer until release/cancel, and vibration feedback is
-used where the browser supports it. Same-device play uses the same layout and floating origin.
+Phone controls use the approved four-circle diamond: top X/Drift, right A/Drive,
+bottom B/Brake or reverse, left Y/Item. The circular joystick floats from the initial
+touch and moves radially. Braking belongs to B; vertical thumb movement only steers.
+Auto acceleration is configured before the race. The phone and same-device modes
+share the controller stylesheet and retain independent pointer ownership.
+
+The broader design refresh and screen inventory are documented in
+[the UI audit](docs/UI-DESIGN-AUDIT.md). It is prepared for review; substantial
+changes require explicit approval before deployment.
 
 This pass reviewed setup/joining, controller input, driving recovery, power-ups, race clocks/results,
 audio controls and graphics lifecycle. Findings were prioritized by player impact and reproducibility:

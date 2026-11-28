@@ -41,86 +41,7 @@ button { font-family: inherit; cursor: pointer; }
 /* No double-tap or pinch zoom anywhere on the controller */
 html, body, button, .kstick, .kpads { touch-action: manipulation; }
 .kstick, .kbtn2 { touch-action: none; }
-/* Kart */
-#kart.on { position: fixed; inset: 0; padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: #0E1020; z-index: 5; }
-.kc { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.kbar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.kplace { font-size: 34px; font-weight: 900; color: #FFC83D; line-height: 1; font-style: italic; }
-.ktm { position: relative; width: 90px; height: 10px; border-radius: 5px; background: #23284A; }
-.ktm i { position: absolute; top: -5px; left: 50%; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #F4F5FA; }
-.kpill { height: 40px; padding: 0 14px; border-radius: 999px; border: 2px solid #3A3F63; background: #1A1D33; color: #C9CDE6; font: 800 14px Inter, sans-serif; touch-action: none; }
-.kpill.on { background: #3A3F63; }
-.kpill.hot { border-color: #FFC83D; color: #FFC83D; }
-.kpads { flex: 1; display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; min-height: 0; }
-.kzone { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-.kpad { flex: 1; min-height: 70px; border-radius: 26px; border: 0; color: #0E1020; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: italic 900 30px 'Space Grotesk', Inter, sans-serif; user-select: none; -webkit-user-select: none; }
-.kpad small { font: 700 13px Inter, sans-serif; opacity: .75; font-style: normal; }
-.kpad.on { filter: brightness(1.25); transform: scale(0.98); }
-.kpad.drift { background: linear-gradient(160deg, #a9c4ff, #6f95f2); }
-.kpad.gas { background: linear-gradient(160deg, #7ff0d6, #3fcfae); flex: 0.7; }
-.kpad.item { flex-direction: row; gap: 14px; background: #1A1D33; color: #F4F5FA; border: 3px solid #3A3F63; font-size: 22px; }
-.kpad.item.has { border-color: #FFC83D; box-shadow: 0 0 0 4px rgba(255,200,61,.18); }
-.kpad.item.rolling { border-color: #FFC83D; animation: kroll .3s infinite alternate; }
-@keyframes kroll { to { box-shadow: 0 0 0 8px rgba(255,200,61,.25); } }
-.kpad.item .lbl { display: flex; flex-direction: column; align-items: flex-start; }
-.kpad.item small { color: #A9AEC8; opacity: 1; }
-.kstick { container-type: size; position: relative; flex: 1; min-height: 110px; border-radius: 28px; background: #1A1D33; border: 2px solid #3A3F63; touch-action: none; overflow: hidden; }
-.kstick .track { position: absolute; left: 12%; right: 12%; top: 50%; height: 10px; margin-top: -5px; border-radius: 5px; background: #23284A; }
-.kstick .knob { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #F4F5FA, #A9AEC8); box-shadow: 0 6px 14px rgba(0,0,0,.45); transition: transform .12s; }
-.kstick.held .knob { transition: none; }
-.kstick .hint { position: absolute; bottom: 10px; width: 100%; text-align: center; font-size: 13px; color: #6B7194; }
-.kc.tiltmode .kstick, .kc.tiltmode ~ * .kstick { display: none; }
-.kc:not(.tiltmode) #kRecenter, .kc:not(.tiltmode) #kTiltMeter, .kc:not(.tiltmode) #kTiltBtn { display: none !important; }
-.kmode { display: flex; background: #1A1D33; border-radius: 999px; padding: 3px; border: 2px solid #3A3F63; }
-.kmode button { border: 0; background: transparent; color: #A9AEC8; font: 800 14px Inter, sans-serif; padding: 8px 14px; border-radius: 999px; min-height: 36px; }
-.kmode button[aria-pressed="true"] { background: #FFC83D; color: #0E1020; }
-@media (orientation: portrait) {
-  .kpads { grid-template-columns: 1fr; grid-template-rows: 1.1fr 1fr; }
-  .kbar { flex-wrap: wrap; }
-}
-.steerpick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-
-/* Gamepad face buttons */
-.kface { position: relative; min-height: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "item" "drift"; gap: 12px; }
-/* Big rounded pads that fill the screen, so they're easy to hit without looking */
-.kbtn2 { position: relative; width: 100%; height: 100%; min-height: 0; border-radius: 26px; border: 0; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #0E1020; font: italic 900 22px 'Space Grotesk', Inter, sans-serif; box-shadow: inset 0 -7px 0 rgba(0,0,0,.25), 0 6px 14px rgba(0,0,0,.4); user-select: none; -webkit-user-select: none; overflow: hidden; }
-.kbtn2.on { filter: brightness(1.25); box-shadow: inset 0 4px 0 rgba(0,0,0,.25); transform: scale(.97); }
-.kbtn2.item { grid-area: item; background: #1A1D33; color: #F4F5FA; border: 4px solid #3A3F63; }
-.kbtn2.item.has { border-color: #FFC83D; }
-.kbtn2.item.rolling { border-color: #FFC83D; animation: kroll .3s infinite alternate; }
-.kbtn2.item .ic { width: auto; height: 46%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.kbtn2.item .ic span { width: 100% !important; height: 100% !important; }
-.kbtn2.item .lb { font-size: 15px; pointer-events: none; }
-.kbtn2.item .ic:empty { display: none; }
-.kbtn2.item .ic:empty + .lb { font-size: 28px; color: #6B7194; }
-.kbtn2.item .half { position: absolute; left: 0; right: 0; height: 50%; display: flex; justify-content: center; font: 800 12px Inter, sans-serif; font-style: normal; letter-spacing: .04em; color: #A9AEC8; pointer-events: none; transition: background .1s; }
-.kbtn2.item:not(.dir) .half { display: none; }
-.kbtn2.item .half.top { top: 0; align-items: flex-start; padding-top: 6px; border-bottom: 2px dashed rgba(169,174,200,.25); }
-.kbtn2.item .half.bot { bottom: 0; align-items: flex-end; padding-bottom: 6px; }
-.kbtn2.item.aim-front .half.top, .kbtn2.item.aim-back .half.bot { background: rgba(255,200,61,.22); color: #FFC83D; }
-.kbtn2.gas { grid-area: drive; display: none; background: linear-gradient(160deg, #7ff0d6, #3fcfae); font-size: 30px; }
-.kbtn2.gas .rev { position: absolute; left: 0; right: 0; bottom: 0; height: 26%; display: flex; align-items: center; justify-content: center; font: 800 13px Inter, sans-serif; font-style: normal; color: #0E1020; background: #ffb4b4; pointer-events: none; }
-.kbtn2.gas.rev-on .rev { background: #f05b5b; color: #fff; }
-.kbtn2.drift { grid-area: drift; background: linear-gradient(160deg, #a9c4ff, #6f95f2); font-size: 32px; }
-.kitemhint { position: absolute; left: 0; right: 0; top: -18px; text-align: center; font: 700 12px Inter, sans-serif; color: #A9AEC8; pointer-events: none; }
-.kstick .base { position: absolute; left: 50%; top: 46%; width: min(86cqw, 80cqh, 260px); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle at 50% 45%, #2b3166 0%, #1c2046 60%, #141734 100%); border: 3px solid #3A3F63; box-shadow: inset 0 6px 18px rgba(0,0,0,.55), 0 0 0 6px rgba(255,255,255,.03); }
-.kstick .ring { position: absolute; inset: 14%; border-radius: 50%; border: 2px solid rgba(143,180,255,.18); }
-.kstick .arrow { position: absolute; top: 50%; width: 0; height: 0; margin-top: -10px; border-top: 10px solid transparent; border-bottom: 10px solid transparent; opacity: .55; transition: opacity .1s, transform .1s; }
-.kstick .arrow.l { left: 7%; border-right: 14px solid #8fb4ff; }
-.kstick .arrow.r { right: 7%; border-left: 14px solid #8fb4ff; }
-.kstick .arrow.d { top: auto; bottom: 6%; left: 50%; margin: 0 0 0 -10px; border: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 14px solid #ff9b9b; }
-.kstick .arrow.on { opacity: 1; transform: scale(1.25); }
-.kstick .knob { left: 50%; top: 50%; width: 42%; height: auto; aspect-ratio: 1; margin: 0; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #ffffff 0%, #dfe3f5 35%, #9aa0c4 100%); box-shadow: 0 8px 18px rgba(0,0,0,.5), inset 0 -4px 8px rgba(0,0,0,.18); }
-.kstick .knob::after { content: ''; position: absolute; inset: 24%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4f5fa, #c9cde6); box-shadow: inset 0 2px 4px rgba(0,0,0,.18); }
-.kstick.held .knob { box-shadow: 0 0 0 4px #FFC83D, 0 8px 18px rgba(0,0,0,.5); }
-.kstick.held .base { border-color: #FFC83D; }
-.kc.tiltmode #kLeft { display: none; }
-.kc.tiltmode .kpads { grid-template-columns: 1fr; }
-.kc.tiltmode .kface { grid-template-columns: 1fr .35fr 1.15fr; grid-template-areas: "item . drive" "drift . drive"; }
-.kc.tiltmode .kbtn2.gas { display: flex; }
-.kc.tiltmode .kitemhint { top: auto; bottom: 4px; }
-
+/*KART_CONTROLLER_CSS*/
 /* Kart menus (phone) */
 .kmp { flex: 1; display: none; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
 .kmh { display: flex; align-items: center; gap: 10px; }
@@ -170,33 +91,10 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .kmh .t,.kmcard .n,.kmbig,.kpad{font-family:"Arial Black","Space Grotesk",Arial,sans-serif;letter-spacing:.025em}.kmh .t{color:#fff;text-shadow:0 3px 0 #244675;text-transform:uppercase}.kmcard.sel{box-shadow:0 0 0 2px #ffc83d44,inset 0 2px 0 #ffffff22}.kmbig:not(.alt){box-shadow:0 4px 0 #976110,inset 0 2px 0 #fff6b1;text-shadow:0 1px 0 #ffffff44;transition:transform .12s,box-shadow .12s}.kmbig:active{transform:translateY(2px);box-shadow:0 2px 0 #976110}.kpad{text-shadow:0 1px 0 #ffffff55}.kmcard .d,.kmwait{line-height:1.4}@media(prefers-reduced-motion:reduce){.kmbig,.kmcard,.kpad{transition:none!important;animation:none!important}}
 
-/* Large thumb zones: round face-button art sits inside the full touch target. */
-#kGrid .kpads{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px}
-#kGrid .kface{grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(52px,.34fr);grid-template-areas:"item" "drift" "brake";gap:10px;padding-top:14px}
-#kGrid .kbtn2{border-radius:24px;min-height:0;gap:4px}
-#kGrid .kbtn2>*{pointer-events:none}
-#kGrid .kbtn2.item{background:linear-gradient(150deg,#26355b,#1b2744);border:2px solid #587ab5;flex-direction:row;gap:12px}
-#kGrid .kbtn2.item.has{border-color:#ffd34e;box-shadow:inset 0 -6px 0 #0003,0 0 0 2px #ffd34e44}
-#kGrid .kbtn2.item .ic{height:42%;max-height:64px}
-#kGrid .kbtn2.item .lb,#kGrid .kbtn2.item .ic:empty+.lb{font-size:clamp(15px,3vw,24px);color:#edf3ff}
-#kGrid .kbtn2.drift{background:linear-gradient(145deg,#f2c1d5,#b95683);color:#301c37;flex-direction:row;flex-wrap:wrap;column-gap:12px;font-size:clamp(20px,4vw,32px)}
-#kGrid .kbtn2.drift small{flex-basis:100%;margin-top:-6px;color:#40203e}
-#kGrid .kletter{width:clamp(40px,9vh,70px);aspect-ratio:1;flex-shrink:0;display:grid;place-items:center;background:radial-gradient(circle at 35% 25%,#d85c8d,#8b2655);border:2px solid #6e2245;border-radius:50%;box-shadow:0 4px 0 #561b39,inset 0 2px 1px #ffb7d144;color:#fff;font:italic 900 clamp(23px,5vh,38px) Arial,sans-serif}
-#kGrid .kbtn2.brake{grid-area:brake;min-height:52px;background:#36425a;color:#e9eef8;font:800 14px Arial,sans-serif;border:2px solid #65738c;box-shadow:inset 0 -4px 0 #0003;margin-top:4px}
-#kGrid .kitemhint{top:-3px;bottom:auto;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#kGrid .kstick{background:radial-gradient(ellipse,#26395d,#17263e);border:2px solid #4c6388}
-#kGrid .kstick .base{width:min(190px,75cqw,65cqh);top:46%;pointer-events:none}
-#kGrid .kstick .hint{color:#b5c9e4;padding:0 8px;font-size:12px;pointer-events:none}
-#kGrid .kstick .arrow.d{display:none}
-#kGrid.tiltmode .kpads{grid-template-columns:1fr}
-#kGrid.tiltmode .kface{grid-template-columns:1fr 1fr;grid-template-areas:"item drive" "drift drive" "brake brake"}
-#kGrid .kbtn2.gas .rev{background:transparent;color:#183e36;font-size:11px}
-@media(orientation:portrait){#kGrid .kbar{flex-wrap:wrap;gap:6px}#kGrid .kmode button{padding:7px 10px}#kGrid .kpads{gap:8px}#kGrid .kface{gap:8px}#kGrid .kbtn2.item{flex-direction:column;gap:4px}#kGrid .kbtn2.drift{flex-direction:column;flex-wrap:nowrap;gap:7px}#kGrid .kbtn2.drift small{flex-basis:auto;margin:0;font-size:9px!important}#kGrid .kletter{width:clamp(44px,14vw,68px)}#kGrid .kstick .hint{font-size:11px}}
-@media(max-height:420px){#kart.on{padding-top:max(5px,env(safe-area-inset-top));padding-bottom:max(5px,env(safe-area-inset-bottom))}#kGrid{gap:4px}#kGrid .kbar{min-height:36px}#kGrid .kface{padding-top:10px;gap:6px;grid-template-rows:minmax(0,1fr) minmax(0,1fr) 48px}#kGrid .kbtn2.brake{min-height:48px;margin:0}#kGrid .kbtn2.drift small{display:none}#kGrid .kletter{width:40px}#kGrid .kstick .hint{font-size:10px;bottom:6px}}
-
+/*PARTY_THEME_CSS*/
 </style>
 </head>
-<body>
+<body class="phone-surface">
 <div class="wrap">
   <div class="top" id="topbar" style="display:none">
     <div class="who"><div class="dot" id="meDot"></div><span id="meName"></span></div>
@@ -205,13 +103,15 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
   <form class="screen on" id="join" autocomplete="off">
     <div class="logo">Couch<span>Party</span></div>
+    <div class="party-art join-art" aria-hidden="true"><!--PARTY_LOUNGE--></div>
+    <div><div class="party-eyebrow">Your phone. Your controller.</div><h1 class="party-title join-title">You bring the party.</h1></div>
     <a href="/kart-solo" style="color:#a9f1ff;font-weight:800;text-decoration:none;padding:8px 0">Play Kario Mart on this device →</a>
     <div><label for="room">Room code (on the TV)</label><input type="text" id="room" maxlength="4" autocapitalize="characters" required></div>
     <div><label for="name">Your name</label><input type="text" id="name" maxlength="12" required></div>
     <div><label>Pick a color</label><div class="colors" id="colors"></div></div>
     <div class="err" id="joinErr"></div>
     <button class="primary" id="joinBtn" type="submit" style="margin-top:auto">Join game</button>
-    <div class="muted" style="text-align:center">No app, no account. Turn your sound on.</div>
+    <div class="muted" style="text-align:center;font-size:12px">No app. No account. Just a game night.</div>
   </form>
 
   <div class="screen" id="lobby">
@@ -222,7 +122,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
       <div id="kartPrefs" style="display:none; flex-direction:column; gap:8px"></div>
       <div class="err" id="lobbyErr"></div>
     </div>
-    <div class="center" id="guestWait"><div class="title">You're in!</div><div class="muted" id="lobbyInfo"></div></div>
+    <div class="center" id="guestWait"><div class="party-art" aria-hidden="true"><!--PARTY_LOUNGE--></div><div class="title">You're in!</div><div class="muted" id="lobbyInfo"></div></div>
     <button class="primary" id="startBtn" style="display:none; margin-top:auto">Start</button>
   </div>
 
@@ -248,25 +148,16 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
 
   <div class="screen" id="kart">
-    <div class="kc" id="kGrid">
-      <div class="kbar">
-        <span class="kplace" id="kPlace">–</span><span class="muted" id="kLap">Get ready</span>
-        <div class="ktm" id="kTiltMeter" aria-hidden="true"><i id="kTiltDot"></i></div>
-        <span style="flex:1"></span>
-        <button class="kpill" id="kRecenter">Recenter</button>
-        <button class="kpill hot" id="kTiltBtn" style="display:none">Turn on tilt</button>
-        <div class="kmode" id="kMode"><button data-km="tilt">Tilt</button><button data-km="stick">Joystick</button></div>
-      </div>
-      <div class="kpads">
-        <div class="kzone" id="kLeft">
-          <div class="kstick" id="kStick" aria-label="Steering stick"><div class="base" id="kStickBase"><div class="ring"></div><i class="arrow l" id="kArrL"></i><i class="arrow r" id="kArrR"></i><i class="arrow d" id="kArrD"></i><div class="knob" id="kKnob"></div></div><div class="hint">Touch anywhere here · slide ◀ ▶ · auto accelerate</div></div>
-        </div>
-        <div class="kface" id="kRight">
-          <button class="kbtn2 item" id="kItem" aria-label="Use item"><span class="half top">▲ AHEAD</span><span class="half bot">▼ BEHIND</span><span class="kletter" aria-hidden="true">B</span><span class="ic" id="kItemIcon"></span><span class="lb" id="kItemName">ITEM</span></button>
-          <button class="kbtn2 gas" id="kGas" aria-label="Drive"><span class="lb">DRIVE</span><span class="rev">HOLD TO ACCELERATE</span></button>
-          <button class="kbtn2 drift" id="kDrift" aria-label="Drift on the ground, tap for a trick in the air"><span class="kletter" aria-hidden="true">A</span><span class="lb">DRIFT</span><small style="font:800 10px sans-serif;pointer-events:none">TAP IN AIR: TRICK</small></button>
-          <button class="kbtn2 brake" id="kBrake" aria-label="Hold to brake, keep holding to reverse"><span>BRAKE / REVERSE</span></button>
-          <div class="kitemhint" id="kItemHint"></div>
+    <div class="round-controller" id="kGrid">
+      <div class="cp-head"><span class="cp-brand">KARIO MART</span><span class="cp-player" id="kDriverLabel">P1</span></div>
+      <div class="controller-meta" aria-hidden="true"><span id="kPlace"></span><span id="kLap"></span><span id="kTiltMeter"><i id="kTiltDot"></i></span><button id="kRecenter">Recenter</button><button id="kTiltBtn">Allow motion</button><div id="kMode"><button data-km="tilt">Tilt</button><button data-km="stick">Joystick</button></div><span id="kItemIcon"></span><span id="kItemName"></span><span id="kItemHint"></span><i id="kArrL"></i><i id="kArrR"></i><i id="kArrD"></i></div>
+      <div class="cp-controls">
+        <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div></div>
+        <div class="cp-cluster">
+          <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span></button>
+          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-label">ITEM</span></button>
+          <button type="button" class="cp-key cp-drive" id="kGas" aria-label="A: hold to drive"><span class="cp-letter">A</span><span class="cp-label">DRIVE</span></button>
+          <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span></button>
         </div>
       </div>
     </div>
@@ -275,11 +166,11 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
   </div>
 
   <div class="screen" id="final">
-    <div class="center"><div class="title" id="finalTitle"></div><div class="muted" id="finalSub"></div></div>
+    <div class="center"><div class="party-art" aria-hidden="true"><!--PARTY_LOUNGE--></div><div class="title" id="finalTitle"></div><div class="muted" id="finalSub"></div></div>
     <button class="primary" id="againBtn" style="display:none">Back to menu</button>
   </div>
 
-  <div class="screen" id="connecting"><div class="center"><div class="spinner"></div><div class="muted">Connecting…</div></div></div>
+  <div class="screen" id="connecting"><div class="center"><div class="party-art" aria-hidden="true"><!--PARTY_LOUNGE--></div><div class="spinner"></div><div class="muted">Connecting…</div></div></div>
 </div>
 
 <script>
@@ -437,15 +328,16 @@ function renderKartPrefs() {
   box.style.display = show ? 'flex' : 'none';
   if (!show) return;
   box.innerHTML = `<label>Your steering</label><div class="opts"><button data-steer="tilt" aria-pressed="${K.steerMode === 'tilt'}">Tilt phone</button><button data-steer="stick" aria-pressed="${K.steerMode === 'stick'}">Joystick</button></div>` +
+    '<label>Automatic acceleration</label><div class="opts"><button data-gas="on" aria-pressed="'+K.autoGas+'">On</button><button data-gas="off" aria-pressed="'+!K.autoGas+'">Off</button></div>' +
     (K.steerMode === 'tilt' && !K.motionOn ? '<button class="ghost" data-enable="1">Allow motion sensors</button><div class="muted">iPhone asks once. If you say no, use the joystick.</div>' : '');
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-steer],[data-gas],[data-enable]');
-  if (!b || !b.closest('#kartPrefs')) return;
+  if (!b || !b.closest('#kartPrefs,#kMenuP')) return;
   if (b.dataset.steer) { setSteerMode(b.dataset.steer); }
   if (b.dataset.gas) { K.autoGas = b.dataset.gas === 'on'; store.set('cp_autogas', K.autoGas ? 'on' : 'off'); }
   if (b.dataset.enable) enableTilt();
-  renderKartPrefs();
+  renderKartPrefs();if(b.closest('#kMenuP')&&S?.g)renderKartMenuP(S.g);
 });
 function setSteerMode(mode) {
   clearKartFocus(document.hidden);
@@ -516,6 +408,7 @@ function renderKartMenuP(g) {
       return `<button class="kmdrv${d.id === mine.driver ? ' mine' : ''}" data-kdrv="${d.id}" ${mine.ready ? 'disabled' : ''} aria-label="${esc(d.name)}">${tag}${KA.driver(d)}</button>`;
     }).join('') + '</div>';
     h += `<label style="margin-top:4px">Steering</label><div class="opts"><button data-steer="tilt" aria-pressed="${K.steerMode === 'tilt'}">Tilt phone</button><button data-steer="stick" aria-pressed="${K.steerMode === 'stick'}">Joystick</button></div>`;
+    h += '<label>Automatic acceleration</label><div class="opts"><button data-gas="on" aria-pressed="'+K.autoGas+'">On</button><button data-gas="off" aria-pressed="'+!K.autoGas+'">Off</button></div>';
     h += `<button class="kmbig${mine.ready ? ' ready' : ''}" data-km="ready">${mine.ready ? '✓ Ready! (tap to change)' : 'Ready'}</button>`;
     const waiting = g.picks.filter((p) => !p.ready).length;
     if (cap && waiting) h += `<button class="kmbig alt" data-km="start">Start without waiting (${waiting} not ready)</button>`;
@@ -566,6 +459,8 @@ function renderKart() {
     clearInterval(K.timer);
     K.timer = setInterval(() => kartSend(true), 250);
   }
+  const playerIndex=g.racers.findIndex(r=>r.id===YOU.id),driver=(g.lists.drivers||[]).find(d=>d.id===g.racers[playerIndex]?.driver);
+  $('kDriverLabel').textContent='P'+(playerIndex+1)+' · '+(driver?.name||YOU.name);
   kartLayout();
   if (YOU.g.hud) kartHud(YOU.g.hud);
 }
@@ -574,6 +469,7 @@ const TRAIL = ['banana', 'green', 'red', 'fake', 'bomb'];
 function kartItem(kind, n) {
   const el = $('kItem');
   el.classList.toggle('has', !!kind && kind !== 'rolling');
+  el.setAttribute('aria-label','Y: '+(ITEM_NAMES[kind]||'use item'));
   el.classList.toggle('rolling', kind === 'rolling');
   $('kItem').classList.toggle('dir', TRAIL.includes(kind));
   $('kItemHint').textContent = !kind ? '' : kind === 'rolling' ? '' : (ITEM_NAMES[kind] || kind) + (TRAIL.includes(kind) ? ' · hold = shield · top = ahead, bottom = behind' : ' · tap to use');
@@ -611,7 +507,7 @@ function kartEvent(m) {
 function kartSend(force) {
   if (!K.active) return;
   const steer = K.steerMode === 'tilt' ? (Date.now()-(K.lastMotionAt||0)<1000?K.steer:0) : K.stick;
-  const m = { t: 'kin', s: Math.round(steer * 100) / 100, g: K.steerMode === 'tilt' ? K.gas && !K.brake : !K.brake, b: K.brake, d: K.drift, i: K.item, a: K.aim };
+  const m = { t: 'kin', s: Math.round(steer * 100) / 100, g: !K.brake && !!(K.autoGas || K.gas), b: K.brake, d: K.drift, i: K.item, a: K.aim };
   if(K.background){m.s=0;m.g=m.b=m.d=m.i=false;}
   const key = JSON.stringify(m);
   const now = Date.now();
@@ -649,7 +545,7 @@ function clearKartFocus(background) {
   K.left=K.right=false; K.aim='front'; K.ref=null; K.lastMotionAt=0;
   document.querySelectorAll('#kart .on, #kart .held, #kart .rev-on, #kart .aim-front, #kart .aim-back').forEach(function(button){button.classList.remove('on','held','rev-on','aim-front','aim-back');});
   $('kKnob').style.transform=''; $('kTiltDot').style.transform='';
-  $('kStickBase').style.left='50%';$('kStickBase').style.top='46%';
+  $('kStickBase').style.left='50%';$('kStickBase').style.top='50%';
   kartSend(true);
 }
 window.addEventListener('blur',function(){clearKartFocus(true);});
@@ -681,17 +577,19 @@ $('kMode').onclick = (e) => { const b=e.target.closest('button'); if(b && b.data
 (function () {
   const pad=$('kStick'),knob=$('kKnob'),base=$('kStickBase'),RANGE=70;
   const move=(e) => {
-    const dx=Math.max(-RANGE,Math.min(RANGE,e.clientX-K.stickX));
-    const dy=Math.max(-25,Math.min(25,e.clientY-K.stickY));
-    K.stick=-dx/RANGE;
+    let dx=e.clientX-K.stickX;
+    let dy=e.clientY-K.stickY;const radius=Math.hypot(dx,dy);if(radius>RANGE){dx*=RANGE/radius;dy*=RANGE/radius;}
+    K.stick=-dx/RANGE;pad.setAttribute('aria-valuenow',String(Math.round(K.stick*100)));
     // Vertical thumb travel never brakes; only the dedicated strip can brake.
     knob.style.transform=`translate(${dx}px, ${dy}px) rotate(${dx/RANGE*12}deg)`;
     $('kArrL').classList.toggle('on',K.stick>.2); $('kArrR').classList.toggle('on',K.stick<-.2);
     kartSend();
   };
   bindKartPointer(pad, (e) => { K.stickId=e.pointerId; K.stickX=e.clientX; K.stickY=e.clientY; K.stick=0; const box=pad.getBoundingClientRect();base.style.left=(e.clientX-box.left)+'px';base.style.top=(e.clientY-box.top)+'px';pad.classList.add('held'); buzz(6); kartSend(true); }, move,
-    () => { K.stickId=null; K.stick=0; base.style.left='50%';base.style.top='46%';pad.classList.remove('held'); knob.style.transform=''; for(const id of ['kArrL','kArrR','kArrD']) $(id).classList.remove('on'); kartSend(true); });
+    () => { K.stickId=null; K.stick=0;pad.setAttribute('aria-valuenow','0'); base.style.left='50%';base.style.top='50%';pad.classList.remove('held'); knob.style.transform=''; for(const id of ['kArrL','kArrR','kArrD']) $(id).classList.remove('on'); kartSend(true); });
 })();
+$('kStick').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();K.stick=e.key==='ArrowLeft'?1:-1;kartSend(true);}});
+$('kStick').addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){K.stick=0;kartSend(true);}});
 $('kRecenter').onclick = () => { K.ref = K.raw; buzz(15); };
 $('kTiltBtn').onclick = () => enableTilt();
 

@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import {reviewScenes} from './party-review-fixtures.mjs';
+const target=process.argv[2];
+if(!target)throw Error('Pass the existing review template file path.');
+const template=fs.readFileSync(target,'utf8');
+if(!template.includes('<!--REVIEW_PANELS-->'))throw Error('Expected the unfilled review template; use --snapshots for standalone files.');
+const escape=value=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const scenes=reviewScenes();
+const panels=scenes.map((scene,index)=>'<section data-variant="'+escape(scene.name)+'"'+(index?' hidden':'')+'><div class="review-stage"><iframe class="review-'+scene.kind+'" title="'+escape(scene.name)+' · working-copy UI with sample data" sandbox="" srcdoc="'+escape(scene.html)+'"></iframe></div></section>').join('\n');
+const output=template.replace('<!--REVIEW_PANELS-->',()=>panels);
+if(Buffer.byteLength(output)>1000000)throw Error('Inline review exceeds 1 MB.');
+fs.writeFileSync(target,output);fs.mkdirSync('dist/design-review',{recursive:true});
+for(const scene of scenes)fs.writeFileSync('dist/design-review/'+scene.name.toLowerCase().replaceAll(' ','-')+'.html',scene.html);
+console.log('Prepared',scenes.length,'actual UI snapshots,',Buffer.byteLength(output),'bytes. No publishing or live connections.');

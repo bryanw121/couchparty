@@ -6,22 +6,25 @@ class Target {
   classList={add:(...x)=>x.forEach(v=>this.classes.add(v)),remove:(...x)=>x.forEach(v=>this.classes.delete(v)),toggle:(v,on)=>on?this.classes.add(v):this.classes.delete(v)};
   addEventListener(type,fn){const list=this.listeners.get(type)||[];list.push(fn);this.listeners.set(type,list);}
   emit(type,event={}){for(const fn of this.listeners.get(type)||[])fn({preventDefault(){},button:0,...event});}
+  setAttribute(name,value){this[name]=value;}
   setPointerCapture(){if(this.failCapture)throw Error('capture unavailable');}
   hasPointerCapture(){return false;}
   getBoundingClientRect(){return {left:0,top:0,bottom:100,height:100,width:200};}
 }
 const html=fs.readFileSync('public/play.html','utf8'),nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,new Target());return nodes.get(id);};
 const win=new Target(),doc=new Target();doc.hidden=false;doc.querySelectorAll=()=>[...nodes.values()];
-const sent=[],K={active:true,steerMode:'stick',stick:0,brake:false,aim:'front'};
+const sent=[],K={autoGas:false,active:true,steerMode:'stick',stick:0,brake:false,aim:'front'};
 const context=vm.createContext({K,$,window:win,document:doc,Date,send:m=>sent.push(m),buzz(){},setSteerMode(){}});
 vm.runInContext(html.slice(html.indexOf('function kartSend(force)'),html.indexOf("$('kRecenter').onclick")),context);
 const stick=$('kStick'),gas=$('kGas'),drift=$('kDrift'),brake=$('kBrake');
+context.kartSend(true);assert.equal(sent.at(-1).g,false,'manual mode never accelerates without A');
+K.autoGas=true;context.kartSend(true);assert.equal(sent.at(-1).g,true,'saved auto acceleration works with the same controls');K.autoGas=false;
 stick.emit('pointerdown',{pointerId:1,clientX:100,clientY:100});
 assert.equal(K.stick,0,'floating origin is wherever the thumb lands');
 assert.equal($('kStickBase').style.left,'100px');
 stick.emit('pointermove',{pointerId:1,clientX:150,clientY:160});assert.equal(K.brake,false,'vertical steering travel never brakes');assert.ok(K.stick<0);
 stick.emit('pointerdown',{pointerId:2,clientX:300,clientY:300});
-win.emit('pointerup',{pointerId:2});assert.equal(K.stick,-50/70,'second finger cannot steal or release steering');
+win.emit('pointerup',{pointerId:2});assert.ok(Math.abs(K.stick+50/Math.hypot(50,60))<1e-9,'second finger cannot steal or release radial steering');
 stick.emit('lostpointercapture',{pointerId:1});assert.equal(K.stick,0);assert.equal(K.brake,false);
 // Capture failure still receives a release outside the control.
 brake.failCapture=true;brake.emit('pointerdown',{pointerId:3,clientY:99});assert.equal(K.brake,true);
@@ -40,10 +43,12 @@ win.emit('pageshow');assert.equal(K.background,false);
 brake.emit('pointerdown',{pointerId:8,clientY:99});context.clearKartFocus(false);assert.equal(K.brake,false);
 brake.emit('pointermove',{pointerId:8,clientY:99});assert.equal(K.brake,false,'old gesture cannot revive after reset');
 gas.emit('pointerdown',{pointerId:9,clientY:1});assert.equal(K.gas,true);
+assert.equal(sent.at(-1).g,true,'A accelerates in manual joystick mode');
 gas.emit('lostpointercapture',{pointerId:8});assert.equal(K.gas,true,'stale lost-capture cannot cancel a new gesture');
 win.emit('pointerup',{pointerId:9});assert.equal(K.gas,false);
 brake.emit('pointerdown',{pointerId:40});gas.emit('pointerdown',{pointerId:41,clientY:0});
 assert.equal(K.brake,true,'drive pad cannot cancel Brake');win.emit('pointerup',{pointerId:41});assert.equal(K.brake,true);
+assert.equal(sent.at(-1).g,false,'B overrides acceleration');
 win.emit('orientationchange');assert.equal(K.brake,false,'rotation clears all held gestures');
 context.screen={orientation:{angle:0}};
 vm.runInContext(html.slice(html.indexOf('function tiltAngle(e)'),html.indexOf('async function enableTilt()')),context);

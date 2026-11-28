@@ -24,7 +24,9 @@
     "test:kart-review": "node test/kart-review.mjs",
     "test:kart-controller": "node test/kart-controller.mjs",
     "test:kart-driver-voices": "node test/kart-driver-voices.mjs",
-    "build:driver-voice-preview": "node scripts/render-driver-voice-preview.mjs"
+    "build:driver-voice-preview": "node scripts/render-driver-voice-preview.mjs",
+    "test:party-flow": "node test/party-flow.mjs",
+    "test:party-ui": "node test/party-ui.mjs"
   },
   "keywords": [],
   "author": "",
@@ -36,6 +38,7 @@
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
     "esbuild": "^0.28.2",
+    "jsdom": "^20.0.3",
     "ws": "^8.23.0"
   },
   "type": "module"

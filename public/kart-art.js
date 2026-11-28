@@ -74,12 +74,7 @@ var KA = (function () {
   }
   // Lobby pictures for each game (original art)
   function game(id) {
-    if (id === 'poker') return '<svg viewBox="0 0 160 100" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">' +
-      '<rect width="160" height="100" fill="#123d2c"/><ellipse cx="80" cy="62" rx="74" ry="38" fill="#1f7a4d" stroke="#0d2b20" stroke-width="4"/><ellipse cx="80" cy="62" rx="60" ry="28" fill="none" stroke="#2f9a63" stroke-width="2"/>' +
-      '<g transform="rotate(-12 64 50)"><rect x="46" y="24" width="34" height="48" rx="5" fill="#fff" stroke="' + INK + '" stroke-width="2.5"/><text x="52" y="40" font-family="Inter,sans-serif" font-weight="900" font-size="14" fill="#e23b3b">A</text><path d="M63 54 C57 48 57 44 61 43 C63 43 63 45 63 45 C63 45 63 43 65 43 C69 44 69 48 63 54 Z" fill="#e23b3b"/></g>' +
-      '<g transform="rotate(10 92 50)"><rect x="76" y="24" width="34" height="48" rx="5" fill="#fff" stroke="' + INK + '" stroke-width="2.5"/><text x="82" y="40" font-family="Inter,sans-serif" font-weight="900" font-size="14" fill="' + INK + '">K</text><path d="M93 44 C87 50 88 55 92 55 L91 58 L95 58 L94 55 C98 55 99 50 93 44 Z" fill="' + INK + '"/></g>' +
-      '<g><ellipse cx="128" cy="78" rx="13" ry="5" fill="#c0392b" stroke="' + INK + '" stroke-width="2"/><ellipse cx="128" cy="73" rx="13" ry="5" fill="#f5f5f5" stroke="' + INK + '" stroke-width="2"/><ellipse cx="128" cy="68" rx="13" ry="5" fill="#3b82f6" stroke="' + INK + '" stroke-width="2"/></g>' +
-      '<g><ellipse cx="30" cy="80" rx="12" ry="4.5" fill="#ffc83d" stroke="' + INK + '" stroke-width="2"/><ellipse cx="30" cy="75" rx="12" ry="4.5" fill="#c0392b" stroke="' + INK + '" stroke-width="2"/></g></svg>';
+    if (id === 'poker') return '<img alt="Poker cards and chips" src="__POKER_NIGHT_ART__" style="width:100%;height:100%;object-fit:cover">';
     // kart: two karts racing down a winding road toward a start arch, with a question-mark item box and boost pads
     var kartBack = function (x, y, sc, body, helmet) {
       return '<g transform="translate(' + x + ' ' + y + ') scale(' + sc + ')">' +
