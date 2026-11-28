@@ -57,3 +57,4 @@ slightly from live Web Audio playback.
 - kart-sunset.mp3 — "StarShooter" by Centurion_of_war (https://opengameart.org/node/172725)
 - lobby.mp3 — "Upbeat Chiptune Theme" by nihilocrat (https://opengameart.org/content/upbeat-chiptune-theme)
 - airport-lounge.mp3 — "Airport Lounge" by Kevin MacLeod (incompetech.com), CC BY 4.0
+- card*.mp3 — Kenney.nl Casino Audio (CC0)
