@@ -20,6 +20,24 @@ const setupPhone=page('play');try{
  assert.ok(setupPhone.w.document.querySelector('[data-g="kart"] img').src.startsWith('data:image/jpeg;base64,'),'picker uses the actual 3D cover');
  setupPhone.w.render({...lobby,phase:'setup'},{...players[0],g:null});assert.equal(setupPhone.w.document.getElementById('tableOpts').hidden,false);assert.equal(setupPhone.w.document.getElementById('gameOpts').hidden,true);assert.equal(setupPhone.w.document.getElementById('startBtn').textContent,'Deal the first hand');assert.equal(setupPhone.w.document.querySelectorAll('#tableOpts [data-k]').length,8);
 }finally{setupPhone.close();}
+const kartPhone=page('play');try{
+ const w=kartPhone.w;
+ w.render({...lobby,selected:'kart'},{...players[0],g:null});
+ assert.equal(w.document.querySelectorAll('#lobby [data-steer],#lobby [data-gas]').length,0,'game picker contains no kart settings');
+ assert.equal(w.document.getElementById('startBtn').textContent,'Start Kario Mart');
+ const menu={...kartMenu,step:'driver'};
+ w.render({...lobby,selected:'kart',phase:'game',g:menu},{...players[0],g:{racer:true,captain:true,racing:false}});
+ assert.equal(w.document.querySelectorAll('#kMenuP [data-steer]').length,2);
+ assert.equal(w.document.querySelectorAll('#kMenuP [data-gas]').length,2);
+ w.document.querySelector('#kMenuP [data-gas="off"]').click();
+ assert.equal(w.localStorage.getItem('cp_autogas'),'off');assert.equal(w.document.querySelector('#kMenuP [data-gas="off"]').getAttribute('aria-pressed'),'true');
+ w.document.querySelector('#kMenuP [data-gas="on"]').click();assert.equal(w.localStorage.getItem('cp_autogas'),'on');
+ w.document.querySelector('#kMenuP [data-steer="tilt"]').click();await Promise.resolve();
+ assert.equal(w.document.querySelector('#kMenuP [data-steer="tilt"]').getAttribute('aria-pressed'),'true');
+ w.document.querySelector('#kMenuP [data-steer="stick"]').click();
+ assert.equal(w.localStorage.getItem('cp_steer'),'stick');
+ assert.deepEqual(kartPhone.errors,[]);
+}finally{kartPhone.close();}
 const table=page('tv');try{
  for(let count=2;count<=12;count++){
   const seats=Array.from({length:count},(_,i)=>({...poker.seats[i%3],pid:'seat'+i,name:'Player '+i,bet:i*5,turn:i===0,dealer:i===1}));table.w.reviewRender({...lobby,phase:'game',g:{...poker,seats}});

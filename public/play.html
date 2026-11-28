@@ -121,7 +121,6 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
       <div id="tableSetupIntro" hidden><div class="party-art poker-setup-art" aria-hidden="true"><!--POKER_NIGHT--></div><div class="party-eyebrow">Texas Hold’em</div><h1 class="party-title">Set your table.</h1><p class="party-copy">Pick the stakes. Then deal everyone in.</p></div>
       <div id="tableOpts" style="display:flex; flex-direction:column; gap:8px"></div>
       <button id="setupBack" class="ghost" hidden>‹ Choose another game</button>
-      <div id="kartPrefs" style="display:none; flex-direction:column; gap:8px"></div>
       <div class="err" id="lobbyErr"></div>
     </div>
     <div class="center" id="guestWait"><div class="party-art" aria-hidden="true"><!--PARTY_LOUNGE--></div><div class="title">You're in!</div><div class="muted" id="lobbyInfo"></div></div>
@@ -325,22 +324,21 @@ async function enableTilt() {
   renderKartPrefs(); kartLayout();
 }
 function renderKartPrefs() {
-  const box = $('kartPrefs');
-  if (!box) return;
-  const show = S && S.phase === 'lobby' && S.selected === 'kart';
-  box.style.display = show ? 'flex' : 'none';
-  if (!show) return;
-  box.innerHTML = `<label>Your steering</label><div class="opts"><button data-steer="tilt" aria-pressed="${K.steerMode === 'tilt'}">Tilt phone</button><button data-steer="stick" aria-pressed="${K.steerMode === 'stick'}">Joystick</button></div>` +
+  // Personal controls belong to the driver step inside Kario Mart.
+  if (S?.g?.kind === 'kart' && S.g.phase === 'menu' && S.g.step === 'driver') renderKartMenuP(S.g);
+}
+function kartPrefsMarkup() {
+  return `<label>Your steering</label><div class="opts"><button data-steer="tilt" aria-pressed="${K.steerMode === 'tilt'}">Tilt phone</button><button data-steer="stick" aria-pressed="${K.steerMode === 'stick'}">Joystick</button></div>` +
     '<label>Automatic acceleration</label><div class="opts"><button data-gas="on" aria-pressed="'+K.autoGas+'">On</button><button data-gas="off" aria-pressed="'+!K.autoGas+'">Off</button></div>' +
     (K.steerMode === 'tilt' && !K.motionOn ? '<button class="ghost" data-enable="1">Allow motion sensors</button><div class="muted">iPhone asks once. If you say no, use the joystick.</div>' : '');
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-steer],[data-gas],[data-enable]');
-  if (!b || !b.closest('#kartPrefs,#kMenuP')) return;
+  if (!b || !b.closest('#kMenuP')) return;
   if (b.dataset.steer) { setSteerMode(b.dataset.steer); }
   if (b.dataset.gas) { K.autoGas = b.dataset.gas === 'on'; store.set('cp_autogas', K.autoGas ? 'on' : 'off'); }
   if (b.dataset.enable) enableTilt();
-  renderKartPrefs();if(b.closest('#kMenuP')&&S?.g)renderKartMenuP(S.g);
+  renderKartPrefs();
 });
 function setSteerMode(mode) {
   clearKartFocus(document.hidden);
@@ -410,8 +408,7 @@ function renderKartMenuP(g) {
       const tag = others.length ? `<span class="tag" style="background:${(g.racers.find((r) => r.id === others[0].p.id) || {}).color || '#fff'}">P${others[0].i + 1}</span>` : '';
       return `<button class="kmdrv${d.id === mine.driver ? ' mine' : ''}" data-kdrv="${d.id}" ${mine.ready ? 'disabled' : ''} aria-label="${esc(d.name)}">${tag}${KA.driver(d)}</button>`;
     }).join('') + '</div>';
-    h += `<label style="margin-top:4px">Steering</label><div class="opts"><button data-steer="tilt" aria-pressed="${K.steerMode === 'tilt'}">Tilt phone</button><button data-steer="stick" aria-pressed="${K.steerMode === 'stick'}">Joystick</button></div>`;
-    h += '<label>Automatic acceleration</label><div class="opts"><button data-gas="on" aria-pressed="'+K.autoGas+'">On</button><button data-gas="off" aria-pressed="'+!K.autoGas+'">Off</button></div>';
+    h += kartPrefsMarkup();
     h += `<button class="kmbig${mine.ready ? ' ready' : ''}" data-km="ready">${mine.ready ? '✓ Ready! (tap to change)' : 'Ready'}</button>`;
     const waiting = g.picks.filter((p) => !p.ready).length;
     if (cap && waiting) h += `<button class="kmbig alt" data-km="start">Start without waiting (${waiting} not ready)</button>`;
@@ -438,7 +435,6 @@ $('kMenuP').addEventListener('click', (e) => {
   else if (b.dataset.kdrv) kmSend('driver', b.dataset.kdrv);
   else if (b.dataset.klaps) kmSend('laps', Number(b.dataset.klaps));
   else if (b.dataset.kitems) kmSend('items', b.dataset.kitems === '1');
-  else if (b.dataset.steer) { setSteerMode(b.dataset.steer); renderKartMenuP(S.g); }
 });
 function renderKart() {
   show('kart');
@@ -621,7 +617,6 @@ function render(s, you) {
   else if (s.g && s.g.kind === 'poker') renderPoker();
   else if (s.g && s.g.kind === 'kart') renderKart();
   if (!(s.g && s.g.kind === 'kart')) kartStop();
-  renderKartPrefs();
 }
 
 function renderLobby() {

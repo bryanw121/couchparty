@@ -6,6 +6,11 @@ Texas Hold'em. No unrelated VTeam screens or data services are involved.
 
 ## Poker and cover follow-up
 
+Follow-up: Kario Mart's personal steering and automatic acceleration preferences
+now appear only on its in-game driver step. The shared game picker contains no
+game settings. Existing mode/speed/course/rules menus remain inside Kario Mart.
+The driver-step preferences retain sensor permission/fallback and saved choices.
+
 Bryan requested a better Kario Mart cover, a dedicated poker setup after selecting
 and starting the game, and players seated around the table instead of a roster.
 

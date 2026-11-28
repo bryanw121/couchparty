@@ -317,6 +317,10 @@ The shipped menu portraits and item icons are rendered with Blender using `rende
 The simpler CPU scripts remain useful for geometry inspection; rebuilding them alone will replace the
 studio UI artwork, so rerun the Blender icon render and pack step before an art release.
 
+The game picker only selects and opens a game. Kario Mart’s mode, speed, driver,
+course, laps and items are chosen inside its setup menus. Personal steering and
+automatic acceleration live on the in-game driver step, alongside **Ready**.
+
 Poker setup happens after selecting **Start Texas Hold’em**: the host chooses the
 buy-in, blinds and rebuys, then taps **Deal the first hand**. The TV shows the table
 choices before any cards are dealt. During play, numbered seats and their bets

@@ -33,7 +33,7 @@
 .phone-surface .gameopt .pic{width:110px;height:78px;border-radius:14px;box-shadow:0 4px 15px #0002}
 .phone-surface .opts button{background:#1b2d45;border:1px solid #5d789644;border-radius:12px;color:#d3dfed;min-height:44px}
 .phone-surface .opts button[aria-pressed=true]{background:#b8ecd0;color:#173b31;border-color:#d3f5e1}
-.phone-surface #tableOpts,.phone-surface #kartPrefs{padding:16px;border:1px solid var(--party-line);border-radius:19px;background:#142438;margin-top:4px}
+.phone-surface #tableOpts{padding:16px;border:1px solid var(--party-line);border-radius:19px;background:#142438;margin-top:4px}
 .phone-surface #guestWait .party-art{width:100%;max-width:390px;height:188px;border-radius:23px}
 .phone-surface #guestWait .title,.phone-surface #finalTitle{font-size:32px;letter-spacing:-1px;color:#eaf8ee}
 .phone-surface #lobbyInfo,.phone-surface #finalSub{line-height:1.5;font-size:14px}
