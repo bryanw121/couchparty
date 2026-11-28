@@ -77,6 +77,6 @@ var KA = (function () {
     if (id === 'poker') return '<img alt="Poker cards and chips" src="__POKER_NIGHT_ART__" style="width:100%;height:100%;object-fit:cover">';
     return '<img alt="Mario, Luigi and Peach racing in their 3D karts" src="__KART_COVER_ART__" style="width:100%;height:100%;object-fit:cover">';
   }
-  var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '2–12 players' }, kart: { tag: '3D kart racing', players: '1–4 players · 8 karts' } };
+  var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '2–12 players' }, kart: { tag: '3D kart racing', players: '1–4 players' } };
   return { item: item, driver: driver, mode: mode, speed: speed, course: course, bars: bars, game: game, info: function (id) { return GAMEINFO[id] || { tag: '', players: '' }; } };
 })();
