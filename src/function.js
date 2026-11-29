@@ -28,7 +28,7 @@ const handler = {
     const url = publicUrl(request);
     if(phoneTestRedirect(url,request.headers.get('user-agent')||''))return new Response(null,{status:302,headers:{location:'/test','cache-control':'no-store',vary:'User-Agent'}});
     if(url.pathname.replace(/\/+$/,'')==='/test')return new Response(await getPhoneTest(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
-    if(url.pathname.startsWith('/game-assets/'))return gameAsset(url);
+    if(url.pathname.startsWith('/game-assets/'))return gameAsset(url,request);
     if(['/volley','/volley-solo'].includes(url.pathname.replace(/\/+$/,'')))return new Response(await getVolley(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-solo')return new Response(await getSolo(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-art')return new Response(await getArtReview(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});

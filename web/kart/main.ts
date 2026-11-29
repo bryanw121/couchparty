@@ -1,6 +1,7 @@
 // Entry for the TV page: window.CouchKart.start(container, options) -> engine
 import { CouchEngine, CouchOptions } from './game/couchEngine';
 import { soundEngine } from './game/audio';
+import { preloadCourseAssets } from './game/glbModels';
 
 // Browsers keep sound off until someone clicks or presses a key on the page
 const wake = () => soundEngine.init();
@@ -23,4 +24,4 @@ function supported() {
   }
 }
 
-(window as any).CouchKart = { start, supported, version: 1, soundOn: () => soundEngine.running() };
+(window as any).CouchKart = { start, supported, preload: preloadCourseAssets, version: 1, soundOn: () => soundEngine.running() };

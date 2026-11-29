@@ -333,7 +333,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     if (musicFade !== null) clearInterval(musicFade);
     musicOn = true; musicCurrent = el;
     if (el.paused) { var pr = el.play(); if (pr && pr['catch']) pr['catch'](function () {}); }
-    var starts = {}, step = 0, target = musicWant === 'lobby' ? 0.28 : musicWant === 'airport-lounge' ? 0.22 : musicWant === 'kart-victory' ? 0.26 : 0.16;
+    var starts = {}, step = 0, target = musicWant === 'lobby' ? 0.28 : musicWant === 'airport-lounge' ? 0.22 : musicWant === 'kart-victory' ? 0.15 : 0.16;
     for (var k in musicTracks) starts[k] = musicTracks[k].volume;
     musicFade = setInterval(function () {
       var ratio = Math.min(1, ++step / 18);
@@ -556,7 +556,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       // Fetch the results track during the race, ready for the finish callback.
       if (!musicTracks['kart-victory']) {
         musicTracks['kart-victory'] = new Audio(MUSIC_BASE + 'kart-victory.mp3');
-        musicTracks['kart-victory'].loop = true; musicTracks['kart-victory'].volume = 0.26;
+        musicTracks['kart-victory'].loop = true; musicTracks['kart-victory'].volume = 0.15;
         musicTracks['kart-victory'].preload = 'auto'; musicTracks['kart-victory'].load();
       }
       music(false);

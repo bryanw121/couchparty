@@ -1,5 +1,30 @@
+import { gzipSync } from 'node:zlib';
+
 // Serve pinned public game files with browser-safe MIME types. The growing art
 // repository exceeds jsDelivr's package limit, so fetch GitHub's raw files.
+const assetCache = new Map();
+let assetCacheBytes = 0;
+const MAX_ASSET_CACHE_BYTES = 64 * 1024 * 1024;
+
+function isCompressible(type) {
+  return type.startsWith('text/javascript') || type === 'model/gltf-binary';
+}
+
+function cachePut(key, entry) {
+  const prev = assetCache.get(key);
+  if (prev) {
+    assetCacheBytes -= prev.size;
+    assetCache.delete(key);
+  }
+  assetCache.set(key, entry);
+  assetCacheBytes += entry.size;
+  while (assetCacheBytes > MAX_ASSET_CACHE_BYTES && assetCache.size > 1) {
+    const [oldestKey, oldest] = assetCache.entries().next().value;
+    assetCache.delete(oldestKey);
+    assetCacheBytes -= oldest.size;
+  }
+}
+
 export function assetType(path) {
   if(/^public\/volley-assets\/(?:anime-)?athlete-(?:male|female)\.glb$/.test(path))return 'model/gltf-binary';
   return ['web-dist/kart.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/poker-celebrations.js'].includes(path)
@@ -11,17 +36,64 @@ export function assetType(path) {
       : /^public\/textures\/[a-z0-9_-]+\.jpg$/.test(path) ? 'image/jpeg'
       : /^public\/textures\/[a-z0-9_-]+\.png$/.test(path) ? 'image/png' : null;
 }
-export async function gameAsset(url) {
+export async function gameAsset(url, request) {
   const path = url.pathname.slice('/game-assets/'.length);
   const type = assetType(path);
   if (!type) return new Response('Not found', { status: 404 });
+  const pinned = url.searchParams.has('ref');
   const ref = url.searchParams.get('ref') || String(process.env.PAGES_REF || '').trim();
   if (!/^[0-9a-f]{7,40}$/.test(ref)) return new Response('Release unavailable', { status: 503 });
+  const acceptsGzip = /\bgzip\b/i.test(request?.headers?.get('accept-encoding') || '');
+  const cacheKey = `${ref}/${path}`;
+
+  if (pinned && assetCache.has(cacheKey)) {
+    const entry = assetCache.get(cacheKey);
+    assetCache.delete(cacheKey);
+    assetCache.set(cacheKey, entry);
+    if (acceptsGzip && isCompressible(type) && entry.raw.byteLength >= 1024) {
+      if (!entry.gz) {
+        entry.gz = gzipSync(entry.raw, { level: 6 });
+        entry.size += entry.gz.byteLength;
+        assetCacheBytes += entry.gz.byteLength;
+      }
+      return new Response(entry.gz, { headers: {
+        'content-type': type,
+        'content-encoding': 'gzip',
+        'vary': 'Accept-Encoding',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      } });
+    }
+    return new Response(entry.raw, { headers: {
+      'content-type': type,
+      'vary': 'Accept-Encoding',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+    } });
+  }
+
   const upstream = await fetch('https://raw.githubusercontent.com/bryanw121/couchparty/' + ref + '/' + path);
   if (!upstream.ok) return new Response('Asset temporarily unavailable', { status: 502 });
-  return new Response(upstream.body, { headers: {
+
+  if (!pinned) {
+    return new Response(upstream.body, { headers: {
+      'content-type': type,
+      'cache-control': 'public, max-age=60',
+      'x-content-type-options': 'nosniff',
+    } });
+  }
+
+  const raw = Buffer.from(await upstream.arrayBuffer());
+  const gz = acceptsGzip && isCompressible(type) && raw.byteLength >= 1024 ? gzipSync(raw, { level: 6 }) : null;
+  const entry = { raw, gz, size: raw.byteLength + (gz ? gz.byteLength : 0) };
+  if (entry.size <= MAX_ASSET_CACHE_BYTES / 2) cachePut(cacheKey, entry);
+
+  const headers = {
     'content-type': type,
-    'cache-control': url.searchParams.has('ref') ? 'public, max-age=31536000, immutable' : 'public, max-age=60',
+    'vary': 'Accept-Encoding',
+    'cache-control': 'public, max-age=31536000, immutable',
     'x-content-type-options': 'nosniff',
-  } });
+  };
+  if (gz) headers['content-encoding'] = 'gzip';
+  return new Response(gz || raw, { headers });
 }

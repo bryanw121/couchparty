@@ -22,7 +22,7 @@ function assetUrl(repoPath: string): string {
   return `/game-assets/${repoPath}${suffix}`;
 }
 
-function loadCachedGlb(repoPath: string): Promise<THREE.Group> {
+function loadRawCachedGlb(repoPath: string): Promise<THREE.Group> {
   if (!cache.has(repoPath)) {
     cache.set(
       repoPath,
@@ -57,7 +57,119 @@ function loadCachedGlb(repoPath: string): Promise<THREE.Group> {
       }),
     );
   }
-  return cache.get(repoPath)!.then((root) => root.clone(true));
+  return cache.get(repoPath)!;
+}
+
+function loadCachedGlb(repoPath: string): Promise<THREE.Group> {
+  return loadRawCachedGlb(repoPath).then((root) => root.clone(true));
+}
+
+interface InstanceTransform {
+  pos: THREE.Vector3;
+  scale: THREE.Vector3 | number;
+  rotY: number;
+}
+
+function addInstancedGlb(
+  sceneryGroup: THREE.Group,
+  template: THREE.Group,
+  transforms: InstanceTransform[],
+  name: string,
+) {
+  if (!transforms.length) return;
+  template.updateMatrixWorld(true);
+  const rootInv = new THREE.Matrix4().copy(template.matrixWorld).invert();
+  const meshes: Array<{
+    geo: THREE.BufferGeometry;
+    mat: THREE.Material | THREE.Material[];
+    localMat: THREE.Matrix4;
+    castShadow: boolean;
+    receiveShadow: boolean;
+  }> = [];
+  template.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const localMat = new THREE.Matrix4().multiplyMatrices(rootInv, m.matrixWorld);
+    meshes.push({
+      geo: m.geometry,
+      mat: m.material,
+      localMat,
+      castShadow: m.castShadow,
+      receiveShadow: m.receiveShadow,
+    });
+  });
+  const group = new THREE.Group();
+  group.name = name;
+  const dummy = new THREE.Object3D();
+  const finalMat = new THREE.Matrix4();
+  for (const part of meshes) {
+    const inst = new THREE.InstancedMesh(part.geo, part.mat, transforms.length);
+    inst.castShadow = part.castShadow;
+    inst.receiveShadow = part.receiveShadow;
+    for (let i = 0; i < transforms.length; i++) {
+      const t = transforms[i];
+      dummy.position.copy(t.pos);
+      if (typeof t.scale === 'number') dummy.scale.setScalar(t.scale);
+      else dummy.scale.copy(t.scale);
+      dummy.rotation.set(0, t.rotY, 0);
+      dummy.updateMatrix();
+      finalMat.multiplyMatrices(dummy.matrix, part.localMat);
+      inst.setMatrixAt(i, finalMat);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  }
+  sceneryGroup.add(group);
+}
+
+/**
+ * Front-loads and parses a course's GLB models and PBR textures while the player
+ * is still on the setup screen so entering the race has minimal latency.
+ */
+export function preloadCourseAssets(courseId: string, driverTopper?: string): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  const glbs = new Set<string>([
+    'public/models/drivers/mario.glb',
+    'public/models/courses/start_arch.glb',
+    'public/models/courses/track_barrier.glb',
+    'public/models/courses/chevron_sign.glb',
+  ]);
+  if (driverTopper && DRIVER_GLBS.has(driverTopper)) {
+    glbs.add(`public/models/drivers/${driverTopper}.glb`);
+  }
+  if (courseId === 'meadow') {
+    glbs.add('public/models/courses/tree_oak.glb');
+    glbs.add('public/models/courses/hot_air_balloon.glb');
+    glbs.add('public/models/courses/peach_castle.glb');
+    glbs.add('public/models/courses/windmill.glb');
+  } else if (courseId === 'sunset') {
+    glbs.add('public/models/courses/tree_palm.glb');
+    glbs.add('public/models/courses/hot_air_balloon.glb');
+  } else if (courseId === 'frosty') {
+    glbs.add('public/models/courses/tree_pine_snow.glb');
+    glbs.add('public/models/courses/hot_air_balloon.glb');
+  } else if (courseId === 'neon') {
+    glbs.add('public/models/courses/neon_skyscraper.glb');
+  }
+
+  // Kick off PBR texture loads into texCache
+  loadPbrTex('asphalt_realistic_normal.jpg', false, 1, 1);
+  loadPbrTex('asphalt_realistic_rough.jpg', false, 1, 1);
+  loadPbrTex(`sky_${courseId}.jpg`, true, 1, 1);
+  if (courseId === 'meadow') {
+    loadPbrTex('grass_lush_color.jpg', true, 54, 54);
+    loadPbrTex('grass_lush_normal.jpg', false, 54, 54);
+    loadPbrTex('cobble_village_color.jpg', true, 1, 1);
+    loadPbrTex('cobble_village_normal.jpg', false, 1, 1);
+  } else if (courseId === 'sunset') {
+    loadPbrTex('asphalt_realistic_color.jpg', true, 1, 1);
+    loadPbrTex('sand_coastal_color.jpg', true, 42, 42);
+    loadPbrTex('sand_coastal_normal.jpg', false, 42, 42);
+    loadPbrTex('cobble_village_color.jpg', true, 1, 1);
+    loadPbrTex('cobble_village_normal.jpg', false, 1, 1);
+  }
+
+  return Promise.allSettled(Array.from(glbs, (path) => loadRawCachedGlb(path))).then(() => {});
 }
 
 /**
@@ -206,59 +318,60 @@ export function upgradeCourseWithBlenderGlbs(
   }
 
   // Sculpted Blender organic trees for Mushroom Village (oak), Sunshine Harbor (palm), Snowbell Village (snow pine)
+  // Batched into InstancedMesh so 40+ trees cost only 2 draw calls instead of 100+.
   const treeFile = courseId === 'meadow' ? 'tree_oak.glb' : courseId === 'sunset' ? 'tree_palm.glb' : courseId === 'frosty' ? 'tree_pine_snow.glb' : null;
   if (treeFile && treePositions.length) {
-    loadCachedGlb(`public/models/courses/${treeFile}`)
+    loadRawCachedGlb(`public/models/courses/${treeFile}`)
       .then((template) => {
-        for (const item of treePositions) {
-          item.fallback.visible = false;
-          const clone = template.clone(true);
-          clone.position.copy(item.pos);
-          clone.scale.setScalar(item.scale);
-          clone.rotation.y = item.rotY;
-          sceneryGroup.add(clone);
-        }
+        for (const item of treePositions) item.fallback.visible = false;
+        addInstancedGlb(sceneryGroup, template, treePositions, 'instanced-trees');
       })
       .catch(() => {});
   }
 
   // Rainbow Metro sleek neon cyber-skyscrapers around the city skyline
   if (courseId === 'neon') {
-    loadCachedGlb('public/models/courses/neon_skyscraper.glb')
+    loadRawCachedGlb('public/models/courses/neon_skyscraper.glb')
       .then((template) => {
+        const transforms: InstanceTransform[] = [];
         for (let i = 0; i < 12; i++) {
           const a = (i / 12) * Math.PI * 2 + 0.15;
           const r = 215 + (i % 3) * 28;
-          const tower = template.clone(true);
-          tower.position.set(Math.sin(a) * r, -2, Math.cos(a) * r);
-          tower.scale.set(1.5 + (i % 2) * 0.4, 1.4 + (i % 4) * 0.45, 1.5 + (i % 2) * 0.4);
-          tower.rotation.y = -a;
-          sceneryGroup.add(tower);
+          transforms.push({
+            pos: new THREE.Vector3(Math.sin(a) * r, -2, Math.cos(a) * r),
+            scale: new THREE.Vector3(1.5 + (i % 2) * 0.4, 1.4 + (i % 4) * 0.45, 1.5 + (i % 2) * 0.4),
+            rotY: -a,
+          });
         }
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-skyscrapers');
       })
       .catch(() => {});
   }
 
   // Trackside red/white tire barriers & sponsor boards along key straights
   if (trackPoints.length > 20) {
-    loadCachedGlb('public/models/courses/track_barrier.glb')
+    loadRawCachedGlb('public/models/courses/track_barrier.glb')
       .then((template) => {
+        const transforms: InstanceTransform[] = [];
         for (const frac of [0.02, 0.04, 0.28, 0.31, 0.54, 0.57, 0.82]) {
           const p = trackPoints[Math.floor(frac * trackPoints.length) % trackPoints.length];
           const yaw = Math.atan2(p.tangentX, p.tangentZ);
           for (const side of [-1, 1]) {
-            const b = template.clone(true);
-            b.position.set(p.x + p.normalX * (roadWidth / 2 + 2.7) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 2.7) * side);
-            b.rotation.y = yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
-            sceneryGroup.add(b);
+            transforms.push({
+              pos: new THREE.Vector3(p.x + p.normalX * (roadWidth / 2 + 2.7) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 2.7) * side),
+              scale: 1,
+              rotY: yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2),
+            });
           }
         }
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-barriers');
       })
       .catch(() => {});
 
     // Corner chevron turn signs on sharp outer bends
-    loadCachedGlb('public/models/courses/chevron_sign.glb')
+    loadRawCachedGlb('public/models/courses/chevron_sign.glb')
       .then((template) => {
+        const transforms: InstanceTransform[] = [];
         const n = trackPoints.length;
         for (let i = 10; i < n - 10; i += 14) {
           const prev = trackPoints[(i - 4 + n) % n];
@@ -267,11 +380,13 @@ export function upgradeCourseWithBlenderGlbs(
           const cross = prev.tangentX * next.tangentZ - prev.tangentZ * next.tangentX;
           if (Math.abs(cross) < 0.22) continue;
           const outer = cross > 0 ? -1 : 1;
-          const sign = template.clone(true);
-          sign.position.set(curr.x + curr.normalX * (roadWidth / 2 + 3.2) * outer, curr.y, curr.z + curr.normalZ * (roadWidth / 2 + 3.2) * outer);
-          sign.rotation.y = Math.atan2(-curr.tangentX, -curr.tangentZ);
-          sceneryGroup.add(sign);
+          transforms.push({
+            pos: new THREE.Vector3(curr.x + curr.normalX * (roadWidth / 2 + 3.2) * outer, curr.y, curr.z + curr.normalZ * (roadWidth / 2 + 3.2) * outer),
+            scale: 1,
+            rotY: Math.atan2(-curr.tangentX, -curr.tangentZ),
+          });
         }
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-chevrons');
       })
       .catch(() => {});
   }
