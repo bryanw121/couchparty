@@ -1,4 +1,4 @@
-# Volleyball prototype
+# Bolleyvall prototype
 
 Status: approved for the November 29 release. Original arcade
 2v2 volleyball inspired by the manual movement/aiming concept Bryan identified
@@ -22,7 +22,7 @@ readiness; below-head aerial contacts use a pass instead of an overhead spike.
 
 ## Review paths
 
-- Party flow: game picker → Volleyball → first-to setting → Take the court.
+- Party flow: game picker → Bolleyvall → first-to setting → Take the court.
 - `/test`: actual TV view above actual controller, isolated test room.
 - `/volley-solo`: same-device practice, three bots, no connection required once
   the bundled script has loaded. Keyboard controls included.

@@ -632,7 +632,7 @@ function render(s, you) {
 let volleyFrame=null;
 function renderVolley(){
   show('volley');
-  if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Volleyball phone controls';volleyFrame.src='/volley?role=controller';volleyFrame.style.cssText='width:100%;height:100%;border:0;flex:1';$('volley').appendChild(volleyFrame);}
+  if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Bolleyvall phone controls';volleyFrame.src='/volley?role=controller';volleyFrame.style.cssText='width:100%;height:100%;border:0;flex:1';$('volley').appendChild(volleyFrame);}
   volleyFrame.contentWindow.postMessage({t:'volley:state',g:S.g,you:YOU},location.origin);
 }
 function clearVolleyFocus(){if(volleyFrame)volleyFrame.contentWindow.postMessage({t:'volley:reset'},location.origin);}
@@ -656,7 +656,7 @@ function renderLobby() {
   const setup = S.phase === 'setup';
   $('gameOpts').hidden = setup;
   $('tableSetupIntro').hidden = !setup;
-  if(setup){const v=S.selected==='volley';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Volleyball · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike; set to feed your teammate.</p>':pokerSetupMarkup;}
+  if(setup){const v=S.selected==='volley';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike; set to feed your teammate.</p>':pokerSetupMarkup;}
   $('setupBack').hidden = !setup;
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';

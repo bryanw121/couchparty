@@ -36,4 +36,4 @@ p=source['camera']['position'];target=source['camera'].get('target',[0,.3,0]);ca
 scene.render.engine='CYCLES';scene.cycles.samples=16;scene.cycles.use_denoising=True;scene.render.resolution_x=1280;scene.render.resolution_y=720;scene.render.resolution_percentage=100;scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast'
 if source['camera']['aspect']==1:scene.render.resolution_x=720
 scene.render.image_settings.file_format='PNG';scene.render.filepath=os.path.abspath('dist/volley-runtime-review.png');bpy.ops.render.render(write_still=True)
-print('Rendered actual Volleyball meshes for native inspection',flush=True)
+print('Rendered actual Bolleyvall meshes for native inspection',flush=True)

@@ -1,6 +1,6 @@
 # CouchParty
 
-Play-money Texas Hold'em, Kario Mart, and Volleyball for the TV, with everyone's phone as a controller. Volleyball is an original 2v2 volleyball prototype with rigged anime athletes. No app installs, no accounts.
+Play-money Texas Hold'em, Kario Mart, and Bolleyvall for the TV, with everyone's phone as a controller. Bolleyvall is an original 2v2 volleyball prototype with rigged anime athletes. No app installs, no accounts.
 
 **Live:** https://is.gd/couchpartytv
 (redirects to https://br-raspy-feather-bdoyz6f3-couchparty.compute.c-8.us-east-2.aws.neon.tech/, a Neon Function in the `couchparty` Neon project)
@@ -37,9 +37,9 @@ Recorded sounds and music live in `audio/` and are served through `/game-assets/
 - Card sounds: [Casino Audio](https://kenney.nl/assets/casino-audio) by Kenney, CC0.
 - Music: "Airport Lounge" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (credited on screen).
 
-## Volleyball prototype
+## Bolleyvall prototype
 
-Choose **Volleyball** in the party game picker, open it, set first-to 7/11/15,
+Choose **Bolleyvall** in the party game picker, open it, set first-to 7/11/15,
 then **Take the court**. The first four connected players occupy alternating
 Mint/Coral seats; missing seats use bots, extra players spectate. Win by two.
 Disconnected players get a bot until they reconnect using their saved identity.
