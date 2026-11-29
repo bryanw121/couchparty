@@ -33,7 +33,7 @@ and starting the game, and players seated around the table instead of a roster.
 
 ## Design decisions
 
-Phone testing follow-up (not deployed): `/test` hosts the actual TV and controller
+Phone testing follow-up (approved for deployment): `/test` hosts the actual TV and controller
 pages in a separate room. Phone home entry redirects there; explicit `/tv`, room
 links, TV override, desktop and known TV user agents preserve the TV entry. The
 existing TV composition is unchanged. Test player identity/preferences use
