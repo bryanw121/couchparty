@@ -183,14 +183,14 @@ const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString();
 const money = (n) => (n < 0 ? '−' : '') + '$' + fmt(Math.abs(n));
 const signed = (n) => (n > 0 ? '+' : '') + money(n);
-const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const params = new URLSearchParams(location.search), testing = params.get('test') === '1';
+const store = { get: (k) => { try { return testing ? sessionStorage.getItem('test_'+k) : localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if(testing)sessionStorage.setItem('test_'+k,v);else localStorage.setItem(k, v); } catch {} } };
 
 let ws, joined = false, pid = store.get('cp_pid'), color = store.get('cp_color') || COLORS[Math.floor(Math.random() * 5)];
 let S = null, YOU = null, retry = 500, hideCards = false, raiseTo = 0, wasMyTurn = false;
 
-const params = new URLSearchParams(location.search);
 $('room').value = (params.get('room') || store.get('cp_room') || '').toUpperCase();
-$('name').value = store.get('cp_name') || '';
+$('name').value = store.get('cp_name') || (testing ? 'You' : '');
 if ($('room').value && !$('name').value) setTimeout(() => $('name').focus(), 50);
 
 function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
@@ -233,7 +233,7 @@ function connect() {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'ping') return send({ t: 'pong' });
     if (m.t === 'error') { joined = false; $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
-    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room); }
+    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')); }
     else if (m.t === 'state' && joined) render(m.s, m.you);
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);

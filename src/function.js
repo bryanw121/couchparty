@@ -3,7 +3,7 @@ import { upgradeWebSocket } from '@neon/functions';
 import * as game from './game.js';
 import { neonHttp } from './dbhttp.js';
 import { createRelay } from './relay.js';
-import { route } from './routes.js';
+import { route,phoneTestRedirect } from './routes.js';
 import { tvApi as memTvApi } from './httptv.js';
 import { gameAsset } from './assets.js';
 
@@ -12,7 +12,7 @@ const db = process.env.DATABASE_URL ? neonHttp(process.env.DATABASE_URL) : null;
 const relay = db ? createRelay({ sql: db, game, log: console.error }) : null;
 const attach = relay ? relay.attach : game.handleSocket;
 const tvApi = relay ? relay.tvApi : memTvApi;
-import { getPages,getArtReview,getSolo } from './pages.js';
+import { getPages,getArtReview,getSolo,getPhoneTest } from './pages.js';
 
 function publicUrl(request) {
   const url = new URL(request.url);
@@ -26,6 +26,8 @@ function publicUrl(request) {
 const handler = {
   async fetch(request) {
     const url = publicUrl(request);
+    if(phoneTestRedirect(url,request.headers.get('user-agent')||''))return new Response(null,{status:302,headers:{location:'/test','cache-control':'no-store',vary:'User-Agent'}});
+    if(url.pathname.replace(/\/+$/,'')==='/test')return new Response(await getPhoneTest(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.startsWith('/game-assets/'))return gameAsset(url);
     if(url.pathname.replace(/\/+$/,'')==='/kart-solo')return new Response(await getSolo(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-art')return new Response(await getArtReview(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
@@ -37,7 +39,7 @@ const handler = {
       attach(socket);
       return response;
     }
-    const r = url.pathname.startsWith('/api/tv/') ? await tvApi(url, request.method) : await route(url, await getPages());
+    const r = url.pathname.startsWith('/api/tv/') ? await tvApi(url, request.method) : await route(url, await getPages(),request.headers.get('user-agent')||'');
     return new Response(r.body, { status: r.status, headers: r.headers });
   },
 };

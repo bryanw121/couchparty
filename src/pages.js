@@ -7,6 +7,13 @@ const FALLBACK = { tv: WAIT('CouchParty is starting…'), play: WAIT('CouchParty
 let cache = { ref: null, pages: null };
 let artCache={ref:null,page:null};
 let soloCache={ref:null,page:null};
+let testCache={ref:null,page:null};
+export async function getPhoneTest(){
+  const ref=String(process.env.PAGES_REF||'').trim();
+  if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
+  if(testCache.ref===ref&&testCache.page)return testCache.page;
+  try{const response=await fetch(CDN+ref+'/web-dist/pages/phone-test.html');if(!response.ok)return WAIT('Phone testing is loading…');const page=await response.text();testCache={ref,page};return page;}catch{return WAIT('Phone testing is loading…');}
+}
 export async function getSolo(){
   const ref=String(process.env.PAGES_REF||'').trim();
   if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;

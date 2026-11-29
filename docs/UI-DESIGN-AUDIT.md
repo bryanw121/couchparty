@@ -33,6 +33,18 @@ and starting the game, and players seated around the table instead of a roster.
 
 ## Design decisions
 
+Phone testing follow-up (not deployed): `/test` hosts the actual TV and controller
+pages in a separate room. Phone home entry redirects there; explicit `/tv`, room
+links, TV override, desktop and known TV user agents preserve the TV entry. The
+existing TV composition is unchanged. Test player identity/preferences use
+separate session storage. Three clearly named simulated poker players check/call
+in setup/play and leave on return to the lobby; they do not join kart races.
+Parent messages accept only the same-origin TV frame. Changing view/size releases
+held driving inputs. The sound button calls the same-origin TV sound unlock from
+a user gesture. Page exit closes simulated players; cache restoration starts a
+fresh test session. Automated route/DOM tests pass; actual Safari/Android touch,
+iframe audio unlock, orientation and WebGL performance still need device review.
+
 Menu audio follow-up: TV home and Kario Mart setup now use “Jazzy blues” by
 LushoGames (CC0, OpenGameArt), replacing the initial procedural menu study.
 Source URL, license and original-file digest are recorded in the music credits

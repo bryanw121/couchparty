@@ -1,8 +1,14 @@
 // Plain HTTP routes shared by the local server and the Neon Function.
 // The TV draws its QR code from a public QR image service (see tv.html), keeping this bundle tiny.
-export async function route(url, pages) {
+export function phoneTestRedirect(url,userAgent='') {
+  if(url.pathname!=='/'||url.searchParams.has('room')||url.searchParams.get('tv')==='1')return false;
+  if(/TV|Tizen|WebOS|web0s|Silk|AFT|Roku|CrKey/i.test(userAgent))return false;
+  return /iPhone|iPod|Android.*Mobile|Mobile.*Android/i.test(userAgent);
+}
+export async function route(url, pages, userAgent='') {
   const path = url.pathname.replace(/\/+$/, '') || '/';
-  const html = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' };
+  const html = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', vary:'User-Agent' };
+  if(phoneTestRedirect(url,userAgent))return {status:302,headers:{location:'/test','cache-control':'no-store',vary:'User-Agent'},body:''};
   if (path === '/' || path === '/tv') return { status: 200, headers: html, body: pages.tv };
   if (path === '/play' || path === '/join') return { status: 200, headers: html, body: pages.play };
   if (path === '/health') return { status: 200, headers: { 'content-type': 'text/plain' }, body: 'ok' };

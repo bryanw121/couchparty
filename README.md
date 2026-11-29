@@ -64,6 +64,23 @@ npx neon functions deploy couchparty --src dist/index.mjs --no-bundle
 | `src/local.js` | Local Node server for development. |
 | `test/sim2.mjs` | Plays poker with a fake TV and 3 bot phones (with rebuys) and checks the money always balances: run the server with `CP_FAST=1 npm start`, then `node test/sim2.mjs`. |
 
+## Phone testing (prepared for review)
+
+`/test` combines the actual TV screen and actual phone controller in one phone
+view. Join the separate test room in the lower panel, then select a game and its
+settings there. Poker can add three clearly named simulated players that check or
+call, so one person can test the table. They leave when returning to the lobby
+and never take Kario Mart controller slots. Kario Mart keeps the real TV race
+renderer above the touch controls. **TV only** hides the controller for inspection
+(rotate the phone for a wider preview), and
+**Enable sound** supplies the required user gesture for menu audio.
+
+The test controller uses separate session storage. Ordinary party identities and
+saved preferences are preserved. On phone user agents, `/` opens `/test`; `/tv`
+always opens the TV page. TV, Silk/Fire TV, Roku, webOS and Tizen user agents keep
+the TV entry. A room link or `/?tv=1` also keeps the TV entry. No TV layout changes
+are required. This addition still needs Bryan's review before deployment.
+
 ## TV compatibility
 
 The game is a plain web page, so it works on any TV that has a modern web browser. It scales to 720p, 1080p and 4K, leaves a 5% margin for TVs that crop the edges, and reacts to the remote's OK / Enter and Play buttons.

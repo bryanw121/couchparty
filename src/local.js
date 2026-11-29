@@ -18,6 +18,7 @@ const pages = () => ({ tv: inc(read('tv.html')), play: inc(read('play.html')) })
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if(url.pathname.replace(/\/+$/,'')==='/test'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('phone-test.html')));return;}
   if(url.pathname.startsWith('/game-assets/')){
     const path=url.pathname.slice('/game-assets/'.length),type=assetType(path);
     const file=type&&new URL('../'+path,import.meta.url);
@@ -26,7 +27,7 @@ const server = http.createServer(async (req, res) => {
   }
   if(url.pathname==='/kart-art'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(inc(read('kart-art-review.html')));return;}
   if(url.pathname==='/kart-solo'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(inc(read('kart-solo.html')));return;}
-  const r = url.pathname.startsWith('/api/tv/') ? await tvApi(url, req.method) : await route(url, pages());
+  const r = url.pathname.startsWith('/api/tv/') ? await tvApi(url, req.method) : await route(url, pages(),req.headers['user-agent']||'');
   res.writeHead(r.status, r.headers);
   res.end(r.body);
 });

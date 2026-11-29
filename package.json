@@ -27,6 +27,7 @@
     "build:driver-voice-preview": "node scripts/render-driver-voice-preview.mjs",
     "test:party-flow": "node test/party-flow.mjs",
     "test:party-ui": "node test/party-ui.mjs",
+    "test:phone-test": "node test/phone-test.mjs",
     "build:menu-music": "node scripts/fetch-menu-music.mjs",
     "build:menu-music-study": "node scripts/render-menu-theme.mjs",
     "test:menu-music": "node test/menu-music.mjs"
