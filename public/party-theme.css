@@ -123,6 +123,14 @@
 .tv-surface .seat-note .pc.sm{width:1.1rem;height:1.5rem;font-size:.62rem;margin:0 .1rem}
 .tv-surface .seat-note span{font-size:.65rem!important}
 .tv-surface .seat-heading .dbtn{margin-left:auto;width:1.1rem;height:1.1rem;line-height:1.1rem;font-size:.65rem;flex-shrink:0}
+.tv-surface .poker-roles{display:flex;gap:.3rem;margin-top:.2rem}.tv-surface .poker-roles:empty{display:none}
+.tv-surface .poker-arena .seat.held{opacity:.9;border-color:#f2c88799;border-style:dashed}
+.tv-surface .poker-marker{display:inline-grid;place-items:center;width:1.7rem;height:1.7rem;border-radius:50%;font-size:.72rem;font-weight:900;border:.14rem dashed #fff9;color:#152337;box-shadow:0 .1rem .15rem #0005}
+.tv-surface .poker-marker.dealer{background:#fff1c6}.tv-surface .poker-marker.small-blind{background:#a6edcc}.tv-surface .poker-marker.big-blind{background:#f2c887}
+.tv-surface .poker-legend{font-size:.65rem;color:#d1e4d5;margin-bottom:.4rem}
+.phone-surface .poker-action-clock{padding:.65rem;text-align:center;background:#213c40;color:#a6edcc;border-radius:.8rem;font-weight:800;font-variant-numeric:tabular-nums}
+.phone-surface .poker-action-clock.urgent{background:#503832;color:#ffe1a6}
+.phone-surface .poker-rebuy-approval{padding:.8rem;margin-top:.6rem;background:#1b3039;border-radius:1rem;display:grid;gap:.5rem}
 .tv-surface .table-bets{position:absolute;inset:0;pointer-events:none}
 .tv-surface .table-bet{position:absolute;transform:translate(-50%,-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem;width:5.6rem;color:#fff1c6;font-size:.85rem;font-weight:850;z-index:1;text-shadow:0 .08rem .18rem #0009}
 .tv-surface .table-bet small{width:100%;text-align:center;color:#d1e4d5;font-size:.55rem;font-weight:500;line-height:1}

@@ -2,3 +2,4 @@ node_modules/
 dist/
 /function.*
 *.blend1
+art-source/volley/derived-textures/

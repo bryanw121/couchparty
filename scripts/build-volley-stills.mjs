@@ -1,0 +1,8 @@
+import fs from 'node:fs';
+import {createCanvas,loadImage} from '@napi-rs/canvas';
+const output=process.argv[2];if(!output)throw Error('Specify the review destination');
+async function picture(path,width){const img=await loadImage(path),c=createCanvas(width,Math.round(width*img.height/img.width));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return 'data:image/jpeg;base64,'+c.toBuffer('image/jpeg',88).toString('base64');}
+const athlete=await picture('dist/volley-athlete-review.png',720),court=await picture('dist/volley-runtime-review.png',1280);
+const fragment=`<div id="beach-clear-review"><style>#beach-clear-review{display:grid;gap:22px;font-family:system-ui,sans-serif}#beach-clear-review figure{margin:0}#beach-clear-review figcaption{color:var(--foreground);font-size:16px;font-weight:500;margin-bottom:10px}#beach-clear-review img{display:block;width:100%;height:auto;border-radius:12px}#beach-clear-review .athlete{max-width:600px;margin:auto}</style><figure class="athlete"><figcaption>Player close-up · spike pose</figcaption><img alt="Large close-up of the teal volleyball player airborne next to the ball, showing the face, jersey, bent elbows, knee pads and shoes" src="${athlete}"></figure><figure><figcaption>Court · Mint left, Coral right</figcaption><img alt="Full 2v2 beach court with the net separating teal players on the left from coral players on the right, surrounded by stands, palms and ocean" src="${court}"></figure></div>`;
+fs.writeFileSync(output,fragment);if(Buffer.byteLength(fragment)>1_000_000)throw Error('Review too large');
+console.log('Saved static image review:',Buffer.byteLength(fragment),'bytes');

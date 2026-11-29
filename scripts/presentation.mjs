@@ -2,12 +2,12 @@ import fs from 'node:fs';
 const root=new URL('../public/',import.meta.url);
 export function decoratePage(html){
   let artIndex=0;
-  for(const [marker,file]of [['/*KART_CONTROLLER_CSS*/','kart-controller.css'],['/*PARTY_THEME_CSS*/','party-theme.css'],['<!--PARTY_LOUNGE-->','party-lounge.svg'],['<!--POKER_NIGHT-->','poker-night.svg'],['/*PHONE_TEST_JS*/','phone-test.js']])
+  for(const [marker,file]of [['/*POKER_CELEBRATION_CSS*/','poker-celebrations.css'],['/*KART_CONTROLLER_CSS*/','kart-controller.css'],['/*PARTY_THEME_CSS*/','party-theme.css'],['<!--PARTY_LOUNGE-->','party-lounge.svg'],['<!--POKER_NIGHT-->','poker-night.svg'],['/*PHONE_TEST_JS*/','phone-test.js'],['/*VOLLEY_CSS*/','volley.css'],['/*VOLLEY_BOOT*/','volley-boot.js']])
     html=html.replaceAll(marker,()=>{
       let content=fs.readFileSync(new URL(file,root),'utf8');
       if(file.endsWith('.svg')){const prefix='party-'+(++artIndex)+'-';content=content.replace(/id="([^"]+)"/g,(_,id)=>'id="'+prefix+id+'"').replace(/url\(#([^)]+)\)/g,(_,id)=>'url(#'+prefix+id+')');}
       return content;
     });
-  return html.replaceAll('__POKER_NIGHT_ART__',()=> 'data:image/svg+xml,'+encodeURIComponent(fs.readFileSync(new URL('poker-night.svg',root),'utf8')))
+  return html.replaceAll('__VOLLEY_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('volley-cover.jpg',root)).toString('base64')).replaceAll('__POKER_NIGHT_ART__',()=> 'data:image/svg+xml,'+encodeURIComponent(fs.readFileSync(new URL('poker-night.svg',root),'utf8')))
     .replaceAll('__KART_COVER_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('kart-cover.jpg',root)).toString('base64'));
 }

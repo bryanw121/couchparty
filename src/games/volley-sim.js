@@ -1,0 +1,136 @@
+// Original, deterministic arcade volleyball. Metres, seconds; X crosses the net,
+// Z runs along it. Shared by the authoritative room and same-device practice.
+export const COURT = { half:9, depth:4.5, net:2.4, gravity:13 };
+export const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
+const number = v => typeof v==='number' && Number.isFinite(v) ? clamp(v,-1,1) : 0;
+export function cleanInput(m={}) {
+  let x=number(m.x),z=number(m.z),len=Math.hypot(x,z);
+  if(len>1){x/=len;z/=len;}
+  return {x,z,ax:number(m.ax),az:number(m.az),hit:m.hit===true,jump:m.jump===true,dive:m.dive===true,set:m.set===true};
+}
+export function createMatch(humans=[],target=7) {
+  const players=Array.from({length:4},(_,i)=>({
+    id:humans[i]?.id||'cpu-'+i,name:humans[i]?.name||['Mia','Rio','Dev','Ari'][i],
+    color:humans[i]?.color||['#6ce3d4','#ff936f','#8bbcff','#ffd671'][i],
+    team:i%2,bot:!humans[i],x:i%2?5:-5,z:i<2?-2:2,y:0,vy:0,vx:0,vz:0,
+    input:cleanInput(),lastInput:-100,previous:{},cooldown:0,diveCooldown:0,buffer:0,dive:0,anim:0,hits:0,
+    action:'ready',actionAt:-10,jumpAt:-10,landAt:-10,diveAt:-10,windupAt:-10,contact:null,
+  }));
+  const s={kind:'volley',phase:'countdown',time:0,phaseTime:3,score:[0,0],target:[7,11,15].includes(target)?target:7,
+    players,ball:{x:-5,y:2,z:-2,vx:0,vy:0,vz:0},serving:0,lastTeam:-1,lastPlayer:null,touches:0,
+    event:0,call:'Get ready',winner:null,rally:0,lastBlock:false};
+  resetServe(s);return s;
+}
+function event(s,call){s.event++;s.call=call;}
+function resetServe(s){
+  for(const [i,p] of s.players.entries()){
+    p.x=p.team?5:-5;p.z=i<2?-2:2;p.y=0;p.vy=0;p.dive=0;p.vx=0;p.vz=0;p.buffer=0;p.cooldown=0;p.diveCooldown=0;
+  }
+  const p=s.players.find(p=>p.team===s.serving);
+  Object.assign(s.ball,{x:p.x,y:2,z:p.z,vx:0,vy:0,vz:0});
+  s.lastTeam=-1;s.lastPlayer=null;s.touches=0;s.lastBlock=false;
+}
+export function setInput(s,id,m){const p=s.players.find(p=>p.id===id);if(p&&!p.bot){p.input=cleanInput(m);p.lastInput=s.time;}}
+export function point(s,team,reason){
+  if(s.phase!=='rally')return;
+  s.score[team]++;s.serving=team;
+  for(const p of s.players){p.vx=0;p.vz=0;p.buffer=0;}
+  event(s,(team===0?'Mint':'Coral')+' point · '+reason);
+  if(s.score[team]>=s.target && s.score[team]-s.score[1-team]>=2){s.phase='finished';s.winner=team;s.phaseTime=0;}
+  else {s.phase='point';s.phaseTime=2.4;}
+}
+function launch(s,p,tx,tz,flight,kind){
+  const b=s.ball;
+  b.vx=(tx-b.x)/flight;b.vz=(tz-b.z)/flight;
+  b.vy=(.22-b.y+.5*COURT.gravity*flight*flight)/flight;
+  s.lastTeam=p.team;s.lastPlayer=p.id;s.lastBlock=false;p.hits++;p.anim=.3;
+  action(s,p,kind);
+  event(s,kind);
+}
+function action(s,p,kind){p.action=kind;p.actionAt=s.time;p.contact={x:s.ball.x,y:s.ball.y,z:s.ball.z};}
+function settle(p,dt,time){const old=p.y;p.y=Math.max(0,p.y+p.vy*dt);p.vy=p.y>0?p.vy-COURT.gravity*dt:0;if(old>0&&p.y===0)p.landAt=time;}
+// Project the descending ball to the court for bot positioning and the landing ring.
+export function landing(ball){
+  const t=Math.max(0,(ball.vy+Math.sqrt(Math.max(0,ball.vy**2+2*COURT.gravity*Math.max(0,ball.y-.22))))/COURT.gravity);
+  return {x:ball.x+ball.vx*t,z:ball.z+ball.vz*t,t};
+}
+function botInput(s,p){
+  const b=s.ball,land=landing(b),own=p.team===0?-1:1;
+  const same=s.players.filter(q=>q.team===p.team);
+  const incoming=land.x*own>0 || b.x*own>0;
+  const nearest=same.slice().sort((a,c)=>Math.hypot(a.x-land.x,a.z-land.z)-Math.hypot(c.x-land.x,c.z-land.z))[0];
+  const active=incoming&&nearest===p;
+  const tx=active?clamp(land.x,own<0?-8.4:.55,own<0?-.55:8.4):own*4.3;
+  const tz=active?clamp(land.z,-4,4):(s.players.indexOf(p)<2?-2:2);
+  const dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz);
+  const close=Math.hypot(p.x-b.x,p.z-b.z)<1.5;
+  // A deterministic shot spread gives bots variety and occasional sideline
+  // errors; perfect identical return targets otherwise create endless rallies.
+  return {x:d>.18?dx/Math.max(1,d):0,z:d>.18?dz/Math.max(1,d):0,ax:.15,az:Math.sin(s.rally*2.3+p.team+p.hits*.85)*1.3,
+    hit:close&&b.vy<1&&(p.y>.45?b.y<p.y+2.4:p.y===0&&b.y<2.35),jump:close&&b.y>2.3&&b.y<3.9&&b.vy<0,dive:active&&d>2&&land.t<.4};
+}
+export function step(s,dt=1/60){
+  dt=clamp(dt,0,1/30);s.time+=dt;
+  if(s.phase==='finished')return;
+  if(s.phase==='countdown'||s.phase==='point'){
+    for(const p of s.players){settle(p,dt,s.time);p.dive=Math.max(0,p.dive-dt);p.anim=Math.max(0,p.anim-dt);}
+    s.phaseTime-=dt;
+    if(s.phaseTime<=0){
+      if(s.phase==='point')resetServe(s);
+      s.phase='rally';s.rally++;
+      const p=s.players.find(p=>p.team===s.serving);
+      launch(s,p,p.team?-5:5,Math.sin(s.rally)*1.8,1.9,'Serve');
+    }return;
+  }
+  for(const p of s.players){
+    const i=p.bot?botInput(s,p):s.time-p.lastInput>.6?cleanInput():p.input;
+    p.cooldown=Math.max(0,p.cooldown-dt);p.buffer=Math.max(0,p.buffer-dt);p.dive=Math.max(0,p.dive-dt);p.anim=Math.max(0,p.anim-dt);
+    p.diveCooldown=Math.max(0,p.diveCooldown-dt);
+    if((i.hit&&!p.previous.hit)||(i.set&&!p.previous.set)){p.buffer=.34;p.windupAt=s.time;}
+    if(i.jump&&!p.previous.jump&&p.y===0&&p.dive===0){p.vy=7.8;p.y=.01;p.jumpAt=s.time;}
+    if(i.dive&&!p.previous.dive&&p.y===0&&p.diveCooldown===0){p.dive=.48;p.diveCooldown=1;p.vx=i.x*11;p.vz=i.z*11;p.diveAt=s.time;}
+    const rate=1-Math.exp(-18*dt),speed=5.8;
+    if(p.dive<=0){p.vx+=(i.x*speed-p.vx)*rate;p.vz+=(i.z*speed-p.vz)*rate;}
+    p.x=clamp(p.x+p.vx*dt,p.team===0?-10:-0+0.5,p.team===0?-.5:10);
+    p.z=clamp(p.z+p.vz*dt,-5.5,5.5);
+    settle(p,dt,s.time);
+    const b=s.ball,reach=p.dive>0?1.9:1.45;
+    // Airborne players near the tape automatically attempt a block.
+    const block=p.y>.35&&Math.abs(p.x)<1.25&&Math.abs(b.x)<.65&&Math.hypot(p.x-b.x,p.z-b.z)<1.4&&Math.abs(b.y-(p.y+1.8))<1;
+    const inRange=Math.hypot(p.x-b.x,p.z-b.z)<reach&&b.y>Math.max(.15,p.y+.15)&&b.y<p.y+(p.dive>0?1.45:2.5);
+    if((p.buffer>0||block||p.bot&&i.hit)&&inRange&&p.cooldown===0&&b.x*(p.team===0?-1:1)>-.2){
+      if(s.lastPlayer===p.id && !s.lastBlock && !block){p.buffer=0;continue;}
+      if(block){
+        b.vx=(p.team===0?1:-1)*7;b.vy=1;b.vz*=.5;s.lastPlayer=p.id;s.lastTeam=p.team;s.lastBlock=true;s.touches=0;event(s,'Block!');
+        action(s,p,'Block!');
+      }else{
+        s.touches=s.lastTeam===p.team?s.touches+1:1;
+        if(s.touches>3){point(s,1-p.team,'Four touches');return;}
+        const airborne=p.y>.45&&b.y>p.y+1.7;
+        // Grounded hit sends a safe high pass; jumping opens a quicker attack.
+        const mate=s.players.find(q=>q.team===p.team&&q.id!==p.id);
+        const tx=i.set?mate.x:(p.team===0?1:-1)*(4.7+i.ax*3.2),tz=i.set?mate.z:i.az*3.7;
+        const flight=i.set?1.65:airborne?Math.max(.7,Math.abs(tx-b.x)/12):1.7;
+        launch(s,p,tx,tz,flight,i.set?'Set':airborne?'Spike!':p.dive>0?'Diving save!':'Pass');
+      }
+      p.cooldown=.35;p.buffer=0;
+    }
+    p.previous={hit:i.hit,jump:i.jump,dive:i.dive,set:i.set};
+  }
+  const b=s.ball,oldX=b.x;
+  b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt-.5*COURT.gravity*dt*dt;b.vy-=COURT.gravity*dt;
+  if(oldX*b.x<=0&&Math.abs(b.z)<4.9&&b.y<COURT.net+.2){
+    b.x=oldX<0?-.24:.24;b.vx=-b.vx*.22;b.vy=-Math.abs(b.vy)*.35;event(s,'Net!');
+  }
+  if(b.y<=.22){
+    b.y=.22;
+    const inside=Math.abs(b.x)<=COURT.half+.12&&Math.abs(b.z)<=COURT.depth+.12;
+    const team=inside?(b.x<0?1:0):(s.lastTeam<0?1-s.serving:1-s.lastTeam);
+    point(s,team,inside?'Ball down':'Out');
+  }
+}
+export function snapshot(s){
+  return {kind:'volley',phase:s.phase,time:s.time,phaseTime:s.phaseTime,score:[...s.score],target:s.target,
+    serving:s.serving,event:s.event,call:s.call,winner:s.winner,ball:{...s.ball},landing:landing(s.ball),
+    players:s.players.map(({id,name,color,team,bot,x,y,z,vx,vz,vy,dive,anim,hits,action,actionAt,jumpAt,landAt,diveAt,windupAt,contact})=>({id,name,color,team,bot,x,y,z,vx,vz,vy,dive,anim,hits,action,actionAt,jumpAt,landAt,diveAt,windupAt,contact:contact?{...contact}:null}))};
+}

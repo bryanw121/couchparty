@@ -1,0 +1,20 @@
+<div id="poker-table-update-review" class="viz-carousel" aria-label="Poker table updates with sample data">
+  <style>
+    #poker-table-update-review .review-stage{height:clamp(420px,125vw,730px);display:flex;align-items:center;justify-content:center;overflow:hidden}
+    #poker-table-update-review .screen-frame{position:relative;flex-shrink:0}
+    #poker-table-update-review iframe{display:block;border:0;transform-origin:top left;position:absolute;left:0;top:0}
+  </style>
+  <!--POKER_REVIEW_PANELS-->
+</div>
+<script>
+(() => {
+  const root=document.getElementById('poker-table-update-review');
+  function fit(){
+    root.querySelectorAll('.screen-frame').forEach(frame=>{
+      const stage=frame.parentElement,width=Number(frame.dataset.width),height=Number(frame.dataset.height),phone=width===390,scale=phone?Math.min(1,stage.clientWidth/width):Math.min(stage.clientWidth/width,stage.clientHeight/height);
+      if(!scale)return;frame.style.width=width*scale+'px';frame.style.height=phone?stage.clientHeight+'px':height*scale+'px';const iframe=frame.querySelector('iframe');if(phone)iframe.height=Math.floor(stage.clientHeight/scale);iframe.style.transform='scale('+scale+')';
+    });
+  }
+  new ResizeObserver(fit).observe(root);new MutationObserver(fit).observe(root,{subtree:true,attributes:true,attributeFilter:['hidden']});fit();
+})();
+</script>

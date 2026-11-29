@@ -1,0 +1,13 @@
+{
+  "status": "These are static concept references. Corresponding procedural 3D scenes, synthesized scores and game integration are implemented locally; see docs/POKER-CELEBRATIONS.md. Not deployed.",
+  "concepts": [
+    {"id":"full-house","label":"Full house","board":"hero-hands-board.png","quadrant":0,"seconds":3.2,"beats":["0–0.5s: trio lifts roof; pair peers out","0.5–2.3s: roof lands; chimney pops","2.3–3.2s: FULL HOUSE + player / payout"],"sound":"Comic lift, roof thunk, five-note brass payoff; brief surprised gasp."},
+    {"id":"flush","label":"Flush","board":"hero-hands-board.png","quadrant":1,"seconds":2.8,"beats":["0–0.4s: same-suit team catches wave","0.4–2.0s: whirlpool surf and splash","2.0–2.8s: FLUSH + player / payout"],"sound":"Rising swirl, sparkling splash, short cheer."},
+    {"id":"four-kind","label":"Four of a kind","board":"hero-hands-board.png","quadrant":2,"seconds":3.8,"beats":["0–0.6s: four matching heroes assemble","0.6–2.8s: synchronized fist-bump shockwave","2.8–3.8s: FOUR OF A KIND + payout"],"sound":"Four rhythmic hits, cartoon impact, heroic brass and group hey."},
+    {"id":"royal-flush","label":"Royal flush","board":"hero-hands-board.png","quadrant":3,"seconds":4.8,"beats":["0–0.8s: crown descends; throne rises","0.8–3.5s: ridiculous rocket coronation","3.5–4.8s: ROYAL FLUSH + player / payout"],"sound":"Royal fanfare, rocket puff, bright final chord and crowd reaction."},
+    {"id":"three-kind","label":"Set / three of a kind","board":"extra-hands-board.png","quadrant":0,"seconds":2.2,"beats":["0–0.4s: trio winds up","0.4–1.5s: band hits its final chord","1.5–2.2s: THREE OF A KIND or SET"],"sound":"Three drum hits, tiny guitar sting, group yeah."},
+    {"id":"straight","label":"Straight","board":"extra-hands-board.png","quadrant":1,"seconds":2.5,"beats":["0–0.4s: cards roll into line","0.4–1.7s: late skater slots into fifth place","1.7–2.5s: STRAIGHT + player / payout"],"sound":"Five ascending notes, wheel skid, clean chime."},
+    {"id":"straight-flush","label":"Straight flush","board":"extra-hands-board.png","quadrant":2,"seconds":4.0,"beats":["0–0.6s: conductor blows whistle","0.6–2.9s: suit express rockets through tunnel","2.9–4.0s: STRAIGHT FLUSH + payout"],"sound":"Whistle, building rhythm, train whoosh, bright chord."},
+    {"id":"split-pot","label":"Split pot","board":"extra-hands-board.png","quadrant":3,"seconds":2.6,"beats":["0–0.5s: two cards reach for pot","0.5–1.8s: pot opens; equal shares; handshake","1.8–2.6s: SPLIT POT + actual payouts"],"sound":"Comic zip, two chip clinks, friendly synchronized hey."}
+  ]
+}

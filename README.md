@@ -1,6 +1,6 @@
 # CouchParty
 
-Play-money Texas Hold'em and Kario Mart for the TV, with everyone's phone as a controller. No app installs, no accounts.
+Play-money Texas Hold'em, Kario Mart, and Bolleyvall for the TV, with everyone's phone as a controller. Bolleyvall is an original 2v2 volleyball prototype with rigged anime athletes. No app installs, no accounts.
 
 **Live:** https://is.gd/couchpartytv
 (redirects to https://br-raspy-feather-bdoyz6f3-couchparty.compute.c-8.us-east-2.aws.neon.tech/, a Neon Function in the `couchparty` Neon project)
@@ -19,11 +19,13 @@ Restore the verified source file with `npm run build:menu-music` and verify the
 asset/playback lifecycle with `npm run test:menu-music`. Music plays on the TV,
 so connected phones do not create overlapping copies.
 
-## Texas Hold'em (2-12 players, play money only)
+## Texas Hold'em (up to 12 seats, optional bots, play money only)
 
-- Host options: buy-in $100 / $200 / $500, blinds $1/$2, $2/$5 or $5/$10, rebuys on/off.
+- Host options: buy-in $100 / $200 / $500, blinds $1/$2, $2/$5 or $5/$10, finite rebuys, and optional computer opponents. One human can play against bots.
 - Your two cards show only on your phone (tap them to hide). On your turn your phone pings and buzzes: Fold, Check/Call, or Raise (min, half pot, pot, all in, or the slider). 30 seconds per turn.
-- **Rebuy**: when you're below the buy-in and not in a hand, tap Rebuy to add another buy-in. If only one player has chips left, the table waits for a rebuy.
+- **Rebuy**: when busted, choose Rebuy or Sit out. Default allowance: two rebuys; the host can approve one extra at a time. The table holds your place while you decide.
+- Players are evenly spaced in clockwise order. New buy-ins and explicit sit-outs redistribute spacing without reordering existing players or changing turns.
+- Showdown celebrations feature eight original 3D card-mascot scenes with synthesized scores; royal flushes and genuinely split pots have distinct triggers and actual payouts.
 - **Cash out**: leave the table between hands and keep your stack on the ledger.
 - The TV shows the board, pot, everyone's stack and running net. Side pots and split pots are handled.
 - **Ledger**: when the host ends the game (or one player has all the money and rebuys are off), the TV shows bought in, cashed out and net for everyone. Nets always add up to $0. No real money is involved.
@@ -34,6 +36,39 @@ Recorded sounds and music live in `audio/` and are served through `/game-assets/
 
 - Card sounds: [Casino Audio](https://kenney.nl/assets/casino-audio) by Kenney, CC0.
 - Music: "Airport Lounge" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 (credited on screen).
+
+## Bolleyvall prototype
+
+Choose **Bolleyvall** in the party game picker, open it, set first-to 7/11/15,
+then **Take the court**. The first four connected players occupy alternating
+Mint/Coral seats; missing seats use bots, extra players spectate. Win by two.
+Disconnected players get a bot until they reconnect using their saved identity.
+
+The phone has a floating movement stick, an aiming pad, and Jump / Hit / Set /
+Dive buttons. A grounded Hit passes over the net; Jump + Hit attacks faster;
+Set feeds your teammate; jumping beside the net attempts a block. Shots are
+timed, with a small input buffer rather than automatic contact. Aim is limited
+to the opponent court for the first prototype. Movement stops after 600 ms of
+missing input, and controllers clear captures on cancel, blur, resize or hiding.
+
+`/volley-solo` is standalone same-device practice with three bots, also usable
+with WASD/arrows, Space (jump), J (hit), K (set), L (dive). `/test` runs the real
+party TV and controller; volleyball has its own bots and does not use simulated
+poker guests. The 3D renderer needs WebGL 2; phone controllers do not. The court
+art, procedural court textures and synthesized hit/count/point sounds are original.
+Default athletes adapt legacy CC0 VRoid hair samples in Blender, with separate
+skinned uniforms, humanoid skeletons and animated facial targets. See
+`art-source/volley-anime/README.md` and `public/volley-assets/CREDITS.md`.
+No Steam assets, source or recordings are included.
+
+Run `npm run test:volley` for physics/rules/room and multi-touch tests.
+`npm run review:volley` executes the actual scene builder in a DOM fixture and
+exports runtime meshes; Blender can render them with
+`scripts/render-volley-review.py` for independent artwork inspection. That render
+uses Blender lighting and is not a browser/gameplay screenshot. Real TV/mobile
+WebGL performance, input feel and audible playback still need device review.
+This prototype has one court, four simple avatars and one bot skill level;
+full six-player teams, rotations and replay tooling are not implemented.
 
 ## Run it on your own computer
 
