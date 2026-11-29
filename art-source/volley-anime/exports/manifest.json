@@ -1,0 +1,16 @@
+{
+  "status": "model studies; separate opt-in local preview; not deployed",
+  "source": "Legacy VRoid HairSample_Male and HairSample_Female, CC0",
+  "models": [
+    {
+      "gender": "Male",
+      "bones": 91,
+      "meshes": 2
+    },
+    {
+      "gender": "Female",
+      "bones": 119,
+      "meshes": 2
+    }
+  ]
+}

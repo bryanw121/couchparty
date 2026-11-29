@@ -53,7 +53,7 @@ export function best(cards) {
   return top;
 }
 
-export const handName = (v) => NAMES[Math.floor(v / 15 ** 5)];
+export const handName = (v) => Math.floor(v / 15 ** 5) === 8 && Math.floor(v / 15 ** 4) % 15 === 14 ? 'Royal flush' : NAMES[Math.floor(v / 15 ** 5)];
 
 export function newDeck() {
   const d = [];

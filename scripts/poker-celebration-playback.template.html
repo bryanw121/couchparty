@@ -1,0 +1,45 @@
+<div id="poker-celebration-playback" aria-label="Poker celebration playback">
+  <div class="cp-review-controls">
+    <label>Winning hand <select aria-label="Winning hand"></select></label>
+    <button type="button" class="cursor-interaction">Play animation</button>
+    <label><input type="checkbox"> Sound</label>
+  </div>
+  <div class="cp-review-screen"><div id="cele"></div></div>
+  <span class="cp-review-status" role="status">3D animation · sample payouts</span>
+</div>
+<style>
+#poker-celebration-playback .cp-review-controls { display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;color:var(--foreground); }
+#poker-celebration-playback .cp-review-controls label { display:flex;align-items:center;gap:8px; }
+#poker-celebration-playback select,#poker-celebration-playback button { min-height:44px;padding:8px 12px;font:inherit;color:var(--foreground);background:var(--background);border:1px solid var(--border);border-radius:8px; }
+#poker-celebration-playback .cp-review-screen { position:relative;aspect-ratio:16/9;overflow:hidden;background:#0e1020; }
+#poker-celebration-playback #cele { position:absolute;inset:0;display:none;pointer-events:none;overflow:hidden; }
+#poker-celebration-playback #cele.on { display:block; }
+#poker-celebration-playback .cp-review-still { width:100%;height:100%;object-fit:contain; }
+#poker-celebration-playback .cp-review-status { display:block;margin-top:8px;color:var(--muted-foreground); }
+/*__CELEBRATION_CSS__*/
+</style>
+<script>/*__CELEBRATION_BUNDLE__*/</script>
+<script>
+(function(){
+  var root=document.getElementById('poker-celebration-playback'),select=root.querySelector('select'),button=root.querySelector('button'),sound=root.querySelector('input'),status=root.querySelector('.cp-review-status'),stage=root.querySelector('#cele');
+  var cases=/*__CASES__*/;
+  var posters=/*__POSTERS__*/;
+  Object.keys(cases).forEach(function(kind){var option=document.createElement('option');option.value=kind;option.textContent=cases[kind].title;select.appendChild(option);});
+  var saved=window.openai&&window.openai.widgetState,preferred=saved&&saved.modelContent&&saved.modelContent.hand;
+  select.value=cases[preferred]?preferred:'full-house';
+  var player=window.CPPokerCelebrations.createPlayer(stage),audio=null,restore=0;
+  function data(){return {phase:'showdown',hands:1,celebration:Object.assign({kind:select.value},cases[select.value]),winners:select.value==='split-pot'?[{pid:'a',name:'Bryan',amount:101},{pid:'b',name:'Mia',amount:100}]:[{pid:'a',name:'Bryan',amount:240}]};}
+  function fallback(){if(!stage.querySelector('canvas')){var area=stage.querySelector('.cp-celebration-stage');if(area){area.innerHTML='<img class="cp-review-still" alt="Native render of this animation’s actual 3D models" src="'+posters[select.value]+'">';status.textContent='3D unavailable here · native still frame';}}}
+  function still(){clearTimeout(restore);player.play(data(),{previewStill:true});status.textContent='3D animation · sample payouts';fallback();}
+  select.addEventListener('change',function(){still();if(window.openai&&window.openai.setWidgetState)window.openai.setWidgetState({modelContent:{hand:select.value}}).catch(function(){});});
+  sound.addEventListener('change',function(){player.stop();still();});
+  button.addEventListener('click',function(){
+    clearTimeout(restore);
+    if(sound.checked){var Context=window.AudioContext||window.webkitAudioContext;if(Context){audio=audio||new Context();if(audio.state==='suspended')audio.resume();}}
+    function play(){var duration=player.play(data(),{audioContext:sound.checked?audio:null});status.textContent='Playing '+cases[select.value].title.toLowerCase()+(sound.checked?' · sound on':'');fallback();restore=setTimeout(still,(duration+.15)*1000);}
+    if(audio&&sound.checked&&audio.state==='suspended'){audio.resume().then(play).catch(play);}else play();
+  });
+  window.addEventListener('pagehide',function(){clearTimeout(restore);player.destroy();if(audio)audio.close();});
+  still();
+})();
+</script>

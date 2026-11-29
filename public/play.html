@@ -129,10 +129,13 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
   <div class="screen" id="poker">
     <div class="banner" id="pkBanner" style="background:#1A1D33"></div>
+    <div id="pkActionTimer" class="poker-action-clock" hidden></div>
     <div class="hole" id="hole"></div>
     <div class="muted" style="text-align:center" id="pkHand"></div>
     <div id="pkBank" style="margin-top:auto; display:none; flex-direction:column; gap:10px">
       <button class="primary" id="rebuyBtn">Rebuy</button>
+      <div id="rebuyInfo" class="muted"></div>
+      <button class="ghost" id="rebuyRequestBtn">Ask host for an extra rebuy</button>
       <button class="ghost" id="cashBtn">Cash out &amp; watch</button>
     </div>
     <div id="pkControls" style="margin-top:auto; display:none; flex-direction:column; gap:10px">
@@ -144,8 +147,10 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
         <button id="raiseBtn" style="background:#FFC83D; color:#0E1020">Raise</button>
       </div>
     </div>
+    <div id="rebuyApprovals" hidden></div>
     <button class="ghost" id="endBtn" style="display:none">End game (host)</button>
   </div>
+  <div class="screen" id="volley" style="position:fixed;inset:0;z-index:30;background:#142d3f"></div>
 
 
   <div class="screen" id="kart">
@@ -187,13 +192,13 @@ const params = new URLSearchParams(location.search), testing = params.get('test'
 const store = { get: (k) => { try { return testing ? sessionStorage.getItem('test_'+k) : localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if(testing)sessionStorage.setItem('test_'+k,v);else localStorage.setItem(k, v); } catch {} } };
 
 let ws, joined = false, pid = store.get('cp_pid'), color = store.get('cp_color') || COLORS[Math.floor(Math.random() * 5)];
-let S = null, YOU = null, retry = 500, hideCards = false, raiseTo = 0, wasMyTurn = false;
+let S = null, YOU = null, retry = 500, hideCards = false, raiseTo = 0, wasMyTurn = false,pokerClock=null;
 
 $('room').value = (params.get('room') || store.get('cp_room') || '').toUpperCase();
 $('name').value = store.get('cp_name') || (testing ? 'You' : '');
 if ($('room').value && !$('name').value) setTimeout(() => $('name').focus(), 50);
 
-function show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
+function show(id) { if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // iPhones ignore user-scalable=no: block pinch and double-tap zoom ourselves
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -242,7 +247,7 @@ function connect() {
       if (m.pid === pid && PHONE_FX[m.n]) PHONE_FX[m.n]();
     }
   };
-  ws.onclose = () => { clearKartFocus(document.hidden); if (joined) show('connecting'); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+  ws.onclose = () => { clearKartFocus(document.hidden); clearVolleyFocus(); stopVolley(); if (joined) show('connecting'); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
 }
 function doJoin() { send({ t: 'join', room: $('room').value.trim().toUpperCase(), name: $('name').value.trim(), color, pid }); }
 
@@ -267,9 +272,12 @@ $('tableOpts').addEventListener('click', (e) => {
   send({ t: 'set', game: S.selected, key: b.dataset.k, value: v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : Number(v) });
 });
 $('rebuyBtn').onclick = () => send({ t: 'rebuy' });
+$('rebuyRequestBtn').onclick = () => send({t:'rebuy:request'});
+$('rebuyApprovals').onclick=e=>{const b=e.target.closest('[data-rebuy-action]');if(b)send({t:'rebuy:'+b.dataset.rebuyAction,pid:b.dataset.pid});};
 $('cashBtn').onclick = () => { if (confirm('Cash out and watch the rest of the game?')) send({ t: 'cashout' }); };
-const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys', laps: 'Laps', items: 'Items' };
-const optText = (k, v) => k === 'laps' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
+const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys',rebuyLimit:'Rebuys per player',bots:'Computer opponents (up to)', laps: 'Laps', items: 'Items',points:'First to (win by 2)' };
+const pokerSetupMarkup=$('tableSetupIntro').innerHTML;
+const optText = (k, v) => k === 'bots' ? v?String(v)+' bots':'No bots' : k==='rebuyLimit'?String(v):k === 'laps'||k==='points' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
 const settingsLine = (g) => { const st = S.settings && S.settings[g.id]; return st ? Object.keys(g.options).map((k) => `${OPT_LABEL[k]} ${optText(k, st[k])}`).join(' · ') : ''; };
 
 
@@ -616,8 +624,29 @@ function render(s, you) {
   else if (s.phase === 'final') renderFinal();
   else if (s.g && s.g.kind === 'poker') renderPoker();
   else if (s.g && s.g.kind === 'kart') renderKart();
+  else if (s.g && s.g.kind === 'volley') renderVolley();
   if (!(s.g && s.g.kind === 'kart')) kartStop();
+  if (!(s.g && s.g.kind === 'volley')) stopVolley();
 }
+
+let volleyFrame=null;
+function renderVolley(){
+  show('volley');
+  if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Beach Rally phone controls';volleyFrame.src='/volley?role=controller';volleyFrame.style.cssText='width:100%;height:100%;border:0;flex:1';$('volley').appendChild(volleyFrame);}
+  volleyFrame.contentWindow.postMessage({t:'volley:state',g:S.g,you:YOU},location.origin);
+}
+function clearVolleyFocus(){if(volleyFrame)volleyFrame.contentWindow.postMessage({t:'volley:reset'},location.origin);}
+function stopVolley(){if(volleyFrame){clearVolleyFocus();volleyFrame.remove();volleyFrame=null;}}
+window.clearVolleyFocus=clearVolleyFocus;
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||!volleyFrame||e.source!==volleyFrame.contentWindow||S?.g?.kind!=='volley')return;
+  if(e.data?.t==='volley:ready')renderVolley();
+  if(e.data?.t==='volley:input')send({...e.data,t:'volley:input'});
+  if(e.data?.t==='volley:quit'&&YOU?.isHost)send({t:'quit'});
+});
+window.addEventListener('blur',clearVolleyFocus);
+window.addEventListener('pagehide',clearVolleyFocus);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearVolleyFocus();});
 
 function renderLobby() {
   show('lobby');
@@ -627,6 +656,7 @@ function renderLobby() {
   const setup = S.phase === 'setup';
   $('gameOpts').hidden = setup;
   $('tableSetupIntro').hidden = !setup;
+  if(setup){const v=S.selected==='volley';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Beach Rally · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike; set to feed your teammate.</p>':pokerSetupMarkup;}
   $('setupBack').hidden = !setup;
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';
@@ -637,14 +667,15 @@ function renderLobby() {
     $('tableOpts').hidden = !setup;
     $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>
       `<label>${OPT_LABEL[k]}</label><div class="opts">${vals.map((v) => `<button data-k="${k}" data-v="${v}" aria-pressed="${st[k] === v}">${optText(k, v)}</button>`).join('')}</div>`).join('') +
-      (game.id === 'poker' ? '<div class="muted">Play money only — no real money involved.</div>' : '') : '';
+      (game.id === 'poker' ? '<div class="muted">12 seats total · bots use empty seats · 30-second turns.<br>Play money only — no real money involved.</div>' : '') : '';
     const n = S.players.filter((p) => p.connected).length;
-    $('startBtn').textContent = setup ? 'Deal the first hand' : `Start ${game.name}`;
-    const needsPlayers = n < game.min && (setup || game.id !== 'poker');
+    $('startBtn').textContent = setup ? game.id==='volley'?'Take the court':'Deal the first hand' : `Start ${game.name}`;
+    const opponents=game.id==='poker'?(st?.bots||0):0;
+    const needsPlayers = n+opponents < game.min && (setup || game.id !== 'poker');
     $('startBtn').disabled = needsPlayers;
     $('lobbyErr').textContent = needsPlayers ? `Needs ${game.min}+ players — ${n} here` : S.notice || '';
   } else {
-    $('lobbyInfo').textContent = setup ? `${host ? host.name : 'The host'} is setting up Texas Hold’em. ${settingsLine(game)}. You’ll be dealt in when the table is ready.` : `${host ? host.name : 'The host'} is picking a game — ${game.name} selected`;
+    $('lobbyInfo').textContent = setup ? `${host ? host.name : 'The host'} is setting up ${game.name}. ${settingsLine(game)}. ${game.id==='volley'?'First four play, others watch.':'You’ll be dealt in when the table is ready.'}` : `${host ? host.name : 'The host'} is picking a game — ${game.name} selected`;
   }
 }
 
@@ -653,7 +684,11 @@ function renderFinal() {
   const r = S.results || [];
   const rank = r.findIndex((x) => x.id === YOU.id) + 1;
   const me = r[rank - 1];
-  if (me && me.money) {
+  if(S.selected==='volley'){
+    const mint=r.find(p=>p.team===0)?.score||0,coral=r.find(p=>p.team===1)?.score||0;
+    $('finalTitle').textContent=mint===coral?'Match ended':`${mint>coral?'Mint':'Coral'} wins!`;
+    $('finalSub').textContent=`Mint ${mint} : ${coral} Coral${me?' · Your team: '+(me.team===0?'Mint':'Coral'):''}`;
+  } else if (me && me.money) {
     $('finalTitle').textContent = me.score > 0 ? `You're up ${signed(me.score)}` : me.score < 0 ? `You're down ${money(-me.score)}` : 'You broke even';
     $('finalSub').textContent = `Bought in ${money(me.bought)} · cashed out ${money(me.final)} · play money`;
   } else if (me && me.place && me.unit === 'pts') {
@@ -680,15 +715,16 @@ function renderPoker() {
   if (!S || !S.g || S.g.kind !== 'poker') return;
   show('poker');
   const g = S.g, me = YOU.g;
-  const seatNumber = g.seats.findIndex((seat) => seat.pid === YOU.id) + 1;
-  $('meInfo').innerHTML = me.seated ? `Seat ${seatNumber} · ${money(me.chips)} · <span style="color:${me.net > 0 ? '#5EE6C8' : me.net < 0 ? '#FF9F9F' : '#A9AEC8'}">net ${signed(me.net)}</span>` : '';
+  const seatNumber = me.seat||g.seats.findIndex((seat) => seat.pid === YOU.id) + 1;
+  const roles=[me.dealer?'Dealer':null,me.smallBlind?'Small blind':null,me.bigBlind?'Big blind':null].filter(Boolean).join(' · ');
+  $('meInfo').innerHTML = me.seated ? `Seat ${seatNumber} · ${money(me.chips)} · <span style="color:${me.net > 0 ? '#5EE6C8' : me.net < 0 ? '#FF9F9F' : '#A9AEC8'}">net ${signed(me.net)}</span>${roles?' · '+roles:''}` : '';
   const b = $('pkBanner');
   b.style.background = '#1A1D33'; b.style.color = '#F4F5FA';
   const turnSeat = g.seats.find((x) => x.turn);
   if (!me.seated) b.textContent = 'Table is full — watch the TV';
   else if (me.cashed) b.textContent = `Cashed out ${money(me.chips)} — watching`;
-  else if (g.phase === 'waiting') b.textContent = me.chips > 0 ? 'Waiting for someone to rebuy…' : 'Out of chips — rebuy to keep playing';
-  else if (!me.dealt) b.textContent = me.pending ? `Rebuy lands next hand` : me.chips > 0 ? 'You join the next hand' : 'Out of chips';
+  else if (g.phase === 'waiting') b.textContent = me.chips > 0 ? 'Waiting for rebuy decisions…' : 'Your seat is held — rebuy or sit out';
+  else if (!me.dealt) b.textContent = me.pending ? `Rebuy lands next hand` : me.chips > 0 ? 'You join the next hand' : 'Your seat is held — rebuy or sit out';
   else if (g.phase !== 'hand') b.textContent = g.winners.map((w) => `${w.pid === YOU.id ? 'You win' : w.name + ' wins'} ${money(w.amount)}${w.hand ? ' · ' + w.hand : ''}`).join(' · ');
   else if (me.myTurn) { b.textContent = `Your turn · ${me.toCall ? 'Call ' + money(me.toCall) : 'Check or bet'}`; b.style.background = '#FFC83D'; b.style.color = '#0E1020'; }
   else if (me.folded) b.textContent = 'You folded';
@@ -698,12 +734,24 @@ function renderPoker() {
   $('hole').innerHTML = me.dealt ? (me.cards || []).map(cardHtml).join('') : '';
   $('pkHand').textContent = me.dealt && !hideCards ? `${me.hand} · tap cards to ${hideCards ? 'show' : 'hide'}` : (me.dealt ? 'Tap cards to show' : '');
 
-  const showBank = me.seated && !me.myTurn && (me.canRebuy || me.canCashOut);
+  const showBank = me.seated && !me.myTurn && (me.canRebuy || me.canCashOut || me.canRequestRebuy||me.rebuyRequested);
   $('pkBank').style.display = showBank ? 'flex' : 'none';
   $('rebuyBtn').style.display = me.canRebuy ? 'block' : 'none';
-  $('rebuyBtn').textContent = `Rebuy ${money(me.buyIn)}` + (me.dealt && !me.folded && g.phase === 'hand' ? ' (next hand)' : '');
+  $('rebuyBtn').textContent = `Rebuy ${money(me.buyIn)}`;
+  $('rebuyInfo').textContent=me.rebuyRequested?'Extra rebuy requested — waiting for host':me.requestDenied?'Host declined the extra rebuy':me.rebuyRemaining!==undefined?`${me.rebuyUsed} rebuys used · ${me.rebuyRemaining} remaining`:'';
+  $('rebuyRequestBtn').style.display=me.canRequestRebuy?'block':'none';
   $('cashBtn').style.display = me.canCashOut ? 'block' : 'none';
-  $('cashBtn').textContent = `Cash out ${money(me.chips + me.pending)} & watch`;
+  $('cashBtn').textContent = me.chips===0?'Sit out — no rebuy':`Cash out ${money(me.chips + me.pending)} & watch`;
+  const approvals=YOU.isHost?(me.rebuyApprovals||[]):[];
+  $('rebuyApprovals').hidden=!approvals.length;
+  $('rebuyApprovals').innerHTML=approvals.map(a=>`<div class="poker-rebuy-approval"><b>${esc(a.name)}</b> · ${a.used} rebuys used${a.requested?' · Requested':''}<button class="primary" data-rebuy-action="approve" data-pid="${esc(a.pid)}">Allow 1 extra rebuy</button>${a.requested?`<button class="ghost" data-rebuy-action="deny" data-pid="${esc(a.pid)}">Decline request</button>`:''}</div>`).join('');
+  if(pokerClock){clearInterval(pokerClock);pokerClock=null;}
+  const clock=$('pkActionTimer');clock.hidden=!me.myTurn;
+  if(me.myTurn){
+    const ends=Date.now()+g.turnEndsIn;
+    const update=()=>{const seconds=Math.max(0,Math.ceil((ends-Date.now())/1000));clock.textContent=`${seconds}s · ${me.canCheck?'Checks':'Folds'} on timeout`;clock.classList.toggle('urgent',seconds<=5);};
+    update();pokerClock=setInterval(update,250);
+  }
   const c = $('pkControls');
   c.style.display = me.myTurn ? 'flex' : 'none';
   if (me.myTurn) {

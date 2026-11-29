@@ -1,7 +1,8 @@
 // Serve pinned public game files with browser-safe MIME types. The growing art
 // repository exceeds jsDelivr's package limit, so fetch GitHub's raw files.
 export function assetType(path) {
-  return ['web-dist/kart.js','web-dist/kart-art-review.js','web-dist/kart-solo.js'].includes(path)
+  if(/^public\/volley-assets\/(?:anime-)?athlete-(?:male|female)\.glb$/.test(path))return 'model/gltf-binary';
+  return ['web-dist/kart.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/poker-celebrations.js'].includes(path)
     ? 'text/javascript; charset=utf-8'
     : ['audio/kart-instrumental-preview.wav','audio/kart-countdown-preview.wav','audio/kart-driver-voices-preview.wav'].includes(path) ? 'audio/wav'
     : /^audio\/(?:kart-(?:meadow|sunset|frosty|neon|menu|victory)|lobby|main-menu|airport-lounge|card(?:Fan1|Place[12]|Shove1|Shuffle|Slide[123]))\.mp3$/.test(path)

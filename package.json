@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node src/local.js",
     "build": "node build.mjs",
+    "test:volley": "node test/volley.mjs && node test/volley-controls.mjs && node test/volley-animation.mjs && node test/volley-skinned-assets.mjs && node test/volley-anime-assets.mjs && node test/volley-server.mjs",
+    "review:volley": "node scripts/export-volley-scene.mjs",
     "test:kart-models": "node test/kart-models.mjs",
     "test:kart-world": "node test/kart-items-courses.mjs",
     "build:kart-art": "node scripts/render-item-previews.mjs && node scripts/render-course-previews.mjs",
@@ -26,6 +28,8 @@
     "test:kart-driver-voices": "node test/kart-driver-voices.mjs",
     "build:driver-voice-preview": "node scripts/render-driver-voice-preview.mjs",
     "test:party-flow": "node test/party-flow.mjs",
+    "test:poker-table": "node test/poker-table.mjs",
+    "test:poker-celebrations": "node test/poker-celebrations.mjs",
     "test:party-ui": "node test/party-ui.mjs",
     "test:phone-test": "node test/phone-test.mjs",
     "build:menu-music": "node scripts/fetch-menu-music.mjs",

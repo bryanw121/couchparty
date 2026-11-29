@@ -2,9 +2,10 @@
 // Transport-agnostic: handleSocket() takes any standard WebSocket (Node `ws` or Neon's upgradeWebSocket).
 import * as poker from './games/poker.js';
 import * as kart from './games/kart.js';
+import * as volley from './games/volley.js';
 
-const GAMES = { poker, kart };
-const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }];
+const GAMES = { poker, kart, volley };
+const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }];
 const ROOM_IDLE_MS = 30 * 60 * 1000;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const COLORS = ['#FFC83D', '#5EE6C8', '#8FB4FF', '#FF9F6B', '#FF7AB6', '#B79CFF', '#9BE36B', '#F4F5FA'];
@@ -33,7 +34,7 @@ function createRoom(code) {
     players: new Map(),
     phase: 'lobby', // lobby | setup | game | final
     selected: 'poker',
-    settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS } }, // table options the host picks per game
+    settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS }, volley:{...volley.DEFAULTS} }, // game setup options
     game: null,
     results: null,
     lastActive: Date.now(),
@@ -62,6 +63,7 @@ function makeCtx(room) {
   return {
     players: () => [...room.players.values()].filter((p) => p.connected),
     allPlayers: () => [...room.players.values()],
+    isHost:p=>hostId(room)===p.id,
     broadcast: () => broadcast(room),
     toTv: (msg) => { const s = JSON.stringify(msg); for (const tv of room.tvs) send(tv, s); },
     toAll: (msg) => {
@@ -106,7 +108,7 @@ function broadcast(room) {
 function startGame(room, id) {
   const mod = GAMES[id || room.selected];
   if (!mod || room.phase === 'game') return;
-  if (mod.meta.id === 'poker' && room.phase === 'lobby') {
+  if ((mod.meta.id === 'poker'||mod.meta.id==='volley') && room.phase === 'lobby') {
     room.selected = mod.meta.id;
     room.phase = 'setup';
     room.results = null;
@@ -114,7 +116,8 @@ function startGame(room, id) {
     return;
   }
   const n = [...room.players.values()].filter((p) => p.connected).length;
-  if (n < mod.meta.min) {
+  const botSeats=mod.meta.id==='poker'?Math.min(room.settings.poker.bots||0,12-n):0;
+  if (n+botSeats < mod.meta.min) {
     room.notice = `${mod.meta.name} needs at least ${mod.meta.min} players`;
     broadcast(room);
     return;
@@ -229,7 +232,7 @@ export function handleSocket(ws) {
 
     if (m.t === 'pick' && isHost && room.phase === 'lobby' && GAMES[m.game]) { room.selected = m.game; broadcast(room); return; }
     if (m.t === 'set' && isHost && (room.phase === 'lobby' || room.phase === 'setup')) {
-      if (m.game === 'poker' && room.phase !== 'setup') return;
+      if ((m.game === 'poker'||m.game==='volley') && room.phase !== 'setup') return;
       if (room.phase === 'setup' && m.game !== room.selected) return;
       const opts = GAME_LIST.find((g) => g.id === m.game)?.options;
       if (opts && opts[m.key] && opts[m.key].includes(m.value)) { room.settings[m.game][m.key] = m.value; broadcast(room); }

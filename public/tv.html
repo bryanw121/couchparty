@@ -37,26 +37,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 #credits { position: absolute; bottom: 0.4rem; left: 3.4rem; font-size: 0.65rem; }
 #kart.on { z-index: 20; }
 
-/* Bowling-alley style pot celebration */
-#cele { position: absolute; inset: 0; z-index: 30; pointer-events: none; display: none; overflow: hidden; }
-#cele.on { display: block; }
-#cele .rays { position: absolute; left: 50%; top: 45%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; background: repeating-conic-gradient(rgba(255,200,61,.22) 0 10deg, rgba(255,93,143,.14) 10deg 20deg); animation: crot 6s linear infinite, cfade .3s both; }
-#cele .shade { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(23,18,63,.25), rgba(11,10,36,.85)); animation: cfade .3s both; }
-#cele .lane { position: absolute; left: 0; right: 0; bottom: 6%; height: 22%; }
-#cele .ball { position: absolute; left: -14vh; bottom: 2vh; width: 13vh; height: 13vh; animation: croll 1.1s cubic-bezier(.4,0,.6,1) .15s forwards; }
-#cele .pin { position: absolute; bottom: 2vh; width: 6vh; height: 16vh; transform-origin: 50% 100%; }
-#cele.hit .pin { animation: cpin .7s cubic-bezier(.2,.8,.3,1) forwards; }
-#cele .txt { position: absolute; left: 50%; top: 30%; transform: translate(-50%,-50%); text-align: center; white-space: nowrap; }
-#cele .big { font: italic 900 13vh/1 'Space Grotesk', Inter, sans-serif; color: #ffc83d; -webkit-text-stroke: 1.2vh #1b1b3a; paint-order: stroke fill; text-shadow: 0 1.2vh 0 #ff3b8d; animation: cpop .6s cubic-bezier(.2,1.6,.4,1) both, cshake .12s 6 .6s; }
-#cele .who { margin-top: 2vh; font: 900 6vh 'Space Grotesk', Inter, sans-serif; color: #fff; -webkit-text-stroke: .7vh #1b1b3a; paint-order: stroke fill; animation: cpop .5s cubic-bezier(.2,1.6,.4,1) .35s both; }
-#cele .chip { position: absolute; top: -8vh; width: 5vh; height: 5vh; border-radius: 50%; border: .6vh dashed #fff; animation: cfall linear forwards; }
-@keyframes crot { to { transform: rotate(360deg); } }
-@keyframes cfade { from { opacity: 0; } }
-@keyframes croll { to { left: 62%; transform: rotate(720deg); } }
-@keyframes cpin { to { transform: translate(var(--dx), -6vh) rotate(var(--rot)); opacity: .0; } }
-@keyframes cpop { from { transform: scale(0) rotate(-12deg); opacity: 0; } }
-@keyframes cshake { 50% { transform: translate(.6vh, -.4vh) rotate(-2deg); } }
-@keyframes cfall { to { transform: translateY(115vh) rotate(720deg); } }
+/*POKER_CELEBRATION_CSS*/
 
 /* Kart menus */
 #kmenu { position: absolute; inset: 0; display: none; flex-direction: column; padding: 2.2rem 3.4rem 2rem; overflow: hidden; background: radial-gradient(ellipse at 30% 0%, #3a2a8a 0%, #17123f 45%, #0b0a24 100%); }
@@ -193,12 +174,15 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   <div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Texas Hold’em · Table setup</div></div>
   <div class="tv-table-setup"><div class="party-art" aria-hidden="true"><!--POKER_NIGHT--></div><div><div class="party-eyebrow">Make it your table</div><h1>Good friends.<br>Questionable bluffs.</h1><p class="party-copy" id="pkSetupHost"></p><div class="table-stakes" id="pkSetupStakes"></div><p class="muted" id="pkSetupPlayers"></p></div></div>
 </div>
+<div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Beach Rally · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
+<div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="poker" class="screen">
   <div class="row between">
     <div class="logo">Card Club · <span id="pkStreet">Preflop</span></div>
     <div class="muted" style="font-size:1rem" id="pkBlinds"></div>
   </div>
   <div class="poker-arena" id="pkArena"><div class="felt">
+    <div class="poker-legend">D · Dealer &nbsp; SB · Small blind &nbsp; BB · Big blind</div>
     <div style="font-size:1.4rem; font-weight:800; margin-bottom:0.8rem" id="pkPot"></div>
     <div id="pkBoard"></div>
     <div style="font-size:1.3rem; font-weight:800; margin-top:0.8rem; color:#FFE08A; min-height:1.6rem" id="pkWin"></div>
@@ -226,7 +210,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 </div>
 
 <div id="toast"></div>
-<div id="cele"></div>
+<div id="cele" aria-live="polite"></div>
 <div id="soundHint">Click or press OK on the remote to turn on sound</div>
 <div id="credits" class="muted">Music: Juhani Junkala, Centurion_of_war, nihilocrat via OpenGameArt (CC0) · “Airport Lounge” by Kevin MacLeod (incompetech.com), CC BY 4.0 · Card sounds: Kenney.nl (CC0)</div>
 <div id="status"></div>
@@ -239,11 +223,12 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   var ws = null, code = null, S = null, retry = 500, tick = null, lastPhase = '';
   var embeddedTest = /[?&]test=1(?:&|$)/.test(location.search) && window.parent !== window;
   function testMessage(message) { if (embeddedTest) window.parent.postMessage(message, location.origin); }
-  if (embeddedTest) window.CPTestSound = function () { ac(); loadSamples(); music(true); soundHint(); };
+  if (embeddedTest) window.CPTestSound = function () { ac(); loadSamples(); music(true); volleySound(); soundHint(); };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function show(id) {
+    if (id !== 'poker') { stopCelebration(); if(CELE)CELE.key=''; }
     var s = document.querySelectorAll('.screen');
     for (var i = 0; i < s.length; i++) s[i].className = 'screen' + (s[i].id === id ? ' on' : '');
   }
@@ -252,7 +237,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function money(n) { return (n < 0 ? '−' : '') + '$' + fmt(Math.abs(n)); }
   function signed(n) { return (n > 0 ? '+' : '') + money(n); }
   function netColor(n) { return n > 0 ? '#5EE6C8' : n < 0 ? '#FF9F9F' : '#A9AEC8'; }
-  function tableLine(st) { if (!st.blinds) return st.laps ? st.laps + ' laps' : 'Mode, speed and course picked in the menu'; if (st.laps) return st.laps + ' laps · items ' + (st.items ? 'on' : 'off'); return 'Buy-in $' + st.buyIn + ' · Blinds $' + st.blinds.split('/').join('/$') + ' · Rebuys ' + (st.rebuys ? 'on' : 'off'); }
+  function tableLine(st) { if (!st.blinds) return st.laps ? st.laps + ' laps' : 'Mode, speed and course picked in the menu'; if (st.laps) return st.laps + ' laps · items ' + (st.items ? 'on' : 'off'); return 'Buy-in $' + st.buyIn + ' · Blinds $' + st.blinds.split('/').join('/$') + ' · Rebuys ' + (st.rebuys ? (st.rebuyLimit??2)+' per player' : 'off')+' · '+(st.bots||0)+' bots'; }
   function roomFromUrl() { var m = /[?&]room=([A-Za-z0-9]{4})/.exec(location.search); return m ? m[1].toUpperCase() : ''; }
   function toast(msg) { if (!msg) return; var t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(function () { t.style.display = 'none'; }, 3000); }
 
@@ -317,9 +302,10 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   // Starts after the first remote press.
   var musicWant = 'lobby', musicOn = false, musicTracks = {};
   var musicFade = null, musicCurrent = null;
-  var kartCelebrating = false, victoryRaceId = null;
+  var kartCelebrating = false, victoryRaceId = null, volleyMusicWasOn=false;
   function musicFor(s) {
     var g = s && s.phase !== 'lobby' && s.g;
+    if(g && g.kind === 'volley'){if(musicOn)volleyMusicWasOn=true;music(false);$('musicCredit').style.display='none';$('menuMusicCredit').style.display='none';return;}
     if (!g || g.kind !== 'kart' || g.phase === 'menu' || (g.phase === 'race' && g.raceId !== victoryRaceId)) kartCelebrating = false;
     var kartResults = s && s.phase === 'final' && s.selected === 'kart' && s.results && s.results.length;
     var victory = kartResults || (g && g.kind === 'kart' && (g.phase === 'standings' || kartCelebrating));
@@ -327,8 +313,10 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     $('musicCredit').style.display = victory ? 'block' : 'none';
     $('menuMusicCredit').style.display = t === 'lobby' ? 'block' : 'none';
     if (t !== musicWant) { musicWant = t; if (musicOn) music(true); }
+    if(volleyMusicWasOn){volleyMusicWasOn=false;music(true);}
   }
   function music(on) {
+    if(on && typeof S!=='undefined' && S && S.g && S.g.kind==='volley')return;
     // Key presses during a race must not restart menu music over the race score.
     if (on && typeof KART !== 'undefined' && KART.engine && musicWant !== 'kart-victory') return;
     if (!on) {
@@ -404,12 +392,29 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
-    else if (s.phase === 'setup') renderPokerSetup(s);
+    else if (s.phase === 'setup') {if(s.selected==='volley')renderVolleySetup(s);else renderPokerSetup(s);}
     else if (s.phase === 'final') renderFinal(s);
     else if (s.g && s.g.kind === 'poker') renderPoker(s.g);
     else if (s.g && s.g.kind === 'kart') renderKart(s.g);
+    else if (s.g && s.g.kind === 'volley') renderVolley(s.g);
     if (!(s.g && s.g.kind === 'kart')) stopKart();
+    if (!(s.g && s.g.kind === 'volley')) stopVolley();
   }
+
+  var volleyFrame=null;
+  function renderVolleySetup(s){
+    show('volleySetup');
+    $('volleyRules').innerHTML='<div><small>FIRST TO</small><b>'+s.settings.volley.points+'</b></div><div><small>FORMAT</small><b>2 vs 2</b></div><div><small>FINISH</small><b>Win by 2</b></div>';
+    $('volleyReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined · First 4 play · Empty spots become bots';
+  }
+  function renderVolley(g){
+    show('volley');
+    if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Beach Rally 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
+    volleyFrame.contentWindow.postMessage({t:'volley:state',g:g},location.origin);
+  }
+  function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
+  function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);gameMsg({t:'tv:game',a:'volley:ready'});}});
 
   /* ---------- Kario Mart (3D, loaded on demand from the public repo) ---------- */
   var KART_JS = '/game-assets/web-dist/kart.js?ref=__KART_REF__';
@@ -619,6 +624,13 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function renderFinal(s) {
     show('final');
     var r = s.results || [], html = '', i;
+    if(s.selected==='volley'){
+      var mint=0,coral=0;
+      for(i=0;i<r.length;i++){if(r[i].team===0)mint=r[i].score;else coral=r[i].score;}
+      $('winner').textContent=mint===coral?'Match ended':(mint>coral?'Mint':'Coral')+' wins!';
+      for(i=0;i<r.length;i++)html+='<div class="card lb">'+avatar(r[i])+'<span class="name">'+esc(r[i].name)+' <small class="muted">'+(r[i].team===0?'Mint':'Coral')+'</small></span><span class="pts">'+r[i].score+' <small>points</small></span></div>';
+      $('board').innerHTML=html;$('finalGame').textContent='Beach Rally · Mint '+mint+' : '+coral+' Coral';return;
+    }
     if (r.length && r[0].money) {
       // Play-money ledger: bought in, cashed out, net.
       $('winner').innerHTML = r[0].score > 0 ? esc(r[0].name) + ' is up <span style="color:#5EE6C8">' + signed(r[0].score) + '</span>' : 'Everyone broke even';
@@ -646,7 +658,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = "Texas Hold'em";
+    $('finalGame').textContent = s.selected==='volley' ? 'Beach Rally · Team points' : "Texas Hold'em";
   }
 
   /* ---------- Poker ---------- */
@@ -657,57 +669,58 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     return '<span class="pc' + (red ? ' red' : '') + (small ? ' sm' : '') + '">' + r + SUIT[c.charAt(1)] + '</span>';
   }
 
-  /* ---------- Pot celebration, bowling-alley style ---------- */
-  var CELE = { key: '', timer: null };
-  var BIG_HANDS = { 'Full house': 1, 'Four of a kind': 1, 'Straight flush': 1, 'Royal flush': 1 };
-  function pinSvg() {
-    return '<svg viewBox="0 0 30 80" width="100%" height="100%"><path d="M15 2 C21 2 22 10 20 18 C19 22 18 24 19 28 C25 38 27 52 24 66 C23 72 20 78 15 78 C10 78 7 72 6 66 C3 52 5 38 11 28 C12 24 11 22 10 18 C8 10 9 2 15 2 Z" fill="#fff" stroke="#1b1b3a" stroke-width="2.5"/><path d="M10.5 22 h9 M10.8 26 h8.4" stroke="#e23b3b" stroke-width="2.4"/></svg>';
+  /* ---------- Original 3D showdown celebrations ---------- */
+  var CELE = {key:'', timer:null, player:null, loading:false, epoch:0};
+  function stopCelebration() {
+    if (!CELE) return;
+    CELE.epoch++; clearTimeout(CELE.timer);
+    if (CELE.player) CELE.player.stop();
+    $('cele').className=''; $('cele').innerHTML='';
   }
-  function ballSvg() {
-    return '<svg viewBox="0 0 40 40" width="100%" height="100%"><circle cx="20" cy="20" r="18" fill="#9b6bff" stroke="#1b1b3a" stroke-width="2.5"/><circle cx="14" cy="13" r="2.6" fill="#1b1b3a"/><circle cx="21" cy="11" r="2.6" fill="#1b1b3a"/><circle cx="17" cy="19" r="2.6" fill="#1b1b3a"/><path d="M27 8 a14 14 0 0 1 6 9" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".6"/></svg>';
+  function loadCelebrations(done) {
+    if (window.CPPokerCelebrations) { if(done)done(); return; }
+    if (done) CELE.pending=done;
+    if (CELE.loading) return;
+    CELE.loading=true;
+    var script=document.createElement('script');
+    script.src='/game-assets/web-dist/poker-celebrations.js'; script.async=true;
+    script.onload=function(){CELE.loading=false;var next=CELE.pending;CELE.pending=null;if(next)next();};
+    script.onerror=function(){CELE.loading=false;script.remove();};
+    document.head.appendChild(script);
   }
   function celebrate(g) {
     if (!g.winners || !g.winners.length) return;
-    var key = g.hands + ':' + g.winners.map(function (w) { return w.pid + w.amount; }).join(',');
-    if (key === CELE.key) return;
-    CELE.key = key;
-    var top = g.winners[0], total = 0, i;
-    for (i = 0; i < g.winners.length; i++) total += g.winners[i].amount;
-    var bbs = total / Math.max(1, g.bb);
-    var monster = bbs >= 50 || BIG_HANDS[top.hand];
-    var big = monster || bbs >= 15;
-    var el = $('cele'), h = '';
-    var title = monster ? (top.hand ? top.hand.toUpperCase() + '!!' : 'MONSTER POT!') : big ? 'BIG POT!' : (g.winners.length > 1 ? 'SPLIT POT!' : 'SHIP IT!');
-    var who = esc(g.winners.length > 1 ? g.winners.map(function (w) { return w.name; }).join(' & ') : top.name) + ' +' + money(total);
-    if (big) h += (monster ? '<div class="rays"></div>' : '') + '<div class="shade"></div>';
-    if (big) {
-      h += '<div class="lane"><div class="ball">' + ballSvg() + '</div>';
-      var xs = [70, 76, 76, 82, 82, 82], ys = [0, 2, -2, 4, 0, -4];
-      for (i = 0; i < 6; i++) h += '<div class="pin" style="left:' + (xs[i] + ys[i] * 0.4) + '%;--dx:' + Math.round((Math.random() * 30 - 5)) + 'vh;--rot:' + Math.round(Math.random() * 300 - 150) + 'deg;z-index:' + (10 - i) + '">' + pinSvg() + '</div>';
-      h += '</div>';
+    var key=g.hands+':'+g.winners.map(function(w){return w.pid+':'+w.amount;}).join(',');
+    if (key===CELE.key) return;
+    stopCelebration(); CELE.key=key;
+    var epoch=CELE.epoch, c=g.celebration || {kind:'pot',title:'SHIP IT!',cards:[]}, el=$('cele');
+    function fallback(){
+      el.className='on cp-celebration';
+      el.innerHTML='<div class="cp-celebration-caption" role="status"><h2>'+esc(c.title)+'</h2><div class="cp-celebration-payouts">'+g.winners.map(function(w){return '<span>'+esc(w.name)+' <b>+'+money(w.amount)+'</b></span>';}).join('')+'</div></div>';
+      CELE.timer=setTimeout(stopCelebration,2200);
     }
-    h += '<div class="txt" style="top:' + (big ? 30 : 42) + '%"><div class="big" style="' + (big ? '' : 'font-size:9vh') + '">' + title + '</div><div class="who">' + who + '</div></div>';
-    if (monster) {
-      var cols = ['#e23b3b', '#3b82f6', '#2fb543', '#ffc83d', '#9b6bff'];
-      for (i = 0; i < 40; i++) h += '<div class="chip" style="left:' + Math.round(Math.random() * 100) + '%;background:' + cols[i % 5] + ';animation-duration:' + (1.6 + Math.random() * 1.6).toFixed(2) + 's;animation-delay:' + (0.4 + Math.random() * 1.2).toFixed(2) + 's"></div>';
+    function play(){
+      if(epoch!==CELE.epoch || !window.CPPokerCelebrations)return;
+      clearTimeout(CELE.timer);
+      CELE.player=CELE.player||window.CPPokerCelebrations.createPlayer(el);
+      CELE.player.play(g,{audioContext:AC});
     }
-    el.innerHTML = h;
-    el.className = 'on';
-    if (big) setTimeout(function () { el.className = 'on hit'; if (FX.allin) FX.allin(); }, 1000);
-    if (FX.win) { FX.win(); if (monster) setTimeout(FX.win, 450); }
-    clearTimeout(CELE.timer);
-    CELE.timer = setTimeout(function () { el.className = ''; el.innerHTML = ''; }, monster ? 4200 : big ? 3200 : 1700);
+    if (window.CPPokerCelebrations) play();
+    else {fallback();loadCelebrations(play);}
   }
-  window.CPCelebrate = function (g) { CELE.key = ''; show('poker'); celebrate(g); }; // for testing
+  window.CPCelebrate=function(g){CELE.key='';show('poker');celebrate(g);};
   function renderPokerSetup(s) {
+    loadCelebrations();
     show('pokerSetup');
     var host = s.players.filter(function (p) { return p.isHost; })[0], st = s.settings.poker;
     $('pkSetupHost').textContent = (host ? host.name : 'The host') + ' is choosing the stakes on their phone. Cards stay on your phones.';
-    $('pkSetupStakes').innerHTML = '<div><small>BUY-IN</small><b>' + money(st.buyIn) + '</b></div><div><small>BLINDS</small><b>' + esc(st.blinds) + '</b></div><div><small>REBUYS</small><b>' + (st.rebuys ? 'On' : 'Off') + '</b></div>';
+    $('pkSetupStakes').innerHTML = '<div><small>BUY-IN</small><b>' + money(st.buyIn) + '</b></div><div><small>BLINDS</small><b>' + esc(st.blinds) + '</b></div><div><small>REBUYS</small><b>' + (st.rebuys ? (st.rebuyLimit??2)+' per player' : 'Off') + '</b></div><div><small>COMPUTER OPPONENTS</small><b>'+(st.bots||0)+'</b></div>';
     $('pkSetupPlayers').textContent = s.players.filter(function (p) { return p.connected; }).length + ' players ready · Play money';
   }
   function renderPoker(g) {
     show('poker');
+    loadCelebrations();
+    if(g.phase!=='showdown' && g.phase!=='won')stopCelebration();
     lastPhase = 'poker';
     var i, html = '';
     $('pkStreet').textContent = g.phase === 'showdown' ? 'Showdown' : g.phase === 'waiting' ? 'Waiting' : g.street.charAt(0).toUpperCase() + g.street.slice(1);
@@ -717,28 +730,31 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     $('pkBoard').innerHTML = html;
     var win = '';
     for (i = 0; i < g.winners.length; i++) win += (i ? ' · ' : '') + esc(g.winners[i].name) + ' wins ' + money(g.winners[i].amount) + (g.winners[i].hand ? ' with ' + g.winners[i].hand : '');
-    if (g.phase === 'waiting') win = 'Waiting for a busted player to rebuy… (host can end the game)';
+    if (g.phase === 'waiting') win = 'Seats held · waiting for rebuy or sit-out decisions';
     if ((g.phase === 'showdown' || g.phase === 'won') && g.winners.length) celebrate(g);
     $('pkWin').textContent = win;
     var winIds = {}; for (i = 0; i < g.winners.length; i++) winIds[g.winners[i].pid] = 1;
     html = '';
     var turnSeat = null, bets = '';
-    for (i = 0; i < g.seats.length; i++) {
-      var s = g.seats[i], cls = 'seat' + (s.turn ? ' turn' : '') + (winIds[s.pid] ? ' win' : '') + ((s.folded && s.dealt) || !s.dealt || s.cashed ? ' out' : '');
+    var tableSeats=g.seats.filter(function(s){return !s.cashed;});
+    for (i = 0; i < tableSeats.length; i++) {
+      var s = tableSeats[i], cls = 'seat' + (s.turn ? ' turn' : '') + (winIds[s.pid] ? ' win' : '') + ((s.folded && s.dealt) || !s.dealt ? ' out' : '')+(!s.bot&&!s.dealt&&s.chips===0?' held':'');
       if (s.turn) turnSeat = s;
       var note = s.turn ? 'Thinking… <span class="gold" id="pkTimer"></span>' : esc(s.last || '');
       if (s.cards) note = card(s.cards[0], true) + card(s.cards[1], true) + ' <span style="font-size:0.9rem">' + esc(s.hand) + '</span>';
-      var angle = -Math.PI / 2 + i * Math.PI * 2 / g.seats.length;
+      var number=s.seat||i+1;
+      var angle = -Math.PI / 2 + (s.tableIndex!==undefined?s.tableIndex:i) * Math.PI * 2 / Math.max(1,g.layoutSlots||tableSeats.length);
       var x = Math.cos(angle), y = Math.sin(angle);
-      html += '<div class="' + cls + '" data-seat="' + (i + 1) + '" style="left:' + (50 + 42 * x).toFixed(2) + '%;top:' + (50 + 38 * y).toFixed(2) + '%">' +
-        '<div class="seat-heading"><span class="seat-number" style="background:' + s.color + '">' + (i + 1) + '</span><b>' + esc(s.name) + '</b>' + (s.dealer ? '<span class="dbtn">D</span>' : '') + '</div>' +
+      html += '<div class="' + cls + '" data-pid="'+esc(s.pid)+'" data-seat="' + number + '" style="left:' + (50 + 42 * x).toFixed(2) + '%;top:' + (50 + 38 * y).toFixed(2) + '%">' +
+        '<div class="seat-heading"><span class="seat-number" style="background:' + s.color + '">' + number + '</span><b>' + esc(s.name) + '</b>'+(s.bot?' <small>CPU</small>':'')+'</div>' +
+        '<div class="poker-roles">'+(s.dealer?'<span class="poker-marker dealer" aria-label="Dealer">D</span>':'')+(s.smallBlind?'<span class="poker-marker small-blind" aria-label="Small blind">SB</span>':'')+(s.bigBlind?'<span class="poker-marker big-blind" aria-label="Big blind">BB</span>':'')+'</div>'+
         '<div class="seat-stack">' + money(s.chips) + '<small style="color:' + netColor(s.net) + '"> ' + signed(s.net) + '</small></div>' +
         '<div class="seat-note muted">' + note + '</div>' + (s.away ? '<div class="muted seat-note">Disconnected</div>' : '') + '</div>';
-      if (s.bet) bets += '<div class="table-bet" data-seat="' + (i + 1) + '" style="left:' + (50 + 29 * x).toFixed(2) + '%;top:' + (50 + 24 * y).toFixed(2) + '%"><i style="--chip:' + s.color + '"></i><span>' + money(s.bet) + '</span><small>' + esc(s.name) + '</small></div>';
+      if (s.bet) bets += '<div class="table-bet" data-seat="' + number + '" style="left:' + (50 + 29 * x).toFixed(2) + '%;top:' + (50 + 24 * y).toFixed(2) + '%"><i style="--chip:' + s.color + '"></i><span>' + money(s.bet) + '</span><small>' + esc(s.name) + '</small></div>';
     }
     $('pkSeats').innerHTML = html;
     $('pkBets').innerHTML = bets;
-    $('pkArena').className = 'poker-arena' + (g.seats.length > 8 ? ' many' : '');
+    $('pkArena').className = 'poker-arena' + (tableSeats.length > 8 ? ' many' : '');
     if (tick) clearInterval(tick);
     if (turnSeat) {
       var ends = Date.now() + g.turnEndsIn;
@@ -750,13 +766,13 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   /* ---------- Remote ---------- */
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, key = null;
-    ac(); loadSamples(); music(true); setTimeout(soundHint, 100);
+    ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100);
     if (k === 13 || k === 32 || k === 179 || k === 415 || k === 10252) key = 'ok';
     else if (k === 37) key = 'left';
     else if (k === 39) key = 'right';
     if (key) { sendKey(key); if (e.preventDefault) e.preventDefault(); }
   });
-  document.addEventListener('click', function () { ac(); loadSamples(); music(true); setTimeout(soundHint, 100); });
+  document.addEventListener('click', function () { ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100); });
 
   soundHint();
   connect();

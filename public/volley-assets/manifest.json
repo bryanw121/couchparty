@@ -1,0 +1,16 @@
+{
+  "source": "Quaternius Universal Base Characters Standard",
+  "license": "CC0-1.0",
+  "characters": [
+    {
+      "name": "Male",
+      "vertices": 7281,
+      "bones": 65
+    },
+    {
+      "name": "Female",
+      "vertices": 7376,
+      "bones": 65
+    }
+  ]
+}
