@@ -4,6 +4,7 @@ import { TrackSystem } from './track';
 import { CourseTheme } from './tracks';
 import {addTrackDress} from './trackDress';
 import {addSceneryContactShadows} from './sceneryShadows';
+import {applyBlenderPbrRoad, applyBlenderSkybox, upgradeCourseWithBlenderGlbs} from './glbModels';
 
 // Cartoon look for the whole scene: toon shading, a bright gradient sky with puffy clouds,
 // round candy-colored trees, and glowing boost pads on the road.
@@ -69,14 +70,16 @@ function cloud(color: number): THREE.Group {
 
 function roundTree(scale: number, th: CourseTheme): THREE.Group {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 3, 8), new THREE.MeshStandardMaterial({ color: th.trunk }));
-  trunk.position.y = 1.5;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.58, 3.2, 8), new THREE.MeshStandardMaterial({ color: th.trunk, roughness: 0.82 }));
+  trunk.position.y = 1.6;
   g.add(trunk);
   const color = th.trees[Math.floor(Math.random() * th.trees.length)];
-  const leafMat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, emissive: th.glow ? color : 0x000000, emissiveIntensity: th.glow ? 0.55 : 0 });
-  const blobs: Array<[number, number, number, number]> = [[0, 4.4, 0, 2.4], [1.3, 3.8, 0.3, 1.6], [-1.2, 3.9, -0.2, 1.7], [0.2, 5.6, 0.2, 1.6]];
-  for (const [x, y, z, r] of blobs) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), leafMat);
+  const highlight = new THREE.Color(color).lerp(new THREE.Color(0xfff6b8), 0.22);
+  const leafMat = new THREE.MeshStandardMaterial({ color, roughness: 0.72, emissive: th.glow ? color : 0x000000, emissiveIntensity: th.glow ? 0.55 : 0 });
+  const topMat = new THREE.MeshStandardMaterial({ color: highlight, roughness: 0.68, emissive: th.glow ? color : 0x000000, emissiveIntensity: th.glow ? 0.55 : 0 });
+  const blobs: Array<[number, number, number, number, boolean]> = [[0, 4.4, 0, 2.4, false], [1.35, 3.8, 0.3, 1.65, false], [-1.25, 3.9, -0.2, 1.7, false], [0.25, 5.7, 0.25, 1.65, true], [-0.4, 5.2, 0.9, 1.25, true]];
+  for (const [x, y, z, r, lit] of blobs) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), lit ? topMat : leafMat);
     s.position.set(x, y, z);
     g.add(s);
   }
@@ -93,11 +96,20 @@ function padTexture(base: string): THREE.Texture {
   const g = c.getContext('2d')!;
   g.fillStyle = base;
   g.fillRect(0, 0, 128, 256);
-  g.fillStyle = '#ffe14d';
+  // Glowing outer rim frame
+  g.strokeStyle = '#fff5b8';
+  g.lineWidth = 8;
+  g.strokeRect(4, 4, 120, 248);
   for (let i = 0; i < 3; i++) {
-    const y = 40 + i * 70;
+    const y = 34 + i * 70;
+    g.fillStyle = '#ffe14d';
     g.beginPath();
-    g.moveTo(14, y + 50); g.lineTo(64, y); g.lineTo(114, y + 50); g.lineTo(114, y + 74); g.lineTo(64, y + 24); g.lineTo(14, y + 74);
+    g.moveTo(16, y + 52); g.lineTo(64, y); g.lineTo(112, y + 52); g.lineTo(112, y + 76); g.lineTo(64, y + 24); g.lineTo(16, y + 76);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(30, y + 48); g.lineTo(64, y + 12); g.lineTo(98, y + 48); g.lineTo(98, y + 60); g.lineTo(64, y + 24); g.lineTo(30, y + 60);
     g.closePath();
     g.fill();
   }
@@ -110,7 +122,33 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
   const th = track.course.theme;
   scene.background = new THREE.Color(th.skyMid);
   scene.fog = new THREE.Fog(th.fog, 140, 480);
-  scene.add(skyDome(th));
+  const sky = skyDome(th);
+  applyBlenderSkybox(sky, track.course.id);
+  scene.add(sky);
+
+  // Add glowing sun disc on daytime/sunset courses, or starry night dome on Rainbow Metro.
+  if (track.course.id === 'neon') {
+    const starPos: number[] = [];
+    for (let i = 0; i < 420; i++) {
+      const theta = ((i * 73.13) % 360) * Math.PI / 180;
+      const phi = 0.15 + ((i * 37.91) % 100) / 100 * 1.25;
+      const r = 470;
+      starPos.push(Math.cos(phi) * Math.cos(theta) * r, Math.sin(phi) * r, Math.cos(phi) * Math.sin(theta) * r);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe6f2ff, size: 2.8, fog: false }));
+    scene.add(stars);
+  } else if (track.course.id === 'sunset' || track.course.id === 'meadow') {
+    const sunColor = track.course.id === 'sunset' ? 0xffd27a : 0xfff8d6;
+    const sunDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(track.course.id === 'sunset' ? 42 : 28, 32),
+      new THREE.MeshBasicMaterial({ color: sunColor, fog: false }),
+    );
+    sunDisc.position.set(-220, track.course.id === 'sunset' ? 95 : 220, 220);
+    sunDisc.lookAt(0, 0, 0);
+    scene.add(sunDisc);
+  }
 
   const clouds: THREE.Group[] = [];
   for (let i = 0; i < 14; i++) {
@@ -141,14 +179,20 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
     }
     return false;
   };
+  const glbTrees: Array<{ pos: THREE.Vector3; scale: number; rotY: number; fallback: THREE.Object3D }> = [];
   for (const p of pines) {
     track.sceneryGroup.remove(p);
     if (nearRoad(p.position.x, p.position.z)) continue; // keep the racing line clear
     const scale = p.scale.x * (0.75 + Math.random() * 0.35);
+    const rotY = Math.random() * Math.PI;
     const t = track.course.id === 'meadow' ? roundTree(scale, th) : courseTree(track.course.id, scale);
     t.position.copy(p.position);
-    t.rotation.y = Math.random() * Math.PI;
+    t.rotation.y = rotY;
     track.sceneryGroup.add(t);
+    glbTrees.push({ pos: p.position.clone(), scale, rotY, fallback: t });
+  }
+  if (track.trackMesh) {
+    applyBlenderPbrRoad(track.trackMesh.material as THREE.MeshStandardMaterial, track.course.id);
   }
 
   // Brighter grass and road
@@ -181,12 +225,19 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
   addCourseScenery(track);
   addTrackDress(track);
   addSceneryContactShadows(track);
+  upgradeCourseWithBlenderGlbs(track.sceneryGroup, track.course.id, glbTrees, track.trackPoints, track.roadWidth);
   toonify(scene, toonGradient());
 
   return {
     pads,
     update: (t: number) => {
       for (let i = 0; i < clouds.length; i++) clouds[i].position.y += Math.sin(t * 0.3 + i) * 0.01;
+      for (const child of track.sceneryGroup.children) {
+        if (child.name.startsWith('animated-balloon-')) {
+          child.position.y = (child.userData.baseY || 42) + Math.sin(t * 0.65 + (child.userData.phase || 0)) * 2.4;
+          child.rotation.y = t * 0.12 + (child.userData.phase || 0);
+        }
+      }
       padMat.opacity = 0.75 + Math.sin(t * 8) * 0.2;
     },
   };

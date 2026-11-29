@@ -23,15 +23,16 @@ function triangles(group) {
   const result = []; group.updateMatrixWorld(true);
   group.traverse(o => {
     if (!o.isMesh) return;
-    const geo=o.geometry, pos=geo.attributes.position, norm=geo.attributes.normal, idx=geo.index;
+    const geo=o.geometry, pos=geo.attributes.position, norm=geo.attributes.normal, uvAttr=geo.attributes.uv, idx=geo.index;
     const normalMatrix=new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
     const vertices=[];
-    for(let i=0;i<pos.count;i++) vertices.push({ p:new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld), n:new THREE.Vector3().fromBufferAttribute(norm,i).applyNormalMatrix(normalMatrix) });
+    for(let i=0;i<pos.count;i++) vertices.push({ p:new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld), n:new THREE.Vector3().fromBufferAttribute(norm,i).applyNormalMatrix(normalMatrix), uv:uvAttr?[uvAttr.getX(i),uvAttr.getY(i)]:null });
     const count=idx?idx.count:pos.count;
     for(let i=0;i<count;i+=3) {
       const a=vertices[idx?idx.getX(i):i],b=vertices[idx?idx.getX(i+1):i+1],c=vertices[idx?idx.getX(i+2):i+2];
       const m=Array.isArray(o.material)?o.material[0]:o.material;
-      result.push({ v:[a,b,c],color:m.color,rough:m.roughness??.5,metal:m.metalness??0 });
+      const map=m.map?.image?.data?m.map.image:null,ao=m.aoMap?.image?.data?m.aoMap.image:null;
+      result.push({ v:[a,b,c],color:m.color,map,ao,rough:m.roughness??.5,metal:m.metalness??0 });
     }
   }); return result;
 }
@@ -75,10 +76,17 @@ for(const [index,d] of DRIVERS.entries()) {
     const view=camera.position.clone().sub(p).normalize(),half=view.clone().add(light).normalize();
     const spec=Math.pow(Math.max(0,n.dot(half)),22+(1-tri.rough)*65)*lit*(.045+(1-tri.rough)*.15);
     const rim=Math.pow(1-Math.max(0,n.dot(view)),3)*Math.max(0,n.x)*.16;
-    const base=tri.color;
-    rgb[i*4]=base.r*(ambient+direct+f*.16)+spec+rim*.55;
-    rgb[i*4+1]=base.g*(ambient+direct*.94+f*.2)+spec*.96+rim*.8;
-    rgb[i*4+2]=base.b*(ambient+direct*.88+f*.3)+spec*.9+rim;
+    let br=tri.color.r,bg=tri.color.g,bb=tri.color.b;
+    if(tri.map&&a.uv&&b.uv&&c.uv){
+      const tu=u*a.uv[0]+v*b.uv[0]+w*c.uv[0],tv=u*a.uv[1]+v*b.uv[1]+w*c.uv[1];
+      const tx=Math.min(tri.map.width-1,Math.max(0,Math.floor(tu*tri.map.width))),ty=Math.min(tri.map.height-1,Math.max(0,Math.floor(tv*tri.map.height)));
+      const ti=(ty*tri.map.width+tx)*4;
+      const ao=tri.ao?(.3+.7*(tri.ao.data[ti]/255)):1;
+      br*=Math.pow(tri.map.data[ti]/255,3.2)*ao;bg*=Math.pow(tri.map.data[ti+1]/255,3.2)*ao;bb*=Math.pow(tri.map.data[ti+2]/255,3.2)*ao;
+    }
+    rgb[i*4]=br*(ambient+direct+f*.16)+spec+rim*.55;
+    rgb[i*4+1]=bg*(ambient+direct*.94+f*.2)+spec*.96+rim*.8;
+    rgb[i*4+2]=bb*(ambient+direct*.88+f*.3)+spec*.9+rim;
     rgb[i*4+3]=1;
   });
   const rgba=new Uint8Array(SIZE*SIZE*4);

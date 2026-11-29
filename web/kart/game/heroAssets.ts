@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import assets from './hero-assets.json';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {surfaceDetails} from './surfaceDetails';
+import {attachDriverGlb} from './glbModels';
 type Part={name:string;role:string;p:string;n:string;uv:string;i:string;material:string};
 type Image={png:string;pixels:string;size:number};
 type Asset={parts:Part[];color:Image;ao:Image;roughness:Image;positionScale:number;materials:Record<string,{roughness:number;metalness:number}>};
@@ -31,7 +32,7 @@ export function addHeroAsset(parent:THREE.Object3D,id:string,role?:string){
     const properties=asset.materials[part.material],coated=part.material.endsWith('paint');
     const detail=id==='village'?'stucco':id==='mario'&&['body','armL','armR'].includes(part.role)?'fabric':null;
     const materialKey=id+':'+properties.metalness+':'+coated+':'+detail;let material=materials.get(materialKey);
-    if(!material){material=new THREE.MeshPhysicalMaterial({color:0xffffff,map:maps.color,aoMap:maps.ao,aoMapIntensity:.7,roughnessMap:maps.roughness,roughness:1,metalness:properties.metalness,clearcoat:coated?.65:.03,clearcoatRoughness:.22});if(detail){material.normalMap=surfaceDetails(detail).normal;material.normalScale.setScalar(detail==='fabric'?.1:.18);}material.userData.preserveShading=true;material.userData.heroAtlas=id;materials.set(materialKey,material);}
+    if(!material){material=new THREE.MeshPhysicalMaterial({color:0xffffff,map:maps.color,aoMap:maps.ao,aoMapIntensity:.72,roughnessMap:maps.roughness,roughness:.92,metalness:properties.metalness,clearcoat:coated?.85:id==='mushroom'||id==='shell'?.55:.14,clearcoatRoughness:.16});if(detail){material.normalMap=surfaceDetails(detail).normal;material.normalScale.setScalar(detail==='fabric'?.1:.18);}material.userData.preserveShading=true;material.userData.heroAtlas=id;materials.set(materialKey,material);}
     const mesh=new THREE.Mesh(geometry,material);mesh.name=part.name;mesh.castShadow=mesh.receiveShadow=true;mesh.userData.heroRole=part.role;parent.add(mesh);meshes.push(mesh);
   }
   const batches=new Map<THREE.Material,THREE.Mesh[]>();
@@ -42,13 +43,26 @@ export function addHeroAsset(parent:THREE.Object3D,id:string,role?:string){
 }
 export function createHeroDriver(body:THREE.Group){
   const head=new THREE.Group();head.name='mario-head';head.position.set(0,1.05,-.14);body.add(head);
-  addHeroAsset(body,'mario','body');addHeroAsset(head,'mario','head');
+  const bodyParts=addHeroAsset(body,'mario','body');addHeroAsset(head,'mario','head');
+  // Crisp raised cap badge + 'M' emblem cleanly covers the baked cap patch.
+  const badgeWhite=new THREE.MeshPhysicalMaterial({color:0xfffaf0,roughness:.25,clearcoat:.5,clearcoatRoughness:.18});
+  const badgeRed=new THREE.MeshPhysicalMaterial({color:0xe22c30,roughness:.3,clearcoat:.45,clearcoatRoughness:.2});
+  badgeWhite.userData.preserveShading=badgeRed.userData.preserveShading=true;
+  const badgeGroup=new THREE.Group();badgeGroup.name='mario-cap-emblem';badgeGroup.position.set(0,.305,.282);badgeGroup.rotation.x=-.38;head.add(badgeGroup);
+  const disk=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,.018,24),badgeWhite);disk.rotation.x=Math.PI/2;disk.scale.set(1.06,.92,1);disk.castShadow=true;badgeGroup.add(disk);
+  const mShape=new THREE.Shape();
+  const mPts=[[-.056,-.048],[-.056,.048],[-.028,.048],[0,.005],[.028,.048],[.056,.048],[.056,-.048],[.032,-.048],[.032,.012],[0,-.028],[-.032,.012],[-.032,-.048]];
+  mShape.moveTo(mPts[0][0],mPts[0][1]);mPts.slice(1).forEach(v=>mShape.lineTo(v[0],v[1]));mShape.closePath();
+  const mMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(mShape,{depth:.009,bevelEnabled:true,bevelSegments:2,bevelSize:.002,bevelThickness:.002}),badgeRed);
+  mMesh.position.z=.009;mMesh.castShadow=true;badgeGroup.add(mMesh);
   const rig:Record<string,THREE.Group>={};
   for(const [role,pivot] of Object.entries({armL:[-.25,.8,-.05],armR:[.25,.8,-.05],eyeL:[-.102,.09,.23],eyeR:[.102,.09,.23]})){
     const parent=role.startsWith('eye')?head:body,g=new THREE.Group();g.name='mario-'+role;g.position.set(...pivot as [number,number,number]);parent.add(g);
     const pieces=addHeroAsset(g,'mario',role);for(const p of pieces)p.position.set(-pivot[0],-pivot[1],-pivot[2]);rig[role]=g;
   }
-  head.userData.heroRig=rig;head.userData.character='mario';head.userData.heroTime=0;return head;
+  head.userData.heroRig=rig;head.userData.character='mario';head.userData.heroTime=0;
+  attachDriverGlb(body,head,'mario',[...bodyParts,rig.armL,rig.armR]);
+  return head;
 }
 export function animateHeroDriver(head:THREE.Group,delta:number,steer:number,speed:number,drifting:boolean,celebrating=false){
   const rig=head.userData.heroRig as Record<string,THREE.Group>|undefined;if(!rig)return;

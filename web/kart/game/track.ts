@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {applySurfaceDetails} from './surfaceDetails';
+import {applyBlenderPbrRoad, applyBlenderPbrTerrain} from './glbModels';
 import { Course, courseById } from './tracks';
 import { TrackPoint } from '../types';
 import { createItemModel } from './itemModels';
@@ -223,6 +224,14 @@ export class TrackSystem {
     groundGeo.rotateX(-Math.PI / 2);
 
     const pos = groundGeo.attributes.position;
+    const colors: number[] = [];
+    const id = this.course.id;
+    const baseCol = new THREE.Color(this.course.theme.ground);
+    const highCol = new THREE.Color(id === 'meadow' ? 0x7be04b : id === 'sunset' ? 0xe7b26b : id === 'frosty' ? 0xffffff : 0x2c2064);
+    const lowCol = new THREE.Color(id === 'meadow' ? 0x35a849 : id === 'sunset' ? 0xd9a864 : id === 'frosty' ? 0xcce4f7 : 0x131b42);
+    const vergeCol = new THREE.Color(id === 'meadow' ? 0x8ad65a : id === 'sunset' ? 0xf6dca0 : id === 'frosty' ? 0xe8f5ff : 0x26326e);
+    const tmpCol = new THREE.Color();
+
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
       const vz = pos.getZ(i);
@@ -234,17 +243,31 @@ export class TrackSystem {
       const scY = this.shortcut ? this.segDist(vx, vz, this.shortcut.ax, this.shortcut.az, this.shortcut.bx, this.shortcut.bz) : null;
       if (scY && scY.d < this.shortcut!.w / 2 + 6) y = Math.min(y, this.shortcut!.ay + (this.shortcut!.by - this.shortcut!.ay) * scY.t - 0.3);
       pos.setY(i, y);
+
+      // Biome vertex-color blending by elevation, organic patch noise, and road proximity
+      const patch = 0.5 + 0.5 * Math.sin(vx * 0.045 + vz * 0.03) * Math.cos(vz * 0.05 - vx * 0.02);
+      const elevT = Math.max(0, Math.min(1, (y + 3) / 14));
+      tmpCol.copy(lowCol).lerp(baseCol, 0.45 + patch * 0.45).lerp(highCol, elevT * 0.55);
+      if (near.dist < this.roadWidth * 0.5 + 16) {
+        const vt = 1 - Math.max(0, (near.dist - this.roadWidth * 0.5) / 16);
+        tmpCol.lerp(vergeCol, vt * 0.45);
+      }
+      colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
     }
+    groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     groundGeo.computeVertexNormals();
 
     const grassMat = new THREE.MeshStandardMaterial({
-      color: 0x4d7c0f, // Lush natural green
-      map:createTerrainTexture(this.course.id),
-      roughness: 0.9,
+      color: 0xffffff,
+      vertexColors: true,
+      map: createTerrainTexture(this.course.id),
+      roughness: id === 'frosty' ? 0.65 : id === 'neon' ? 0.55 : 0.88,
       flatShading: false,
     });
+    grassMat.userData.preserveShading = true;
     const groundMesh = new THREE.Mesh(groundGeo, grassMat);
     applySurfaceDetails(grassMat,this.course.id==='sunset'?'stucco':'grass',.3,28);
+    applyBlenderPbrTerrain(grassMat, this.course.id);
     groundMesh.receiveShadow = true;
     this.sceneryGroup.add(groundMesh);
   }

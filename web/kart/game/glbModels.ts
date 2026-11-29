@@ -1,0 +1,351 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// Sculpted GLB models available under public/models/ (generated via TRELLIS.2 + Blender 5.3).
+export const DRIVER_GLBS = new Set<string>(['mario']);
+export const KART_GLBS = new Set<string>([]);
+export const ITEM_GLBS = new Set<string>([]);
+
+const loader = new GLTFLoader();
+const cache = new Map<string, Promise<THREE.Group>>();
+
+function assetUrl(repoPath: string): string {
+  let ref = (typeof window !== 'undefined' && (window as any).__KART_REF__) || '';
+  if (!ref && typeof document !== 'undefined') {
+    const scripts = document.querySelectorAll('script[src*="/game-assets/web-dist/kart"]');
+    for (const s of Array.from(scripts)) {
+      const m = (s.getAttribute('src') || '').match(/[?&]ref=([0-9a-f]{7,40})/);
+      if (m) { ref = m[1]; break; }
+    }
+  }
+  const suffix = ref && /^[0-9a-f]{7,40}$/.test(ref) ? `?ref=${ref}` : '';
+  return `/game-assets/${repoPath}${suffix}`;
+}
+
+function loadCachedGlb(repoPath: string): Promise<THREE.Group> {
+  if (!cache.has(repoPath)) {
+    cache.set(
+      repoPath,
+      new Promise((resolve, reject) => {
+        loader.load(
+          assetUrl(repoPath),
+          (gltf) => {
+            const root = gltf.scene;
+            root.traverse((o) => {
+              const mesh = o as THREE.Mesh;
+              if (!mesh.isMesh) return;
+              mesh.castShadow = mesh.receiveShadow = true;
+              for (const m of [mesh.material].flat()) {
+                if (m && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+                  const std = m as THREE.MeshStandardMaterial;
+                  std.userData.preserveShading = true;
+                  std.roughness = Math.min(std.roughness ?? 0.55, 0.58);
+                  std.envMapIntensity = 0.85;
+                  if (std.name === 'LeafCards' || std.transparent) {
+                    std.alphaTest = 0.42;
+                    std.transparent = false;
+                    std.side = THREE.DoubleSide;
+                  }
+                }
+              }
+            });
+            resolve(root);
+          },
+          undefined,
+          reject,
+        );
+      }),
+    );
+  }
+  return cache.get(repoPath)!.then((root) => root.clone(true));
+}
+
+/**
+ * In the browser, asynchronously swaps a driver's fallback/hero geometry with its
+ * sculpted TRELLIS.2 + Blender GLB while keeping all kart physics & animation hooks intact.
+ */
+export function attachDriverGlb(
+  body: THREE.Group,
+  head: THREE.Group,
+  who: string,
+  driverParts: THREE.Object3D[],
+) {
+  if (typeof window === 'undefined' || !DRIVER_GLBS.has(who)) return;
+  loadCachedGlb(`public/models/drivers/${who}.glb`)
+    .then((model) => {
+      for (const part of driverParts) part.visible = false;
+      head.visible = false;
+      const wrapper = new THREE.Group();
+      wrapper.name = `${who}-glb-driver`;
+      wrapper.add(model);
+      body.add(wrapper);
+      head.userData.glbDriver = wrapper;
+    })
+    .catch(() => {
+      // Keep fallback mesh visible if network/asset load fails.
+    });
+}
+
+const texLoader = new THREE.TextureLoader();
+const texCache = new Map<string, THREE.Texture>();
+
+function loadPbrTex(file: string, isColor: boolean, rx = 1, ry = 1): THREE.Texture {
+  const key = `${file}:${rx}:${ry}`;
+  if (!texCache.has(key)) {
+    const t = texLoader.load(assetUrl(`public/textures/${file}`));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.anisotropy = 8;
+    t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    texCache.set(key, t);
+  }
+  return texCache.get(key)!;
+}
+
+/**
+ * Applies Blender Cycles-baked 3D Normal & Roughness maps to the road & terrain in the browser.
+ * - Sunshine Harbor (`sunset`): Hyper-Realistic PBR asphalt + wind-rippled coastal sand.
+ * - Mushroom Village (`meadow`): Stylized animated Mario Kart 8 theme with 3D asphalt relief, lush grass & cobble normals.
+ * - Snowbell Village (`frosty`) & Rainbow Metro (`neon`): 3D asphalt micro-relief normal & roughness sheen.
+ */
+export function applyBlenderPbrRoad(mat: THREE.MeshStandardMaterial, courseId: string) {
+  if (typeof window === 'undefined') return;
+  mat.normalMap = loadPbrTex('asphalt_realistic_normal.jpg', false, 1, 1);
+  mat.normalScale.setScalar(courseId === 'sunset' ? 0.95 : 0.65);
+  mat.roughnessMap = loadPbrTex('asphalt_realistic_rough.jpg', false, 1, 1);
+  if (courseId === 'sunset') {
+    mat.map = loadPbrTex('asphalt_realistic_color.jpg', true, 1, 1);
+    mat.roughness = 0.85;
+  } else if (courseId === 'neon') {
+    mat.roughness = 0.35;
+    mat.metalness = 0.16;
+  }
+  mat.needsUpdate = true;
+}
+
+export function applyBlenderPbrTerrain(mat: THREE.MeshStandardMaterial, courseId: string) {
+  if (typeof window === 'undefined') return;
+  if (courseId === 'meadow') {
+    mat.map = loadPbrTex('grass_lush_color.jpg', true, 54, 54);
+    mat.normalMap = loadPbrTex('grass_lush_normal.jpg', false, 54, 54);
+    mat.normalScale.setScalar(0.6);
+    mat.needsUpdate = true;
+  } else if (courseId === 'sunset') {
+    mat.map = loadPbrTex('sand_coastal_color.jpg', true, 42, 42);
+    mat.normalMap = loadPbrTex('sand_coastal_normal.jpg', false, 42, 42);
+    mat.normalScale.setScalar(0.6);
+    mat.needsUpdate = true;
+  }
+}
+
+export function applyBlenderPbrCobble(mat: THREE.MeshStandardMaterial, courseId: string) {
+  if (typeof window === 'undefined' || courseId === 'neon' || courseId === 'frosty') return;
+  mat.map = loadPbrTex('cobble_village_color.jpg', true, 1, 1);
+  mat.normalMap = loadPbrTex('cobble_village_normal.jpg', false, 1, 1);
+  mat.normalScale.setScalar(0.75);
+  mat.needsUpdate = true;
+}
+
+export function applyBlenderSkybox(skyMesh: THREE.Mesh, courseId: string) {
+  if (typeof window === 'undefined') return;
+  const mat = skyMesh.material as THREE.MeshBasicMaterial;
+  const tex = loadPbrTex(`sky_${courseId}.jpg`, true, 1, 1);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  mat.map = tex;
+  mat.vertexColors = false;
+  mat.color.setHex(0xffffff);
+  mat.needsUpdate = true;
+}
+
+/**
+ * In the browser, upgrades course start gantry, roadside trees, hero castle,
+ * trackside tire barriers & sponsor boards, corner chevron signs, starting grid slots,
+ * and distant blue-hazed mountain horizon ring.
+ */
+export function upgradeCourseWithBlenderGlbs(
+  sceneryGroup: THREE.Group,
+  courseId: string,
+  treePositions: Array<{ pos: THREE.Vector3; scale: number; rotY: number; fallback: THREE.Object3D }>,
+  trackPoints: Array<{ x: number; y: number; z: number; tangentX: number; tangentZ: number; normalX: number; normalZ: number }> = [],
+  roadWidth = 18,
+) {
+  if (typeof window === 'undefined') return;
+  // Sweeping Mario Kart 8 Start/Finish Archway
+  loadCachedGlb('public/models/courses/start_arch.glb')
+    .then((arch) => {
+      arch.name = 'blender-start-arch';
+      arch.position.set(0, 0, 0);
+      sceneryGroup.add(arch);
+    })
+    .catch(() => {});
+
+  // Painted white starting grid slots behind the finish line
+  const gridMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, polygonOffset: true, polygonOffsetFactor: -3 });
+  for (let row = 0; row < 4; row++) {
+    for (const side of [-1, 1]) {
+      const slot = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.28), gridMat);
+      slot.rotation.x = -Math.PI / 2;
+      slot.position.set(side * 3.4, 0.06, 4.5 + row * 4.4 + side * 0.9);
+      sceneryGroup.add(slot);
+    }
+  }
+
+  // Distant atmospheric-perspective mountain horizon ring (eliminates flat empty horizon)
+  if (courseId !== 'neon') {
+    const mtnColor = courseId === 'sunset' ? 0xc28a8c : courseId === 'frosty' ? 0x9abbe0 : 0x72a8dc;
+    const mtnMat = new THREE.MeshBasicMaterial({ color: mtnColor, fog: true });
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const r = 340 + (i % 3) * 35;
+      const h = 58 + (i % 4) * 24;
+      const mtn = new THREE.Mesh(new THREE.ConeGeometry(42 + (i % 3) * 14, h, 7), mtnMat);
+      mtn.position.set(Math.sin(a) * r, h * 0.36 - 12, Math.cos(a) * r);
+      sceneryGroup.add(mtn);
+    }
+  }
+
+  // Sculpted Blender organic trees for Mushroom Village (oak), Sunshine Harbor (palm), Snowbell Village (snow pine)
+  const treeFile = courseId === 'meadow' ? 'tree_oak.glb' : courseId === 'sunset' ? 'tree_palm.glb' : courseId === 'frosty' ? 'tree_pine_snow.glb' : null;
+  if (treeFile && treePositions.length) {
+    loadCachedGlb(`public/models/courses/${treeFile}`)
+      .then((template) => {
+        for (const item of treePositions) {
+          item.fallback.visible = false;
+          const clone = template.clone(true);
+          clone.position.copy(item.pos);
+          clone.scale.setScalar(item.scale);
+          clone.rotation.y = item.rotY;
+          sceneryGroup.add(clone);
+        }
+      })
+      .catch(() => {});
+  }
+
+  // Rainbow Metro sleek neon cyber-skyscrapers around the city skyline
+  if (courseId === 'neon') {
+    loadCachedGlb('public/models/courses/neon_skyscraper.glb')
+      .then((template) => {
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2 + 0.15;
+          const r = 215 + (i % 3) * 28;
+          const tower = template.clone(true);
+          tower.position.set(Math.sin(a) * r, -2, Math.cos(a) * r);
+          tower.scale.set(1.5 + (i % 2) * 0.4, 1.4 + (i % 4) * 0.45, 1.5 + (i % 2) * 0.4);
+          tower.rotation.y = -a;
+          sceneryGroup.add(tower);
+        }
+      })
+      .catch(() => {});
+  }
+
+  // Trackside red/white tire barriers & sponsor boards along key straights
+  if (trackPoints.length > 20) {
+    loadCachedGlb('public/models/courses/track_barrier.glb')
+      .then((template) => {
+        for (const frac of [0.02, 0.04, 0.28, 0.31, 0.54, 0.57, 0.82]) {
+          const p = trackPoints[Math.floor(frac * trackPoints.length) % trackPoints.length];
+          const yaw = Math.atan2(p.tangentX, p.tangentZ);
+          for (const side of [-1, 1]) {
+            const b = template.clone(true);
+            b.position.set(p.x + p.normalX * (roadWidth / 2 + 2.7) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 2.7) * side);
+            b.rotation.y = yaw + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
+            sceneryGroup.add(b);
+          }
+        }
+      })
+      .catch(() => {});
+
+    // Corner chevron turn signs on sharp outer bends
+    loadCachedGlb('public/models/courses/chevron_sign.glb')
+      .then((template) => {
+        const n = trackPoints.length;
+        for (let i = 10; i < n - 10; i += 14) {
+          const prev = trackPoints[(i - 4 + n) % n];
+          const curr = trackPoints[i];
+          const next = trackPoints[(i + 4) % n];
+          const cross = prev.tangentX * next.tangentZ - prev.tangentZ * next.tangentX;
+          if (Math.abs(cross) < 0.22) continue;
+          const outer = cross > 0 ? -1 : 1;
+          const sign = template.clone(true);
+          sign.position.set(curr.x + curr.normalX * (roadWidth / 2 + 3.2) * outer, curr.y, curr.z + curr.normalZ * (roadWidth / 2 + 3.2) * outer);
+          sign.rotation.y = Math.atan2(-curr.tangentX, -curr.tangentZ);
+          sceneryGroup.add(sign);
+        }
+      })
+      .catch(() => {});
+  }
+
+  // Sculpted Peach's Castle + hilltop Windmill + floating Hot-Air Balloons + instanced grass/wildflowers
+  if (courseId !== 'neon') {
+    loadCachedGlb('public/models/courses/hot_air_balloon.glb')
+      .then((template) => {
+        const spots: Array<[number, number, number, number]> = [
+          [-95, 42, -135, 2.2], [115, 48, -110, 2.0], [135, 45, 95, 2.3], [-125, 44, 120, 1.9],
+        ];
+        for (const [idx, [x, y, z, s]] of spots.entries()) {
+          const b = template.clone(true);
+          b.name = 'animated-balloon-' + idx;
+          b.userData.baseY = y;
+          b.userData.phase = idx * 1.4;
+          b.position.set(x, y, z);
+          b.scale.setScalar(s);
+          sceneryGroup.add(b);
+        }
+      })
+      .catch(() => {});
+  }
+  if (courseId === 'meadow') {
+    const castleSite = sceneryGroup.getObjectByName('garden-castle');
+    if (castleSite) {
+      loadCachedGlb('public/models/courses/peach_castle.glb')
+        .then((castle) => {
+          castle.name = 'blender-peach-castle';
+          castle.position.copy(castleSite.position);
+          sceneryGroup.add(castle);
+        })
+        .catch(() => {});
+    }
+    loadCachedGlb('public/models/courses/windmill.glb')
+      .then((mill) => {
+        mill.name = 'blender-windmill';
+        mill.position.set(-72, 4.5, -108);
+        mill.scale.setScalar(1.4);
+        mill.rotation.y = 0.5;
+        sceneryGroup.add(mill);
+      })
+      .catch(() => {});
+
+    // 160 instanced 3D roadside grass tufts & wildflowers (2 draw calls total)
+    if (trackPoints.length > 20) {
+      const tuftGeo = new THREE.ConeGeometry(0.42, 0.65, 5);
+      const tuftMat = new THREE.MeshStandardMaterial({ color: 0x52c444, roughness: 0.75 });
+      const flowerGeo = new THREE.SphereGeometry(0.18, 7, 5);
+      const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffdf42, roughness: 0.45 });
+      const count = 160;
+      const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, count);
+      const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, count / 2);
+      const dummy = new THREE.Object3D();
+      let fi = 0;
+      for (let i = 0; i < count; i++) {
+        const p = trackPoints[(i * 7) % trackPoints.length];
+        const side = i % 2 === 0 ? 1 : -1;
+        const off = roadWidth / 2 + 4.8 + ((i * 19) % 10) * 0.55;
+        const x = p.x + p.normalX * off * side;
+        const z = p.z + p.normalZ * off * side;
+        dummy.position.set(x, p.y + 0.25, z);
+        dummy.scale.setScalar(0.8 + ((i * 13) % 7) * 0.08);
+        dummy.rotation.y = i * 1.1;
+        dummy.updateMatrix();
+        tufts.setMatrixAt(i, dummy.matrix);
+        if (i % 2 === 0 && fi < count / 2) {
+          dummy.position.set(x + 0.2, p.y + 0.52, z + 0.15);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          flowers.setMatrixAt(fi++, dummy.matrix);
+        }
+      }
+      sceneryGroup.add(tufts, flowers);
+    }
+  }
+}
