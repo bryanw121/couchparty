@@ -15,8 +15,9 @@
   guest.ws.onmessage=function(event){
    var m;try{m=JSON.parse(event.data);}catch(e){return;}
    if(m.t==='ping'){guest.ws.send(JSON.stringify({t:'pong'}));return;}
+   if(m.t!=='state')return;
    clearTimeout(guest.timer);
-   if(m.t!=='state'||!m.you||!m.you.g||!m.s.g||m.s.g.kind!=='poker')return;
+   if(!m.you||!m.you.g||!m.s.g||m.s.g.kind!=='poker')return;
    var hand=m.you.g;
    if(hand.myTurn)guest.timer=setTimeout(function(){if(!guest.stopped&&guest.ws.readyState===1)guest.ws.send(JSON.stringify({t:'act',a:hand.canCheck?'check':'call'}));},750);
   };

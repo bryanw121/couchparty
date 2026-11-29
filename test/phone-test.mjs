@@ -29,7 +29,9 @@ emit({t:'cp:test-state',s:{...lobby,phase:'setup'}});assert.equal(sockets.length
 emit({t:'cp:test-state',s:{...lobby,phase:'setup'}});assert.equal(sockets.length,3,'repeated state cannot add duplicate players');
 for(const socket of sockets){socket.onopen();assert.equal(socket.sent[0].room,'PLAY');assert.match(socket.sent[0].name,/^Test /);assert.equal(socket.sent[0].pid,undefined);}
 emit({t:'cp:test-state',s:{...lobby,phase:'game',g:{kind:'poker'}}});assert.equal(w.document.getElementById('testPlayers').disabled,true,'avoid replacing seats mid-hand');
-sockets[0].onmessage({data:JSON.stringify({t:'state',s:{g:{kind:'poker'}},you:{g:{myTurn:true,canCheck:true}}})});for(const fn of [...timers.values()])fn();timers.clear();assert.equal(sockets[0].sent.at(-1).a,'check');
+sockets[0].onmessage({data:JSON.stringify({t:'state',s:{g:{kind:'poker'}},you:{g:{myTurn:true,canCheck:true}}})});
+sockets[0].onmessage({data:JSON.stringify({t:'fx',n:'turn',pid:'test-player'})});assert.equal(timers.size,1,'turn sound after state must not cancel the pending action');
+for(const fn of [...timers.values()])fn();timers.clear();assert.equal(sockets[0].sent.at(-1).a,'check');
 sockets[1].onmessage({data:JSON.stringify({t:'state',s:{g:{kind:'poker'}},you:{g:{myTurn:true,canCheck:false}}})});for(const fn of [...timers.values()])fn();timers.clear();assert.equal(sockets[1].sent.at(-1).a,'call');
 emit({t:'cp:test-state',s:{...lobby,selected:'kart'}});assert.ok(sockets.every(s=>s.closed),'bots leave before kart setup');assert.equal(timers.size,0);
 let cleared=0,sounded=0;phone.contentWindow.clearKartFocus=()=>cleared++;tv.contentWindow.CPTestSound=()=>sounded++;
