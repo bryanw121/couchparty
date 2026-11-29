@@ -39,10 +39,10 @@ assert.equal(tv.state.s.g.phase,'loading','the first serve must wait for detaile
 const guestId=phones[1].state.you.id;phones[1].close();assert.equal(tv.state.s.g.players.find(p=>p.id===guestId).bot,true,'bot takes over disconnected seat');const returning=new Client();returning.input({t:'join',room,pid:guestId,name:'Return'});assert.equal(tv.state.s.g.players.find(p=>p.id===guestId).bot,false);
 host.input({t:'quit'});assert.equal(tv.state.s.phase,'final');assert.equal(tv.state.s.results.length,4);host.input({t:'start'});assert.equal(tv.state.s.phase,'lobby');for(const p of [host,...phones.slice(2),returning])p.close();tv.close();
 
-const games=[...lobby.games,{id:'volley',name:'Beach Rally',min:1,max:4,options:{points:[7,11,15]}}],vl={...lobby,games,selected:'volley',settings:{...lobby.settings,volley:{points:11}}};
+const games=[...lobby.games,{id:'volley',name:'Volleyball',min:1,max:4,options:{points:[7,11,15]}}],vl={...lobby,games,selected:'volley',settings:{...lobby.settings,volley:{points:11}}};
 for(const surface of ['tv','play']){const p=page(surface);try{
  const render=surface==='tv'?s=>p.w.reviewRender(s):s=>p.w.render(s,{...players[0],g:{playing:true,team:0}});
- render({...vl,phase:'setup'});assert.match(p.w.document.body.textContent,/Beach Rally/);
+ render({...vl,phase:'setup'});assert.match(p.w.document.body.textContent,/Volleyball/);
  if(surface==='play'){assert.equal(p.w.document.getElementById('startBtn').textContent,'Take the court');assert.match(p.w.document.getElementById('tableOpts').textContent,/11/);}
  render({...vl,phase:'game',g:snapshot(s)});const frame=p.w.document.querySelector('#volley iframe');assert.ok(frame);render({...vl,phase:'game',g:snapshot(s)});assert.equal(p.w.document.querySelector('#volley iframe'),frame,'snapshot updates do not replace controls/court');
  render(vl);assert.equal(p.w.document.querySelector('#volley iframe'),null,'leaving destroys the frame and any held input');assert.deepEqual(p.errors,[]);

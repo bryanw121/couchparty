@@ -12,7 +12,7 @@ async function client(){const ws=new WebSocket('ws://127.0.0.1:'+port+'/ws');con
 try{
  await wait(()=>log.includes('CouchParty running'),'local server');
  assert.equal((await fetch(base+'/health')).status,200);
- for(const path of ['/volley','/volley-solo']){const r=await fetch(base+path),body=await r.text();assert.equal(r.status,200);assert.match(body,/Beach Rally/);assert.ok(!body.includes('/*VOLLEY_BOOT*/'));assert.ok(!body.includes('__KART_REF__'),'local court boot script has a resolved asset reference');assert.match(body,/volley-/);}
+ for(const path of ['/volley','/volley-solo']){const r=await fetch(base+path),body=await r.text();assert.equal(r.status,200);assert.match(body,/Volleyball/);assert.ok(!body.includes('/*VOLLEY_BOOT*/'));assert.ok(!body.includes('__KART_REF__'),'local court boot script has a resolved asset reference');assert.match(body,/volley-/);}
  const control=await fetch(base+'/game-assets/web-dist/volley-controller.js?ref=main');assert.match(control.headers.get('content-type'),/javascript/);assert.ok((await control.text()).length>3000);
  const view=await fetch(base+'/game-assets/web-dist/volley-view.js?ref=main');assert.equal(view.status,200);assert.ok((await view.text()).length>100000);
  const model=await fetch(base+'/game-assets/public/volley-assets/athlete-male.glb?ref=main');assert.equal(model.status,200);assert.equal(model.headers.get('content-type'),'model/gltf-binary');assert.equal(Buffer.from(await model.arrayBuffer()).toString('ascii',0,4),'glTF');

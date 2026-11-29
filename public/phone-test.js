@@ -39,7 +39,7 @@
    document.getElementById('testRoom').textContent='TEST ROOM '+room;
   }else if(m.t==='cp:test-state'&&m.s&&m.s.code===room){
    state=m.s;toggle.disabled=!!(state.g&&state.g.kind==='poker')||state.phase==='final';syncGuests();
-   status.textContent=state.selected==='volley'&&state.phase!=='lobby'?'Beach Rally · First four play; built-in bots fill empty spots. Move left, aim right. Jump + hit to spike.':state.phase==='setup'?'Choose your poker settings below. Simulated players check or call so you can test a hand.':state.g&&state.g.kind==='kart'?'Choose race settings below, then drive with the phone controls. The race uses the actual TV renderer.':'Separate test room · Your regular party and saved player profile are untouched.';
+   status.textContent=state.selected==='volley'&&state.phase!=='lobby'?'Volleyball · First four play; built-in bots fill empty spots. Move left, aim right. Jump + hit to spike.':state.phase==='setup'?'Choose your poker settings below. Simulated players check or call so you can test a hand.':state.g&&state.g.kind==='kart'?'Choose race settings below, then drive with the phone controls. The race uses the actual TV renderer.':'Separate test room · Your regular party and saved player profile are untouched.';
   }
  });
  window.addEventListener('pagehide',function(){closed=true;clearInput();stopGuests();});

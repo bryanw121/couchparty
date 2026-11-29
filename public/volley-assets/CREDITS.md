@@ -1,4 +1,4 @@
-# Beach Rally character credits
+# Volleyball character credits
 
 Base anatomy, face/eye/skin textures and hairstyles: **Quaternius**,
 **Universal Base Characters — Standard**, licensed **CC0 1.0 Universal**.

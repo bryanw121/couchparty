@@ -174,7 +174,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   <div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Texas Hold’em · Table setup</div></div>
   <div class="tv-table-setup"><div class="party-art" aria-hidden="true"><!--POKER_NIGHT--></div><div><div class="party-eyebrow">Make it your table</div><h1>Good friends.<br>Questionable bluffs.</h1><p class="party-copy" id="pkSetupHost"></p><div class="table-stakes" id="pkSetupStakes"></div><p class="muted" id="pkSetupPlayers"></p></div></div>
 </div>
-<div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Beach Rally · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
+<div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Volleyball · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="poker" class="screen">
   <div class="row between">
@@ -409,7 +409,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   }
   function renderVolley(g){
     show('volley');
-    if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Beach Rally 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
+    if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Volleyball 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
     volleyFrame.contentWindow.postMessage({t:'volley:state',g:g},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
@@ -629,7 +629,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       for(i=0;i<r.length;i++){if(r[i].team===0)mint=r[i].score;else coral=r[i].score;}
       $('winner').textContent=mint===coral?'Match ended':(mint>coral?'Mint':'Coral')+' wins!';
       for(i=0;i<r.length;i++)html+='<div class="card lb">'+avatar(r[i])+'<span class="name">'+esc(r[i].name)+' <small class="muted">'+(r[i].team===0?'Mint':'Coral')+'</small></span><span class="pts">'+r[i].score+' <small>points</small></span></div>';
-      $('board').innerHTML=html;$('finalGame').textContent='Beach Rally · Mint '+mint+' : '+coral+' Coral';return;
+      $('board').innerHTML=html;$('finalGame').textContent='Volleyball · Mint '+mint+' : '+coral+' Coral';return;
     }
     if (r.length && r[0].money) {
       // Play-money ledger: bought in, cashed out, net.
@@ -658,7 +658,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = s.selected==='volley' ? 'Beach Rally · Team points' : "Texas Hold'em";
+    $('finalGame').textContent = s.selected==='volley' ? 'Volleyball · Team points' : "Texas Hold'em";
   }
 
   /* ---------- Poker ---------- */

@@ -1,5 +1,5 @@
 import {createMatch,setInput,step,snapshot} from './volley-sim.js';
-export const meta={id:'volley',name:'Beach Rally',min:1,max:4,blurb:'2v2 volleyball · bots fill the court'};
+export const meta={id:'volley',name:'Volleyball',min:1,max:4,blurb:'2v2 volleyball · bots fill the court'};
 export const OPTIONS={points:[7,11,15]};
 export const DEFAULTS={points:7};
 export function start(ctx){

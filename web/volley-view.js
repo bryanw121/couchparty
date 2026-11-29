@@ -39,8 +39,8 @@ let renderer;
 try{
   renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});
 }catch{
-  $('error').hidden=false;$('error').innerHTML='Beach Rally needs WebGL 2 for its 3D court. Try a newer browser or a laptop on your TV. <a href="/tv">Back to CouchParty</a>';
-  throw new Error('Beach Rally: WebGL 2 unavailable');
+  $('error').hidden=false;$('error').innerHTML='Volleyball needs WebGL 2 for its 3D court. Try a newer browser or a laptop on your TV. <a href="/tv">Back to CouchParty</a>';
+  throw new Error('Volleyball: WebGL 2 unavailable');
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
@@ -113,7 +113,7 @@ for(let i=0;i<8;i++){
   sphere(.17,material(i%2?'#ae7958':'#e4b990'),g,0,.65,0);
   const arms=[];for(const sign of [-1,1]){const a=box(.08,.32,.08,shirt,g,sign*.28,.35,0);a.rotation.z=sign*.4;arms.push(a);}crowd.push({g,arms});
 }
-const sign=document.createElement('canvas');sign.width=1024;sign.height=128;const signCtx=sign.getContext('2d');signCtx.fillStyle='#1c6170';signCtx.fillRect(0,0,1024,128);signCtx.fillStyle='#f6cf8a';for(let i=0;i<8;i++){signCtx.beginPath();signCtx.moveTo(i*160,0);signCtx.lineTo(i*160+35,0);signCtx.lineTo(i*160-35,128);signCtx.lineTo(i*160-70,128);signCtx.fill();}signCtx.fillStyle='#fff7d9';signCtx.font='italic 900 70px Arial';signCtx.textAlign='center';signCtx.fillText('BEACH RALLY  /  COUCHPARTY',512,90);
+const sign=document.createElement('canvas');sign.width=1024;sign.height=128;const signCtx=sign.getContext('2d');signCtx.fillStyle='#1c6170';signCtx.fillRect(0,0,1024,128);signCtx.fillStyle='#f6cf8a';for(let i=0;i<8;i++){signCtx.beginPath();signCtx.moveTo(i*160,0);signCtx.lineTo(i*160+35,0);signCtx.lineTo(i*160-35,128);signCtx.lineTo(i*160-70,128);signCtx.fill();}signCtx.fillStyle='#fff7d9';signCtx.font='italic 900 70px Arial';signCtx.textAlign='center';signCtx.fillText('VOLLEYBALL  /  COUCHPARTY',512,90);
 const signMap=new THREE.CanvasTexture(sign);signMap.colorSpace=THREE.SRGBColorSpace;
 mesh(new THREE.PlaneGeometry(12,.95),new THREE.MeshStandardMaterial({map:signMap,roughness:.8}),scene,0,.55,-6.7);
 // Warm translucent contact shadows keep feet and the ball grounded.

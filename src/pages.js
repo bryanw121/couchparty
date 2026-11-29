@@ -13,7 +13,7 @@ export async function getVolley(){
   const ref=String(process.env.PAGES_REF||'').trim();
   if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
   if(volleyCache.ref===ref&&volleyCache.page)return volleyCache.page;
-  try{const response=await fetch(CDN+ref+'/web-dist/pages/volley.html');if(!response.ok)return WAIT('Beach Rally is loading…');const page=await response.text();volleyCache={ref,page};return page;}catch{return WAIT('Beach Rally is loading…');}
+  try{const response=await fetch(CDN+ref+'/web-dist/pages/volley.html');if(!response.ok)return WAIT('Volleyball is loading…');const page=await response.text();volleyCache={ref,page};return page;}catch{return WAIT('Volleyball is loading…');}
 }
 export async function getPhoneTest(){
   const ref=String(process.env.PAGES_REF||'').trim();
