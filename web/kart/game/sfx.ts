@@ -3,6 +3,7 @@ import { soundEngine } from './audio';
 // Shared vehicle/item effects; driver calls live in driverVoice.ts.
 let noiseBuf: AudioBuffer | null = null;
 let lastBeep = 0;
+let lastRoulette=-Infinity,lastReady=-Infinity;
 
 function out() {
   const o = soundEngine.output();
@@ -51,6 +52,11 @@ export const sfx = {
     hiss(0, 0.2, 0.14, 'bandpass', 900, 2600, 2); tone('triangle', 500, 900, 0, 0.12, 0.08); // bouncer
   },
   pickup() { [0, 3, 7, 10, 14].forEach((s, i) => tone('square', 660 * Math.pow(2, s / 12), 660 * Math.pow(2, s / 12), i * 0.035, 0.08, 0.035, 3000)); },
+  rouletteTick(step:number) {
+    const o=out();if(!o||o.ctx.currentTime-lastRoulette<.06)return;lastRoulette=o.ctx.currentTime;
+    const f=[784,988,1175,1568][step%4];tone('square',f,f*.92,0,.045,.035,3200);tone('triangle',f*.5,f*.5,0,.035,.025);
+  },
+  itemReady(){const o=out();if(!o||o.ctx.currentTime-lastReady<.09)return;lastReady=o.ctx.currentTime;[1047,1319,1568].forEach((f,i)=>tone('triangle',f,f,i*.055,.16,.075));},
   block() { tone('square', 1400, 1100, 0, 0.12, 0.08, 4000); tone('triangle', 2100, 2100, 0.02, 0.2, 0.06); hiss(0, 0.1, 0.1, 'highpass', 3000, 3000, 1); },
   bump() { tone('sine', 220, 70, 0, 0.16, 0.35); tone('square', 180, 120, 0, 0.08, 0.06, 900); },
   wall() { tone('sine', 120, 45, 0, 0.2, 0.45); hiss(0, 0.18, 0.18, 'bandpass', 700, 300, 1.5); tone('triangle', 900, 860, 0, 0.18, 0.05); },

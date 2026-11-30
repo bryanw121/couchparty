@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RacerState } from '../types';
 import { TrackSystem } from './track';
 import { soundEngine } from './audio';
+import { sfx } from './sfx';
 
 // Item boxes, the roulette, and everything you can throw.
 // Items: banana (drop behind), green shell (straight), red shell (homes on the racer ahead),
@@ -20,6 +21,7 @@ export interface HeldItem {
   trail: THREE.Object3D[];
   justStarted?: boolean;
   left?: number; // golden turbo: seconds of unlimited boosts once first used
+  rollTick?: number;
 }
 const TRAILABLE: ItemKind[] = ['banana', 'green', 'red', 'fake', 'bomb'];
 const TRIPLES: ItemKind[] = ['banana', 'green', 'red', 'boost'];
@@ -78,6 +80,8 @@ function rollFor(rank: number, total: number): ItemKind {
 
 export class ItemSystem {
   public held = new Map<string, HeldItem>();
+  public deployed = new Map<string, HeldItem>();
+  public usable(id:string){return this.deployed.get(id)||this.held.get(id);}
   public onEvent?: (e: ItemEvent) => void;
   private boxes: Box[] = [];
   private coinsOnTrack: Array<{ mesh: THREE.Mesh; x: number; y: number; z: number; respawn: number }> = [];
@@ -124,8 +128,9 @@ export class ItemSystem {
   public reset() {
     for (const t of this.thrown) this.group.remove(t.mesh);
     this.thrown = [];
-    for (const h of this.held.values()) for (const m of h.trail) this.group.remove(m);
+    for (const h of [...this.held.values(),...this.deployed.values()]) for (const m of h.trail) this.group.remove(m);
     this.held.clear();
+    this.deployed.clear();this.aiTimers.clear();
     for (const b of this.boxes) { b.respawn = 0; b.mesh.visible = true; }
     for (const c of this.coinsOnTrack) { c.respawn = 0; c.mesh.visible = true; }
   }
@@ -164,13 +169,12 @@ export class ItemSystem {
       for (const r of racers) {
         if((r.airHeight || 0) > 2)continue;
         const dx = r.position.x - b.x, dz = r.position.z - b.z;
-        if (dx * dx + dz * dz < 6.5) {
+        if (dx * dx + dz * dz < 6.5 && !this.held.has(r.config.id)) {
           b.mesh.visible = false;
           b.respawn = 2.5;
           if (!this.held.has(r.config.id)) {
             this.held.set(r.config.id, { kind: null, rollLeft: 1.3, shown: 'banana', count: 1, trailing: false, trail: [] });
             this.onEvent?.({ type: 'pickup', racer: r.config.id });
-            if (r.config.isPlayer) soundEngine.playLapChime(false);
           }
           break;
         }
@@ -181,13 +185,18 @@ export class ItemSystem {
     for (const [id, h] of this.held) {
       if (h.kind) continue;
       h.rollLeft -= delta;
-      h.shown = ITEM_KINDS[Math.floor(time * 14) % ITEM_KINDS.length];
+      const tick=Math.floor((1.3-Math.max(0,h.rollLeft))*14);
+      h.shown = ITEM_KINDS[tick % ITEM_KINDS.length];
+      const owner=racers.find((x)=>x.config.id===id);
+      if(h.rollLeft>0&&h.rollTick!==tick&&owner?.config.isPlayer)sfx.rouletteTick(tick);
+      h.rollTick=tick;
       if (h.rollLeft <= 0) {
         const r = racers.find((x) => x.config.id === id);
         h.kind = rollFor(r ? r.rank : racers.length, racers.length);
         h.shown = h.kind;
         // Sometimes a triple: all three trail behind you, one per tap
-        if (TRIPLES.includes(h.kind) && Math.random() < 0.22) { h.count = 3; if (TRAILABLE.includes(h.kind)) this.startTrail(h); }
+        if (TRIPLES.includes(h.kind) && Math.random() < 0.22) h.count = 3;
+        if(r?.config.isPlayer)sfx.itemReady();
         if (r && !r.config.isPlayer) this.aiTimers.set(id, 0.6 + Math.random() * 3.5);
       }
     }
@@ -227,22 +236,27 @@ export class ItemSystem {
   // Item button pressed: bananas, shells and Bob-ombs trail behind you as a shield;
   // everything else fires right away.
   public press(id: string, racers: RacerState[], aim?: Aim) {
+    if(this.deployed.has(id))return;
     const h = this.held.get(id);
     if (!h || !h.kind) return;
-    if (TRAILABLE.includes(h.kind)) { if (!h.trailing) this.startTrail(h); }
+    if (TRAILABLE.includes(h.kind)) { this.startTrail(h);this.held.delete(id);this.deployed.set(id,h); }
     else this.fire(id, racers, aim);
   }
   // Item button released: throw the trailing item (one of a triple).
   public release(id: string, racers: RacerState[], aim?: Aim) {
-    const h = this.held.get(id);
+    const h = this.deployed.get(id);
     if (h && h.kind && h.trailing) this.fire(id, racers, aim);
   }
   // Fire one item now (computer racers, or a release).
   private fire(id: string, racers: RacerState[], aim?: Aim) {
-    const h = this.held.get(id);
+    let inventory=this.deployed.has(id)?this.deployed:this.held;
+    const h = inventory.get(id);
     const r = racers.find((x) => x.config.id === id);
     if (!h || !h.kind || !r) return;
     const kind = h.kind;
+    if(inventory===this.held&&TRAILABLE.includes(kind)){
+      this.startTrail(h);this.held.delete(id);this.deployed.set(id,h);inventory=this.deployed;
+    }
     if (kind === 'golden') {
       if (h.left === undefined) h.left = 7; // unlimited boosts for 7 seconds after the first
       this.use('boost', r, racers);
@@ -251,8 +265,8 @@ export class ItemSystem {
     h.count--;
     const m = h.trail.pop();
     if (m) this.group.remove(m);
-    if (h.count <= 0) { for (const t of h.trail) this.group.remove(t); this.held.delete(id); }
-    else if (!r.config.isPlayer) this.aiTimers.set(id, 0.8 + Math.random() * 2);
+    if (h.count <= 0) { for (const t of h.trail) this.group.remove(t); inventory.delete(id); }
+    if (!r.config.isPlayer && this.usable(id)) this.aiTimers.set(id, 0.8 + Math.random() * 2);
     this.use(kind, r, racers, aim);
   }
   private startTrail(h: HeldItem) {
@@ -293,7 +307,7 @@ export class ItemSystem {
     this.onEvent?.({ type: 'boom', racer: t.owner });
   }
   private updateTrails(racers: RacerState[]) {
-    for (const [id, h] of this.held) {
+    for (const [id, h] of this.deployed) {
       if (!h.trailing) continue;
       const r = racers.find((x) => x.config.id === id);
       if (!r) continue;
@@ -308,12 +322,12 @@ export class ItemSystem {
   }
   // A trailing item blocks one hit
   private shield(r: RacerState): boolean {
-    const h = this.held.get(r.config.id);
+    const h = this.deployed.get(r.config.id);
     if (!h || !h.trailing || h.count <= 0) return false;
     h.count--;
     const m = h.trail.pop();
     if (m) this.group.remove(m);
-    if (h.count <= 0) { for (const t of h.trail) this.group.remove(t); this.held.delete(r.config.id); }
+    if (h.count <= 0) { for (const t of h.trail) this.group.remove(t); this.deployed.delete(r.config.id); }
     this.onEvent?.({ type: 'block', racer: r.config.id });
     return true;
   }
@@ -387,7 +401,6 @@ export class ItemSystem {
         this.held.delete(victim.config.id);
         const got: HeldItem = { kind: vh.kind, rollLeft: 0, shown: vh.kind!, count: vh.count, trailing: false, trail: [] };
         this.held.set(r.config.id, got);
-        if (TRAILABLE.includes(got.kind!) && got.count > 1) this.startTrail(got);
         if (!r.config.isPlayer) this.aiTimers.set(r.config.id, 1 + Math.random() * 2);
         this.onEvent?.({ type: 'steal', racer: victim.config.id, by: r.config.id, item: got.kind! });
       }

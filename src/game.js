@@ -3,6 +3,7 @@
 import * as poker from './games/poker.js';
 import * as kart from './games/kart.js';
 import * as volley from './games/volley.js';
+import {wireFrame,controllerFrame,volatileSend} from './realtime.js';
 
 const GAMES = { poker, kart, volley };
 const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }];
@@ -55,7 +56,7 @@ function hostId(room) {
 
 function playerList(room) {
   const host = hostId(room);
-  return [...room.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected, isHost: p.id === host }));
+  return [...room.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected, isHost: p.id === host,controlSession:p.controlSession }));
 }
 
 // What a game module gets to talk to the room.
@@ -65,6 +66,7 @@ function makeCtx(room) {
     allPlayers: () => [...room.players.values()],
     isHost:p=>hostId(room)===p.id,
     broadcast: () => broadcast(room),
+    stream: (frame) => stream(room,frame),
     toTv: (msg) => { const s = JSON.stringify(msg); for (const tv of room.tvs) send(tv, s); },
     toAll: (msg) => {
       const s = JSON.stringify(msg);
@@ -81,7 +83,7 @@ function makeCtx(room) {
   };
 }
 
-function broadcast(room) {
+function broadcast(room,accept=()=>true) {
   const g = room.game;
   const s = {
     code: room.code,
@@ -97,12 +99,24 @@ function broadcast(room) {
   room.notice = '';
   // The TV may get a fuller picture than phones (game modules decide via pub(full)).
   const tvMsg = JSON.stringify({ t: 'state', s: { ...s, g: g ? g.pub(true) : null } });
-  for (const tv of room.tvs) send(tv, tvMsg);
+  for (const tv of room.tvs) if(accept(tv))send(tv, tvMsg);
   const host = hostId(room);
   for (const p of room.players.values()) {
-    if (!p.ws) continue;
-    send(p.ws, { t: 'state', s, you: { id: p.id, name: p.name, color: p.color, isHost: p.id === host, g: g ? g.priv(p) : null } });
+    if (!p.ws||!accept(p.ws)) continue;
+    send(p.ws, { t: 'state', s, you: { id: p.id, name: p.name, color: p.color, isHost: p.id === host,controlSession:p.controlSession, g: g ? g.priv(p) : null } });
   }
+}
+
+function stream(room,frame){
+  const now=performance.now(),g=wireFrame(frame),tvMessage=JSON.stringify({t:'volley:frame',g});
+  for(const tv of room.tvs)if(tv.cpFrames)volatileSend(tv,tvMessage);
+  const signature=JSON.stringify([g.phase,g.event,g.players.map(p=>[p.bot,p.queuedShot])]);
+  if(!room.lastStreamAt||now-room.lastStreamAt>=100||signature!==room.streamSignature){
+    room.lastStreamAt=now;room.streamSignature=signature;
+    const message=JSON.stringify({t:'volley:frame',g:controllerFrame(g)});
+    for(const p of room.players.values())if(p.ws?.cpFrames)volatileSend(p.ws,message);
+  }
+  if(!room.lastLegacyAt||now-room.lastLegacyAt>=1000/15){room.lastLegacyAt=now;if([...room.tvs].some(ws=>!ws.cpFrames)||[...room.players.values()].some(p=>p.ws&&!p.ws.cpFrames))broadcast(room,ws=>!ws.cpFrames);}
 }
 
 function startGame(room, id) {
@@ -183,11 +197,13 @@ export function handleSocket(ws) {
     let m;
     try { m = JSON.parse(typeof event.data === 'string' ? event.data : Buffer.from(event.data).toString()); } catch { return; }
     if (!m || typeof m.t !== 'string' || m.t === 'pong') return;
+    if(m.t==='net:ping'&&room&&Number.isFinite(m.at)){send(ws,{t:'net:pong',at:m.at});return;}
 
     if (m.t === 'tv:hello') {
       const wanted = typeof m.room === 'string' ? m.room.toUpperCase().slice(0, 4) : '';
       room = (wanted && rooms.get(wanted)) || createRoom(/^[A-Z0-9]{4}$/.test(wanted) ? wanted : undefined);
       role = 'tv';
+      ws.cpFrames=m.frames===1;
       room.tvs.add(ws);
       room.lastActive = Date.now();
       send(ws, { t: 'tv:room', code: room.code });
@@ -200,6 +216,7 @@ export function handleSocket(ws) {
       if (!r) { send(ws, { t: 'error', msg: 'Room not found. Check the code on the TV.' }); return; }
       room = r;
       role = 'player';
+      ws.cpFrames=m.frames===1;
       let p = typeof m.pid === 'string' ? r.players.get(m.pid) : null;
       if (!p) {
         if ([...r.players.values()].filter((x) => x.connected).length >= MAX_PLAYERS) { send(ws, { t: 'error', msg: `Room is full (${MAX_PLAYERS} players).` }); return; }
@@ -210,6 +227,7 @@ export function handleSocket(ws) {
       p.color = pickColor(r, m.color, p);
       if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch { /* ignore */ } }
       p.ws = ws;
+      p.controlSession=Math.random().toString(36).slice(2)+Date.now().toString(36);
       const wasNew = !p.connected;
       p.connected = true;
       pid = p.id;
@@ -223,11 +241,24 @@ export function handleSocket(ws) {
 
     if (!room) return;
     room.lastActive = Date.now();
+    if(m.t==='rtc:signal'){
+      if(room.phase!=='game'||room.selected!=='kart'||!room.game)return;
+      const g=room.game.pub(true);
+      if(g.phase!=='race'||m.raceId!==g.raceId||typeof m.session!=='string'||!/^[a-zA-Z0-9_-]{8,64}$/.test(m.session)||!['offer','answer','ice'].includes(m.kind)||!m.data||typeof m.data!=='object'||JSON.stringify(m.data).length>32000)return;
+      const signal={t:'rtc:signal',raceId:g.raceId,session:m.session,kind:m.kind,data:m.data};
+      if(role==='player'){
+        const me=room.players.get(pid);if(!me||me.ws!==ws||!room.game.priv(me)?.racing||!['offer','ice'].includes(m.kind))return;
+        send(room.tvs.values().next().value,{...signal,p:pid,controlSession:me.controlSession});
+      }else if(role==='tv'&&ws===room.tvs.values().next().value&&['answer','ice'].includes(m.kind)){
+        const target=room.players.get(m.p);if(target?.connected&&room.game.priv(target)?.racing)send(target.ws,{...signal,p:m.p});
+      }
+      return;
+    }
     if (role === 'tv' && m.t === 'tv:key') { tvKey(room, String(m.k)); return; }
     if (role === 'tv' && m.t === 'tv:game') { if (room.phase === 'game' && room.game && room.game.tvInput) room.game.tvInput(m); return; }
 
     const me = pid ? room.players.get(pid) : null;
-    if (!me) return;
+    if (!me||me.ws!==ws) return;
     const isHost = hostId(room) === me.id;
 
     if (m.t === 'pick' && isHost && room.phase === 'lobby' && GAMES[m.game]) { room.selected = m.game; broadcast(room); return; }

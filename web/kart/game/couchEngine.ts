@@ -1,4 +1,6 @@
 import {updateKartEffects} from './kartEffects';
+import {RenderBudget} from '../../render-budget.js';
+import {queuePadEdges,consumeItemEdges, type PadEdges} from './padEdges';
 import {wrongWay} from './drivingFeedback';
 import {updateRaceHud} from './raceHud';
 import {animateDriverReaction} from './driverAnimation';
@@ -77,7 +79,7 @@ interface Racer {
   state: RacerState;
   handles: KartMeshHandles;
   ai?: AIController;
-  human?: { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
+  human?: PadEdges & { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
 }
 
 export class CouchEngine {
@@ -114,13 +116,14 @@ export class CouchEngine {
   private style: { pads: BoostPad[]; update: (t: number) => void };
   private gradient = toonGradient();
   private shadows = new Map<string, THREE.Mesh>();
+  private renderBudget = new RenderBudget();
   private padCooldown = new Map<string, number>();
 
   constructor(private container: HTMLElement, private opts: CouchOptions) {
     if (!opts.autopilot || opts.music) preloadCourseTrack(opts.course || 'meadow');
     this.laps = opts.laps || 3;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(opts.quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 1);
+    this.renderer.setPixelRatio(this.renderBudget.resize(container.clientWidth,container.clientHeight,opts.quality==='high'?Math.min(window.devicePixelRatio,1.5):1));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = opts.quality !== 'low';
     // One shared world shadow map per frame, reused by every split-screen view.
@@ -252,6 +255,7 @@ export class CouchEngine {
   public setInput(id: string, pad: Partial<PadInput>) {
     const r = this.humans.find((h) => h.state.config.id === id);
     if (!r || !r.human) return;
+    queuePadEdges(r.human,pad);
     if (pad.gas && !r.human.pad.gas) r.human.gasAt = this.countdown;
     Object.assign(r.human.pad, pad);r.human.lastInputAt=performance.now();r.human.disconnected=false;
   }
@@ -264,7 +268,7 @@ export class CouchEngine {
   // Place, lap and item for each phone player (sent to their phone a few times a second).
   public hudInfo() {
     return this.humans.map((r) => {
-      const h = this.items ? this.items.held.get(r.state.config.id) : undefined;
+      const h = this.items?.usable(r.state.config.id);
       return {
         p: r.state.config.id,
         rank: r.state.rank,
@@ -272,6 +276,7 @@ export class CouchEngine {
         lap: Math.min(r.state.currentLap, this.laps),
         item: h ? (h.kind || 'rolling') : null,
         n: h && h.kind ? h.count : 0,
+        reserve:this.items?.deployed.has(r.state.config.id)?(this.items.held.get(r.state.config.id)?.kind|| (this.items.held.has(r.state.config.id)?'rolling':null)):null,
         done: r.state.isFinished,
       };
     });
@@ -312,6 +317,7 @@ export class CouchEngine {
 
   private onResize = () => {
     const W = this.container.clientWidth, H = this.container.clientHeight;
+    this.renderer.setPixelRatio(this.renderBudget.resize(W,H,this.opts.quality==='high'?Math.min(window.devicePixelRatio,1.5):1));
     this.renderer.setSize(W, H);
     const vs = this.views();
     this.humans.forEach((r, i) => {
@@ -334,7 +340,9 @@ export class CouchEngine {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    const delta = Math.min(this.clock.getDelta(), 0.05);
+    const elapsed=this.clock.getDelta(),scale=document.hidden?null:this.renderBudget.sample(elapsed*1000);
+    if(scale!==null)this.renderer.setPixelRatio(scale);
+    const delta = Math.min(elapsed, 0.05);
     if(this.paused){this.render();return;}
     this.elapsed += delta;
     if (this.phase === 'intro') { this.update(delta); this.introFrame(delta); }
@@ -353,6 +361,7 @@ export class CouchEngine {
     const idle: InputState = { throttle: false, brake: false, steerLeft: false, steerRight: false, drift: false, respawn: false, cameraToggle: false };
 
     for (const r of this.racers) {
+      if(r.human&&this.phase!=='racing'){r.human.itemEdges=[];r.human.driftTap=false;}
       let input = idle;
       if (this.phase !== 'countdown' && this.phase !== 'intro') {
         if ((r.state.rideTimer || 0) > 0) {
@@ -364,14 +373,14 @@ export class CouchEngine {
         } else if (r.human) {
           const timeout=this.opts.inputTimeoutMs??2000;
           if(timeout>0&&performance.now()-(r.human.lastInputAt??performance.now())>timeout){
-            r.human.disconnected=true;Object.assign(r.human.pad,{steer:0,gas:false,brake:false,drift:false,item:false});
+            r.human.disconnected=true;r.human.itemEdges=[];r.human.driftTap=false;Object.assign(r.human.pad,{steer:0,gas:false,brake:false,drift:false,item:false});
           }
           const p = r.human.pad;
           if (r.state.isFinished) input = r.ai ? r.ai.update(delta, states) : { ...idle, throttle: true };
-          else input = { throttle: p.gas, brake: p.brake, steerLeft: false, steerRight: false, steer: p.steer, drift: p.drift, respawn: false, cameraToggle: false };
+          else input = { throttle: p.gas, brake: p.brake, steerLeft: false, steerRight: false, steer: p.steer, drift: p.drift||!!r.human.driftTap, respawn: false, cameraToggle: false };
+          r.human.driftTap=false;
           if (this.items && this.phase === 'racing') {
-            if (p.item && !r.human.itemWas) this.items.press(r.state.config.id, states, p.aim);
-            if (!p.item && r.human.itemWas) this.items.release(r.state.config.id, states, p.aim);
+            consumeItemEdges(r.human,(down,aim)=>{if(down)this.items!.press(r.state.config.id,states,aim);else this.items!.release(r.state.config.id,states,aim);});
           }
           r.human.itemWas = p.item;
         } else if (r.ai) {
@@ -868,14 +877,14 @@ export class CouchEngine {
 
   private drawHud() {
     for (const r of this.humans) {
-      const s=r.state,h=this.items?.held.get(s.config.id),lap=Math.min(s.currentLap,this.laps);
+      const s=r.state,h=this.items?.usable(s.config.id),reserve=this.items?.deployed.has(s.config.id)?this.items.held.get(s.config.id):undefined,lap=Math.min(s.currentLap,this.laps);
       updateRaceHud(r.human!.hud,{
         player:r.human!.idx+1,name:s.config.name,color:s.config.color,rank:s.rank,lap,laps:this.laps,
         finalLap:lap===this.laps&&!s.isFinished&&this.phase==='racing',finished:s.isFinished,
         time:fmtTime(Math.floor(s.totalRaceTime*10)/10),coins:s.coins||0,drifting:s.isDrifting,
         warning:r.human!.disconnected?'CONTROLLER LOST':(r.human!.wrongWayTime||0)>1.5?'WRONG WAY!':undefined,
         driftTime:s.driftTime,boosting:s.boostTimer>0,icon:h?ICONS[h.shown]:'',
-        itemLabel:h?.kind&&ITEM_LABEL[h.kind]?ITEM_LABEL[h.kind][0]:h&&!h.kind?'ROLLING…':'ITEM',
+        itemLabel:(h?.kind&&ITEM_LABEL[h.kind]?ITEM_LABEL[h.kind][0]:h&&!h.kind?'ROLLING…':'ITEM')+(reserve?' · NEXT: '+(reserve.kind?ITEM_LABEL[reserve.kind]?.[0]||reserve.kind:'ROLLING…'):''),
         count:h?.count||0,rolling:!!h&&!h.kind,
         trial:this.trial?'TIME TRIAL · BEST '+(this.trial.best?fmtTime(this.trial.best.time):'—')+' · LAP '+(this.trial.best?.bestLap?fmtTime(this.trial.best.bestLap):'—')+' · '+(this.trial.previous?'RACE THE GHOST':'SET YOUR FIRST RECORD'):undefined,
       },this.humans.length>1);

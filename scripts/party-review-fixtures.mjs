@@ -18,7 +18,7 @@ export function page(surface,search=''){
   const dom=new JSDOM(html,{url:'https://review.invalid/'+(surface==='play'?'play':'tv')+search,runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:console});
   const w=dom.window;w.setTimeout=w.setInterval=()=>1;w.clearTimeout=w.clearInterval=()=>{};
   w.Audio=class{constructor(){this.paused=true;this.volume=1;}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}load(){}addEventListener(){}};
-  const sockets=[];w.WebSocket=class{readyState=1;constructor(){sockets.push(this);}send(){}close(){}};
+  const sockets=[];w.WebSocket=class{readyState=1;constructor(){sockets.push(this);}send(){}close(){}addEventListener(){}};
   w.KART_ITEMS={};w.KART_COURSES={};w.KART_PORTRAITS={};
   let code=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   if(code){code=code.replace('/*KART_ART*/',()=>decoratePage(fs.readFileSync('public/kart-art.js','utf8')));if(surface==='tv')code=code.replace('  connect();','  window.reviewRender=render;window.reviewMenu=renderKartMenu;\n  connect();');w.eval(code);}

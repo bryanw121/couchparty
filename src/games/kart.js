@@ -178,7 +178,8 @@ export function start(ctx) {
     input(p, m) {
       if (m.t === 'kin') {
         if (st.phase !== 'race' || !isRacer(p)) return;
-        ctx.toTv({ t: 'kin', p: p.id, s: clamp(Number(m.s) || 0, -1, 1), g: !!m.g, b: !!m.b, d: !!m.d, i: !!m.i, a: m.a === 'back' ? 'back' : 'front' });
+        if(m.raceId&&m.raceId!==st.raceId)return;
+        ctx.toTv({ t: 'kin', p: p.id, raceId:st.raceId,controlSession:p.controlSession,seq:Number.isSafeInteger(m.seq)&&m.seq>=0?m.seq:undefined,s: clamp(Number(m.s) || 0, -1, 1), g: !!m.g, b: !!m.b, d: !!m.d, i: !!m.i, a: m.a === 'back' ? 'back' : 'front' });
         return;
       }
       if (m.t !== 'kmenu' || !isRacer(p)) return;
@@ -222,7 +223,7 @@ export function start(ctx) {
         for (const h of m.list.slice(0, MAX_RACERS)) {
           const p = ctx.allPlayers().find((x) => x.id === h.p);
           if (!p) continue;
-          const v = { rank: h.rank | 0, of: h.of | 0, lap: h.lap | 0, laps: st.laps, item: h.item ? String(h.item).slice(0, 8) : null, n: clamp(h.n | 0, 0, 3), done: !!h.done };
+          const v = { rank: h.rank | 0, of: h.of | 0, lap: h.lap | 0, laps: st.laps, item: h.item ? String(h.item).slice(0, 8) : null, reserve:h.reserve?String(h.reserve).slice(0,8):null, n: clamp(h.n | 0, 0, 3), done: !!h.done };
           hud.set(p.id, v);
           ctx.toPlayer(p, { t: 'khud', h: v });
         }

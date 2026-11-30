@@ -140,9 +140,11 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 .lb .pts { font-size: 1.4rem; font-weight: 800; }
 .klogo,.ktitle,.kcard .n{font-family:"Arial Black","Space Grotesk",Arial,sans-serif}.ktitle{letter-spacing:.035em;text-transform:uppercase;-webkit-text-stroke:.06rem #122345;paint-order:stroke fill;text-shadow:.06rem .15rem 0 #244675,0 .3rem .6rem #0005}.ksteps span.on{box-shadow:inset 0 .12rem 0 #fff6b1,0 .18rem 0 #976110}@media(prefers-reduced-motion:reduce){#kmenu:before,.kcard,.kvotes i{animation:none!important;transition:none!important}}
 /*PARTY_THEME_CSS*/
+/*CONTROLLER_FULLSCREEN_CSS*/
 </style>
 </head>
 <body class="tv-surface">
+<button class="tv-fullscreen" data-controller-fullscreen data-fullscreen-label aria-label="Enter fullscreen" aria-pressed="false" title="Hide browser controls · Esc to exit">⛶ Fullscreen</button>
 
 <div id="lobby" class="screen on">
   <div class="party-top">
@@ -363,26 +365,33 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   };
 
   /* ---------- Connection ---------- */
+  var networkHealth=window.CPNetworkHealth?window.CPNetworkHealth():null;
+  var kartDirect=window.CPDirectKart?window.CPDirectKart.tv({signal:gameMsg,race:function(){return KART&&KART.raceId;},controlSession:function(id){var p=S&&S.players&&S.players.find(function(p){return p.id===id;});return p&&p.controlSession;},input:function(id,pad,race){if(!KART.engine||KART.raceId!==race||!S||!S.g||!S.g.racers||!S.g.racers.some(function(p){return p.id===id;}))return false;KART.engine.setInput(id,pad);return true;}}):null;
+  window.addEventListener('pagehide',function(){if(kartDirect)kartDirect.stop();});
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws');
+    if(networkHealth)networkHealth.attach(ws);
     $('status').textContent = 'Connecting…';
-    ws.onopen = function () { retry = 500; $('status').textContent = ''; ws.send(JSON.stringify({ t: 'tv:hello', room: code || roomFromUrl() })); };
+    ws.onopen = function () { retry = 500; $('status').textContent = ''; ws.send(JSON.stringify({ t: 'tv:hello', room: code || roomFromUrl(), frames:1 })); };
     ws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      if(networkHealth)networkHealth.receive(m);
+      if(m.t==='rtc:signal'&&kartDirect)kartDirect.receive(m);
       if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
       if (m.t === 'tv:room') {
         code = m.code;
         testMessage({t:'cp:test-room',room:code});
-        if (window.history && history.replaceState) history.replaceState(null, '', embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code);
+        if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('code').textContent = code;
-        $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(location.protocol + '//' + location.host + '/play?room=' + code);
+        $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(location.protocol + '//' + location.host + '/play?room=' + code+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
+      else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
       else if (m.t === 'fx' && FX[m.n]) FX[m.n]();
-      else if (m.t === 'kin' && KART.engine) KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });
+      else if (m.t === 'kin' && KART.engine) {if(kartDirect)kartDirect.server(m);else KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });}
     };
-    ws.onclose = function () { $('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+    ws.onclose = function () { if(kartDirect)kartDirect.stop();$('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
   }
   function sendKey(k) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'tv:key', k: k })); }
 
@@ -422,6 +431,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function gameMsg(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   function kartMsg(html) { $('kartMsg').innerHTML = html; $('kartMsg').style.display = html ? 'flex' : 'none'; }
   function stopKart() {
+    if(kartDirect)kartDirect.stop();
     if (KART.hud) { clearInterval(KART.hud); KART.hud = null; }
     $('kSound').style.display = 'none';
     if (KART.engine) { try { KART.engine.dispose(); } catch (e) {} KART.engine = null; music(true); }

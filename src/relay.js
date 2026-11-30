@@ -11,6 +11,7 @@ const ALIVE = "now() - interval '20 seconds'";
 const CLOSE = '\u0000close';
 const rid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import {RelayOutbox} from './realtime.js';
 
 // A socket-like object the game can use: addEventListener / send / close / readyState.
 function fakeSocket(onSend, onClose) {
@@ -26,14 +27,15 @@ function fakeSocket(onSend, onClose) {
   return s;
 }
 
-export function createRelay({ sql, game, log = () => {} }) {
+export function createRelay({ sql, game, log = () => {}, activePollMs=40 }) {
   const ISO = rid();
   const owned = new Set(); // room codes this copy owns
   const held = new Map(); // connId -> { ws, room, owner } client sockets held here, owned elsewhere
   const proxies = new Map(); // connId -> fakeSocket standing in for a remote client (owner side)
-  let outbox = []; // [dest, body]
+  const outbox = new RelayOutbox();
   let flushing = null;
   let dead = false;
+  let lastTraffic=0,tickTimer=null;
 
   const q = async (text, params) => {
     try { return await sql(text, params); } catch (e) { log('[relay] sql', e.message); throw e; }
@@ -72,19 +74,18 @@ export function createRelay({ sql, game, log = () => {} }) {
   // ---------- message plumbing ----------
   let flushSoon = null;
   function queue(dest, body) {
-    outbox.push([dest, body]);
-    if (!flushSoon) flushSoon = setTimeout(() => { flushSoon = null; flush().catch(() => {}); }, 0);
+    outbox.push(dest, body);lastTraffic=Date.now();
+    if (!flushSoon) flushSoon = setTimeout(() => { flushSoon = null; flush().catch(() => {}); }, 8);
   }
 
   async function flush() {
-    if (flushing) await flushing;
-    if (!outbox.length) return;
-    const batch = outbox;
-    outbox = [];
-    flushing = q('INSERT INTO cp_msgs (dest, body) SELECT d, b FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(d, b, n) ORDER BY n',
-      [batch.map((x) => x[0]), batch.map((x) => x[1])]).catch(() => { outbox = batch.concat(outbox); });
-    await flushing;
-    flushing = null;
+    if(flushing)return flushing;
+    flushing=(async()=>{
+      while(outbox.length&&!dead){const batch=outbox.take();try{
+        await q('INSERT INTO cp_msgs (dest, body) SELECT d, b FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS x(d, b, n) ORDER BY n',[batch.map(x=>x[0]),batch.map(x=>x[1])]);
+      }catch{outbox.prepend(batch);break;}}
+    })().finally(()=>{flushing=null;});
+    return flushing;
   }
 
   // Deliver an inbox item to the owner side (this copy owns the room).
@@ -114,12 +115,13 @@ export function createRelay({ sql, game, log = () => {} }) {
   async function tick() {
     if (dead) return;
     try {
-      await flush();
+      const outbound=flush();
       const dests = ['iso:' + ISO];
       for (const c of held.keys()) dests.push('conn:' + c);
       if (owned.size || held.size) {
         const rows = await q('DELETE FROM cp_msgs WHERE dest = ANY($1) RETURNING id, dest, body', [dests]);
         rows.sort((a, b) => Number(a.id) - Number(b.id));
+        if(rows.length)lastTraffic=Date.now();
         for (const row of rows) {
           if (row.dest.startsWith('iso:')) {
             let item;
@@ -131,12 +133,12 @@ export function createRelay({ sql, game, log = () => {} }) {
             if (row.body === CLOSE) { try { h.ws.close(); } catch { /* ignore */ } } else game.send(h.ws, row.body);
           }
         }
-        await flush();
+        await outbound;await flush();
       }
     } catch { /* retry next tick */ }
     // Fast while relaying, quick enough while owning a room (so a join from another copy lands within ~0.3 s).
-    const delay = held.size || proxies.size ? 120 : owned.size ? 300 : 1000;
-    setTimeout(tick, delay).unref?.();
+    const delay = held.size || proxies.size ? (Date.now()-lastTraffic<2000?activePollMs:120) : owned.size ? 300 : 1000;
+    tickTimer=setTimeout(tick, delay);tickTimer.unref?.();
   }
 
   async function housekeeping() {
@@ -174,12 +176,13 @@ export function createRelay({ sql, game, log = () => {} }) {
   }
 
   setTimeout(tick, 200).unref?.();
-  setInterval(housekeeping, 5000).unref?.();
+  const houseTimer=setInterval(housekeeping, 5000);houseTimer.unref?.();
 
   // ---------- WebSocket clients ----------
   function attach(ws) {
     const w = fakeSocket((data) => { try { ws.send(data); } catch { /* closing */ } }, () => { try { ws.close(); } catch { /* ignore */ } });
     Object.defineProperty(w, 'readyState', { get: () => ws.readyState, set() {} });
+    Object.defineProperty(w, 'bufferedAmount', { get: () => ws.bufferedAmount||0 });
     let mode = null; // null until routed, then 'local' | 'remote'
     let conn = null;
     let routing = null;
@@ -201,10 +204,12 @@ export function createRelay({ sql, game, log = () => {} }) {
       }
       if (owner === ISO) {
         mode = 'local';
+        game.send(ws,{t:'net:route',path:'direct'});
         game.handleSocket(w);
         w.fire(raw);
       } else {
         mode = 'remote';
+        game.send(ws,{t:'net:route',path:'database-relay'});
         conn = rid();
         held.set(conn, { ws, room: code, owner });
         await q('INSERT INTO cp_conns (id, room, owner) VALUES ($1, $2, $3)', [conn, code, owner]);
@@ -301,5 +306,5 @@ export function createRelay({ sql, game, log = () => {} }) {
     }
   }
 
-  return { attach, tvApi, iso: ISO, stop() { dead = true; } };
+  return { attach, tvApi, iso: ISO, stop() { dead = true;clearTimeout(tickTimer);clearTimeout(flushSoon);clearInterval(houseTimer); } };
 }

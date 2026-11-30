@@ -16,12 +16,12 @@ export function start(ctx){
     // fixed physics steps so the game and stale-input deadline don't slow down.
     accumulator+=Math.min(.25,elapsed);
     while(accumulator>=1/60){step(s,1/60);accumulator-=1/60;}
-    if(now>=nextBroadcast){nextBroadcast=now+1000/15;ctx.broadcast();}
+    if(now>=nextBroadcast){if(now-nextBroadcast>1000/15)nextBroadcast=now;nextBroadcast+=1000/30;if(ctx.stream)ctx.stream(snapshot(s));else ctx.broadcast();}
     if(s.phase==='finished'){
       if(resultsAt===null)resultsAt=now+2600;
       if(now>=resultsAt){stop();ctx.end(results());}
     }
-  },1000/30);
+  },1000/60);
   timer.unref?.();
   function stop(){stopped=true;clearInterval(timer);}
   return {

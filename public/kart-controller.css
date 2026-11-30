@@ -3,7 +3,7 @@
 .round-controller .cp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;flex-shrink:0}
 .round-controller .cp-brand{font-size:16px;font-style:italic;font-weight:900;letter-spacing:-.6px}
 .round-controller .cp-player{font-size:12px;font-weight:800;letter-spacing:.7px}
-.round-controller .cp-controls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);gap:12px}
+.round-controller .cp-controls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);gap:12px}
 .round-controller .cp-stick{position:relative;min-width:0;min-height:0;background:transparent;border:0;border-radius:28px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;padding:0}
 .round-controller .cp-base{position:absolute;left:50%;top:50%;width:min(96%,245px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 25%,#756b96,#2c2548 75%);box-shadow:0 5px 8px #17102b55;pointer-events:none}
 .round-controller .cp-base:before{content:'';position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 48% 43%,#51486c 20%,#29233f 61%,#827697 63%,#40375e 68%)}
@@ -23,6 +23,13 @@
 .round-controller .cp-key.on,.round-controller .cp-key[data-held=true]{box-shadow:0 1px 0 var(--key-edge),0 3px 7px #18112b6b,inset 0 4px 8px #0002;filter:brightness(1.14);translate:0 4px}
 .round-controller .cp-item.has{outline:2px solid #ffe296;outline-offset:3px}
 .round-controller .cp-item.rolling .cp-letter{opacity:.4}
+/* A larger regular diamond, anchored to the right edge instead of the middle of a wide panel. */
+.round-controller .cp-key{--pad-size:min(calc(100cqw - 4px),calc(100cqh - 12px));width:max(44px,calc(var(--pad-size)*.4));left:calc(100% - 2px - var(--pad-size)*.5);top:50%}
+.round-controller .cp-drive{left:calc(100% - 2px - var(--pad-size)*.2)}
+.round-controller .cp-item{left:calc(100% - 2px - var(--pad-size)*.8)}
+.round-controller .cp-drift{top:calc(50% - var(--pad-size)*.3)}
+.round-controller .cp-brake{top:calc(50% + var(--pad-size)*.3)}
+.round-controller .cp-reserve{position:absolute;right:-4px;bottom:0;width:30px;height:30px;padding:2px;border-radius:9px;background:#272341;border:2px solid #ffe296;color:white;font:800 18px system-ui;display:grid;place-items:center}.round-controller .cp-reserve[hidden]{display:none}.round-controller .cp-reserve img,.round-controller .cp-reserve svg{width:100%;height:100%}
 .round-controller .controller-meta{display:none!important}
 .round-controller button:focus-visible,.round-controller [role=slider]:focus-visible{outline:3px solid #ffe296;outline-offset:4px}
 #kart.on{position:fixed;inset:0;padding:max(10px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:#49417a;z-index:5}

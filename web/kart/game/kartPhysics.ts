@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {FREE_SHOULDER,softenTrackBoundary} from './trackBounds';
 import { RacerState, InputState } from '../types';
 import { TrackSystem } from './track';
 import { ParticleSystem } from './particles';
@@ -284,23 +285,11 @@ export class KartPhysicsEngine {
     // Follow terrain elevation smoothly
     state.position.y = (state.airHeight || 0) > 0 ? closest.point.y + 0.1 + state.airHeight! : THREE.MathUtils.lerp(state.position.y, (onDirt ? scY! : closest.point.y) + 0.1, delta * 12);
 
-    // 7. Track Wall / Outer Boundary Soft Barrier Physics
-    const maxBound = halfW + 10;
-    if (closest.distanceToCenter > maxBound && !onDirt) {
-      // Push back towards track center
-      const toTrackX = closest.point.x - state.position.x;
-      const toTrackZ = closest.point.z - state.position.z;
-      const dist = Math.sqrt(toTrackX * toTrackX + toTrackZ * toTrackZ);
-      if (dist > 0.01) {
-        state.position.x += (toTrackX / dist) * (closest.distanceToCenter - maxBound);
-        state.position.z += (toTrackZ / dist) * (closest.distanceToCenter - maxBound);
-        // brush along the edge: a gentle scrub instead of a dead stop
-        state.speed *= Math.pow(0.6, delta);
-        const now = performance.now();
-        if (state.config.isPlayer && !state.isFinished && (!state.bumpedAt || now - state.bumpedAt > 400)) {
-          sfx.wall(); state.bumpedAt = now;
-        }
-      }
+    // 7. Let players explore the shoulder and take boost jumps freely. Only
+    // grounded karts far outside it get a gradual return, not an invisible hit.
+    if (isGrounded && !onDirt && closest.distanceToCenter > halfW + FREE_SHOULDER - 1) {
+      const edge=this.track.getClosestTrackPoint(state.position.x,state.position.z);
+      if(softenTrackBoundary(state,edge.point,this.track.roadWidth,delta)==='recover')this.recoverRacer(state);
     }
 
     // 8. Kart-to-Kart Collisions

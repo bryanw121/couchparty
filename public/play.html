@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0E1020">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Couch Party">
+<style>/*CONTROLLER_FULLSCREEN_CSS*/</style>
 <title>CouchParty — Join</title>
 <style>
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -92,6 +94,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 .kmh .t,.kmcard .n,.kmbig,.kpad{font-family:"Arial Black","Space Grotesk",Arial,sans-serif;letter-spacing:.025em}.kmh .t{color:#fff;text-shadow:0 3px 0 #244675;text-transform:uppercase}.kmcard.sel{box-shadow:0 0 0 2px #ffc83d44,inset 0 2px 0 #ffffff22}.kmbig:not(.alt){box-shadow:0 4px 0 #976110,inset 0 2px 0 #fff6b1;text-shadow:0 1px 0 #ffffff44;transition:transform .12s,box-shadow .12s}.kmbig:active{transform:translateY(2px);box-shadow:0 2px 0 #976110}.kpad{text-shadow:0 1px 0 #ffffff55}.kmcard .d,.kmwait{line-height:1.4}@media(prefers-reduced-motion:reduce){.kmbig,.kmcard,.kpad{transition:none!important;animation:none!important}}
 
 /*PARTY_THEME_CSS*/
+/*ROOM_ROSTER_CSS*/
 </style>
 </head>
 <body class="phone-surface">
@@ -101,6 +104,10 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
     <div class="muted" id="meInfo"></div>
   </div>
 
+  <section id="roomRoster" hidden aria-label="Players in this room">
+    <button id="rosterToggle" type="button" aria-expanded="true" aria-controls="rosterPanel"><span id="rosterCount" aria-live="polite" aria-atomic="true">Players</span></button>
+    <div id="rosterPanel"><p id="rosterStatus"></p><ul id="rosterList" aria-label="Joined players"></ul></div>
+  </section>
   <form class="screen on" id="join" autocomplete="off">
     <div class="logo">Couch<span>Party</span></div>
     <div class="party-art join-art" aria-hidden="true"><!--PARTY_LOUNGE--></div>
@@ -155,13 +162,13 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
   <div class="screen" id="kart">
     <div class="round-controller" id="kGrid">
-      <div class="cp-head"><span class="cp-brand">KARIO MART</span><span class="cp-player" id="kDriverLabel">P1</span></div>
+      <div class="cp-head"><span class="cp-brand">KARIO MART</span><span class="cp-player" id="kDriverLabel">P1</span><button data-controller-fullscreen aria-label="Enter fullscreen" aria-pressed="false">⛶</button></div>
       <div class="controller-meta" aria-hidden="true"><span id="kPlace"></span><span id="kLap"></span><span id="kTiltMeter"><i id="kTiltDot"></i></span><button id="kRecenter">Recenter</button><button id="kTiltBtn">Allow motion</button><div id="kMode"><button data-km="tilt">Tilt</button><button data-km="stick">Joystick</button></div><span id="kItemIcon"></span><span id="kItemName"></span><span id="kItemHint"></span><i id="kArrL"></i><i id="kArrR"></i><i id="kArrD"></i></div>
       <div class="cp-controls">
         <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div></div>
         <div class="cp-cluster">
           <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span></button>
-          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-label">ITEM</span></button>
+          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-label">ITEM</span><span id="kReserve" class="cp-reserve" hidden></span></button>
           <button type="button" class="cp-key cp-drive" id="kGas" aria-label="A: hold to drive"><span class="cp-letter">A</span><span class="cp-label">DRIVE</span></button>
           <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span></button>
         </div>
@@ -199,6 +206,9 @@ $('name').value = store.get('cp_name') || (testing ? 'You' : '');
 if ($('room').value && !$('name').value) setTimeout(() => $('name').focus(), 50);
 
 function show(id) { if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
+const networkHealth=window.CPNetworkHealth?window.CPNetworkHealth():null;
+window.CPKartDirectPhone=window.CPDirectKart?window.CPDirectKart.phone({signal:send,status:value=>networkHealth?.control(value)}):null;
+window.addEventListener('pagehide',()=>window.CPKartDirectPhone?.stop());
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // iPhones ignore user-scalable=no: block pinch and double-tap zoom ourselves
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -233,13 +243,17 @@ renderColors();
 
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  if(networkHealth)networkHealth.attach(ws);
   ws.onopen = () => { clearKartFocus(document.hidden); retry = 500; if (joined) doJoin(); };
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
+    if(networkHealth)networkHealth.receive(m);
+    if(m.t==='rtc:signal'&&window.CPKartDirectPhone)window.CPKartDirectPhone.receive(m);
     if (m.t === 'ping') return send({ t: 'pong' });
-    if (m.t === 'error') { joined = false; $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
-    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')); }
+    if (m.t === 'error') { joined = false; window.CPRoomRoster?.hide(); $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
+    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':'')); }
     else if (m.t === 'state' && joined) render(m.s, m.you);
+    else if(m.t==='volley:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='volley'){S.g=m.g;renderVolley();}
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);
     else if (m.t === 'fx' && joined) {
@@ -247,9 +261,9 @@ function connect() {
       if (m.pid === pid && PHONE_FX[m.n]) PHONE_FX[m.n]();
     }
   };
-  ws.onclose = () => { clearKartFocus(document.hidden); clearVolleyFocus(); stopVolley(); if (joined) show('connecting'); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+  ws.onclose = () => { clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) show('connecting'); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
 }
-function doJoin() { send({ t: 'join', room: $('room').value.trim().toUpperCase(), name: $('name').value.trim(), color, pid }); }
+function doJoin() { send({ t: 'join', room: $('room').value.trim().toUpperCase(), name: $('name').value.trim(), color, pid, frames:1 }); }
 
 $('join').addEventListener('submit', (e) => {
   e.preventDefault(); ac();
@@ -454,9 +468,11 @@ function renderKart() {
   $('kGrid').style.display = racing ? 'flex' : 'none';
   $('kWatch').style.display = racing ? 'none' : 'flex';
   if (!racing) { $('kWatchSub').textContent = `Racing: ${g.racers.map((r) => r.name).join(', ')}`; return; }
+  window.CPKartDirectPhone?.start(g.raceId,YOU.controlSession);
   if (K.raceId !== g.raceId) {
     clearKartFocus(document.hidden);
     K.raceId = g.raceId;
+    K.inputSeq=0;
     K.active = true;
     K.ref = null; // straight = however you hold it when the race starts
     if (K.steerMode === 'tilt' && !K.motionOn && !(window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function')) enableTilt();
@@ -471,7 +487,7 @@ function renderKart() {
   kartLayout();
   if (YOU.g.hud) kartHud(YOU.g.hud);
 }
-function kartStop() { if (K.active) { clearKartFocus(document.hidden); K.active = false; clearInterval(K.timer); K.raceId = null; } }
+function kartStop() { if (K.active) { clearKartFocus(document.hidden);window.CPKartDirectPhone?.stop(); K.active = false; clearInterval(K.timer); K.raceId = null; } }
 const TRAIL = ['banana', 'green', 'red', 'fake', 'bomb'];
 function kartItem(kind, n) {
   const el = $('kItem');
@@ -485,9 +501,13 @@ function kartItem(kind, n) {
 }
 function kartHud(h) {
   if (!h) return;
+  if(K.active)window.CPKartDirectPhone?.start(K.raceId,YOU?.controlSession);
   $('kPlace').textContent = h.rank ? ordinal(h.rank) : '–';
   $('kLap').textContent = h.done ? 'Finished!' : `Lap ${h.lap}/${h.laps}`;
   kartItem(h.item, h.n);
+  $('kReserve').hidden=!h.reserve;
+  $('kReserve').innerHTML=h.reserve?(h.reserve==='rolling'?'…':KA.item(h.reserve)):'';
+  if(h.reserve)$('kItem').setAttribute('aria-label',$('kItem').getAttribute('aria-label')+'; next: '+(ITEM_NAMES[h.reserve]||'choosing item'));
 }
 // Each moment has its own feel in your hand
 const HIT_BUZZ = {
@@ -520,7 +540,8 @@ function kartSend(force) {
   const now = Date.now();
   if (!force && (key === K.lastSent || now - K.lastAt < 20)) return;
   K.lastSent = key; K.lastAt = now;
-  send(m);
+  K.inputSeq=(K.inputSeq||0)+1;m.seq=K.inputSeq;m.raceId=K.raceId;
+  if(!window.CPKartDirectPhone||!window.CPKartDirectPhone.send(m))send(m);
 }
 // Each control owns one pointer until release. A second finger cannot steal it.
 // Window release handles browsers that decline capture; capture loss also releases.
@@ -614,6 +635,7 @@ function updateRaise() {
 
 function render(s, you) {
   S = s; YOU = you;
+  window.CPRoomRoster?.update(s,you);
   $('joinBtn').disabled = false;
   $('topbar').style.display = 'flex';
   $('meDot').style.background = you.color;
@@ -656,7 +678,7 @@ function renderLobby() {
   const setup = S.phase === 'setup';
   $('gameOpts').hidden = setup;
   $('tableSetupIntro').hidden = !setup;
-  if(setup){const v=S.selected==='volley';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike; set to feed your teammate.</p>':pokerSetupMarkup;}
+  if(setup){const v=S.selected==='volley';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike.</p>':pokerSetupMarkup;}
   $('setupBack').hidden = !setup;
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';
