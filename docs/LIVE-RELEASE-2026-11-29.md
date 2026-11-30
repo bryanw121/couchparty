@@ -1,6 +1,31 @@
 # Verified live controller release
 
-## Open shortcuts: current deployment 53
+## Simplified shortcut text: current deployment 56
+
+Bryan explicitly approved this combined production release after the automatic
+review rejection. Deployed at 2026-11-30 08:13 UTC. PAGES_REF is
+`f10d06d47da3c3b394e0963aa42e5377c36a1b26`; game assets are
+`4601fd803086f86d905531a588ad7e1a25a5b218`.
+
+Shortcut signs now show route names and large arrows, with mushroom models as
+visual hints. Requirement wording and shortcut explanation paragraphs were
+removed from the TV and phone menus; Time Trial keeps its compact item quota.
+
+The intervening live deployment 55 used
+`7ef4647a73b495abd163bbb205b2a0e6d935014d`. That source was merged to retain
+its improved music, voices, pickup/roulette effects, drifting and keyboard
+controls. The merge retains our fullscreen, roster, direct steering/timing,
+deployed/reserve inventory, wrong-way alerts and open rough-ground shortcuts.
+Audio dispatch was reconciled to avoid duplicate cues and retain bounded overlap.
+
+Verified live: exact page/bundle/model bytes; absence of shortcut requirement
+text; poker and volleyball sessions; roster/disconnect state; Kario Mart setup,
+steering, reserve HUD and wrong-way messages; diagnostics and game exit. The
+actual live minified controller also passed its controlled-clock steering test.
+Local driving, audio, voice, inventory, shortcut, full-course and UI checks passed.
+Physical-device appearance and sound quality remain unverified.
+
+## Open shortcuts: deployment 53
 
 Deployed at 2026-11-30 05:27 UTC. PAGES_REF is now
 `bf6806343bfd426a927f9b70195ddd65183ca634`; game assets are
