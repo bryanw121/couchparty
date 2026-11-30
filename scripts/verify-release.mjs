@@ -20,7 +20,7 @@ try{
  console.log('PASS live pages/mobile routing and exact release bundle/model bytes');
  const tv=await client();tv.send({t:'tv:hello'});await wait(()=>tv.state,'new TV room');
  host=await client();host.send({t:'join',room:tv.state.s.code,name:'Release check'});await wait(()=>host.state?.you,'test host');
- const guest=await client();guest.send({t:'join',room:tv.state.s.code,name:'Roster check'});await wait(()=>guest.state?.s.players.length===2&&host.state?.s.players.length===2,'roster on every phone');assert.equal(guest.state.s.players.find(p=>p.isHost).id,host.state.you.id);guest.ws.close();await wait(()=>host.state.s.players.some(p=>p.name==='Roster check'&&!p.connected),'disconnected roster status');
+ const guest=await client();guest.send({t:'join',room:tv.state.s.code,name:'Roster check'});await wait(()=>guest.state?.s.players.length===2&&host.state?.s.players.length===2,'roster on every phone');assert.equal(guest.state.s.players.find(p=>p.isHost).id,host.state.you.id);guest.ws.close();await wait(()=>!host.state.s.players.some(p=>p.name==='Roster check'&&p.connected),'lobby player departure');
  host.send({t:'start'});await wait(()=>tv.state.s.phase==='setup','poker setup');host.send({t:'set',game:'poker',key:'bots',value:1});host.send({t:'set',game:'poker',key:'rebuyLimit',value:2});host.send({t:'deal'});
  await wait(()=>tv.state.s.g?.seats?.some(s=>s.turn),'poker turn');
  const initial=tv.state.s.g;assert.equal(initial.bots,1);assert.equal(initial.rebuyLimit,2);assert.equal(initial.actionSeconds,30);assert.equal(initial.layoutSlots,2);assert.deepEqual(initial.seats.map(s=>s.tableIndex),[0,1]);assert.equal(initial.seats.filter(s=>s.dealer).length,1);assert.equal(initial.seats.filter(s=>s.smallBlind).length,1);assert.equal(initial.seats.filter(s=>s.bigBlind).length,1);assert.ok(initial.seats.every(s=>s.cards===null));
@@ -43,6 +43,7 @@ try{
  host.send({t:'kin',raceId,seq:1,s:.6,g:true,b:false,d:false,i:false});await wait(()=>tv.messages.some(m=>m.t==='kin'&&m.p===id&&m.seq===1),'live steering relay');
  tv.send({t:'tv:game',k:'hud',raceId,list:[{p:id,item:'green',n:2,reserve:'banana'}]});await wait(()=>host.messages.some(m=>m.t==='khud'&&m.h.reserve==='banana'),'reserve item controller HUD');
  host.send({t:'net:ping',at:12345});await wait(()=>host.messages.some(m=>m.t==='net:pong'&&m.at===12345),'latency diagnostics response');
+ const watcher=await client();watcher.send({t:'join',room:tv.state.s.code,name:'Rejoin check'});await wait(()=>host.state.s.players.some(p=>p.name==='Rejoin check'&&p.connected),'in-game player join');watcher.ws.close();await wait(()=>host.state.s.players.some(p=>p.name==='Rejoin check'&&!p.connected),'in-game disconnected roster status');
  host.send({t:'quit'});await wait(()=>tv.state.s.phase==='final','kart results');
  console.log('PASS live shared roster/disconnect state, Kario Mart settings, sequenced steering, reserve item HUD, diagnostics and game exit');
 }finally{for(const ws of sockets)ws.terminate();}
