@@ -31,6 +31,13 @@ primary TV before routing bounded signaling messages. Phone IDs are server suppl
 Rapid item press/release edges are retained until the next simulation frame,
 including aim at each edge; a short drift tap also survives frame batching.
 
+Steering updates are coalesced over a 20ms window with a trailing timer that reads
+the latest input state. A final thumb movement cannot remain unsent until the
+250ms keepalive. Button edges bypass the throttle; forced neutral input cancels
+pending steering, and inactive controls cannot send from a queued timer. This is
+a scheduling bound in tests, not a guarantee about browser timer delays or total
+phone-to-display latency.
+
 ## Shared relay and rendering
 
 The cloud fallback polls at 40ms while traffic is active, backs off to 120ms when

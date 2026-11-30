@@ -538,7 +538,13 @@ function kartSend(force) {
   if(K.background){m.s=0;m.g=m.b=m.d=m.i=false;}
   const key = JSON.stringify(m);
   const now = Date.now();
-  if (!force && (key === K.lastSent || now - K.lastAt < 20)) return;
+  if (!force && key !== K.lastSent && now - K.lastAt < 20) {
+    // Coalesce moves, but always flush the latest position when the window ends.
+    if (K.sendTimer == null) K.sendTimer = setTimeout(() => { K.sendTimer = null; kartSend(false); }, 20 - (now - K.lastAt));
+    return;
+  }
+  if (K.sendTimer != null) { clearTimeout(K.sendTimer); K.sendTimer = null; }
+  if (!force && key === K.lastSent) return;
   K.lastSent = key; K.lastAt = now;
   K.inputSeq=(K.inputSeq||0)+1;m.seq=K.inputSeq;m.raceId=K.raceId;
   if(!window.CPKartDirectPhone||!window.CPKartDirectPhone.send(m))send(m);

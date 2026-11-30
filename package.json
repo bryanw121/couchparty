@@ -36,7 +36,8 @@
     "build:menu-music-study": "node scripts/render-menu-theme.mjs",
     "test:menu-music": "node test/menu-music.mjs",
     "test:latency": "node test/realtime.mjs && node test/realtime-load.mjs && node test/relay-realtime.mjs && node test/network-health.mjs && node test/direct-kart.mjs && node test/kart-signaling.mjs && node test/kart-input-edges.mjs",
-    "test:controllers": "node test/controller-fullscreen.mjs && node test/room-roster.mjs && node test/kart-controller.mjs && node test/kart-track-bounds.mjs && node test/kart-item-inventory.mjs"
+    "test:controllers": "node test/controller-fullscreen.mjs && node test/room-roster.mjs && node test/kart-controller.mjs && node test/kart-track-bounds.mjs && node test/kart-item-inventory.mjs",
+    "test:steering-latency": "node test/kart-steering-latency.mjs"
   },
   "keywords": [],
   "author": "",

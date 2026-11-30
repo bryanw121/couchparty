@@ -14,7 +14,7 @@ class Target {
 const html=fs.readFileSync('public/play.html','utf8'),nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,new Target());return nodes.get(id);};
 const win=new Target(),doc=new Target();doc.hidden=false;doc.querySelectorAll=()=>[...nodes.values()];
 const sent=[],K={autoGas:false,active:true,steerMode:'stick',stick:0,brake:false,aim:'front'};
-const context=vm.createContext({K,$,window:win,document:doc,Date,send:m=>sent.push(m),buzz(){},setSteerMode(){}});
+const context=vm.createContext({K,$,window:win,document:doc,Date,setTimeout,clearTimeout,send:m=>sent.push(m),buzz(){},setSteerMode(){}});
 vm.runInContext(html.slice(html.indexOf('function kartSend(force)'),html.indexOf("$('kRecenter').onclick")),context);
 const stick=$('kStick'),gas=$('kGas'),drift=$('kDrift'),brake=$('kBrake');
 context.kartSend(true);assert.equal(sent.at(-1).g,false,'manual mode never accelerates without A');
