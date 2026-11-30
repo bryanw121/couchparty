@@ -5,10 +5,10 @@ import type {TrackSystem} from './track';
 import type {RacerState} from '../types';
 
 export const SHORTCUT_THEMES={
-  meadow:{name:'Garden Dash',hint:'ROUGH GROUND · MUSHROOM OR DRIFT BOOST',color:0x64bd78,surface:0xd9b67b},
-  sunset:{name:'Tideway',hint:'LOW TIDE OR MUSHROOM',color:0x3ed3d6,surface:0xe8c88e},
-  frosty:{name:'Crystal Cut',hint:'MUSHROOM THROUGH DEEP SNOW',color:0x88ddf3,surface:0xc4edfa},
-  neon:{name:'Metro Express',hint:'ROUGH GROUND · MUSHROOM OR DRIFT BOOST',color:0xd478f2,surface:0x645fae},
+  meadow:{name:'Garden Dash',color:0x64bd78,surface:0xd9b67b},
+  sunset:{name:'Tideway',color:0x3ed3d6,surface:0xe8c88e},
+  frosty:{name:'Crystal Cut',color:0x88ddf3,surface:0xc4edfa},
+  neon:{name:'Metro Express',color:0xd478f2,surface:0x645fae},
 } as const;
 export type ShortcutEvent='enter'|'exit'|'snow';
 export interface ShortcutSample {t:number;side:number;height:number;inside:boolean}
@@ -65,7 +65,7 @@ export class ShortcutAdventure {
     const turnSide=Math.sign(approach.normalX*this.ux+approach.normalZ*this.uz)||1;
     entrance.name='mushroom-shortcut-sign';entrance.position.set(approach.x+approach.normalX*turnSide*(this.track.roadWidth/2+5),approach.y,approach.z+approach.normalZ*turnSide*(this.track.roadWidth/2+5));entrance.rotation.y=Math.atan2(approach.tangentX,approach.tangentZ);this.group.add(entrance);
     const sign=document.createElement('canvas');sign.width=512;sign.height=192;const sg=sign.getContext('2d')!;
-    sg.fillStyle='#23334e';sg.fillRect(0,0,512,192);sg.fillStyle='#fff4db';sg.textAlign='center';sg.font='bold 49px sans-serif';sg.fillText(this.theme.name.toUpperCase(),256,72);sg.font='bold 20px sans-serif';sg.fillText(this.theme.hint,256,126,480);sg.font='20px sans-serif';sg.fillText(turnSide>0?'← SHORTCUT':'SHORTCUT →',256,166);
+    sg.fillStyle='#23334e';sg.fillRect(0,0,512,192);sg.fillStyle='#fff4db';sg.textAlign='center';sg.font='bold 49px sans-serif';sg.fillText(this.theme.name.toUpperCase(),256,78);sg.font='bold 72px sans-serif';sg.fillText(turnSide>0?'←':'→',256,162);
     const signTexture=new THREE.CanvasTexture(sign);signTexture.colorSpace=THREE.SRGBColorSpace;
     const signMat=new THREE.MeshStandardMaterial({map:signTexture,side:THREE.DoubleSide,roughness:.6});
     const board=this.mesh(entrance,new THREE.PlaneGeometry(7,2.6),signMat,0,3,0);board.rotation.y=Math.PI;

@@ -535,7 +535,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       h += '<div class="kcard"><div class="art">' + KA.speed(sp.id) + '</div><div class="n">' + esc(sp.name) + '</div></div>';
       var cs = g.mode === 'cup' ? g.cup : [g.course];
       for (i = 0; i < cs.length; i++) { var c = kById(L.courses, cs[i]); h += '<div class="kcard course" style="width:' + (cs.length > 1 ? 12 : 19) + 'rem"><div class="art" style="height:' + (cs.length > 1 ? 7 : 12) + 'rem">' + KA.course(c) + '</div><div class="n" style="font-size:' + (cs.length > 1 ? 1.2 : 1.9) + 'rem">' + esc(c.name) + '</div></div>'; }
-      h += '</div><div class="ksub">Open shortcuts have rough ground. Save a mushroom or drift boost! Follow the dashed minimap routes.</div><div class="kfoot">' + capChip() + 'taps <b style="margin:0 0.4rem;color:#ffc83d">Start race!</b> on their phone</div>';
+      h += '</div><div class="kfoot">' + capChip() + 'taps <b style="margin:0 0.4rem;color:#ffc83d">Start race!</b> on their phone</div>';
     }
     $('kmenu').innerHTML = h;
     kartVoteSpin(g);
