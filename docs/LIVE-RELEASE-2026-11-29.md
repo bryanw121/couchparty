@@ -1,5 +1,19 @@
 # Verified live controller release
 
+## Steering hotfix: current deployment 51
+
+Deployed at 2026-11-30 05:14 UTC after Bryan requested the steering timing fix.
+PAGES_REF is now `fc0d27e34e2381e82f7616ae1991a0fef3773854`; game assets remain
+`341b658f24e54a9980b6485dc11c8ba1f8b47f42`. The final throttled joystick
+adjustment now flushes at the end of the 20ms window rather than waiting for the
+250ms heartbeat. Immediate button/reset messages cancel pending analog sends.
+Direct/fallback fake-clock tests and controller recovery tests passed. The live
+page matched its published commit exactly; its actual minified bootstrap also
+passed the controlled-clock DOM fixture in `scripts/verify-steering-hotfix.mjs`.
+This does not establish physical phone-to-TV latency.
+
+## Original controller release
+
 Bryan explicitly approved deployment on November 29, 2026. Neon deployment **50**
 completed at 2026-11-30 03:53 UTC (November 29 in Chicago).
 
