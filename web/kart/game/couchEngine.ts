@@ -284,6 +284,7 @@ export class CouchEngine {
 
   public start() {
     soundEngine.init();
+    try { this.renderer.compile(this.scene, this.cine); } catch {}
     this.clock.start();
     this.loop();
   }

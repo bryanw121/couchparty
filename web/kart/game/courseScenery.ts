@@ -164,8 +164,8 @@ export function addCourseScenery(track: TrackSystem) {
       add(horizon,new THREE.ConeGeometry(25,h,7),mat(0x94b5d6),0,h/2,0);
       add(horizon,new THREE.ConeGeometry(15,h*.6,7),snow,0,h*.7,0);
     } else {
-      const hill=ball(horizon,mat(id==='sunset'?0xd9b67c:[0x45b85b,0x77cb61,0x319e62][i%3]),0,h*.25,0,1);hill.scale.set(25,h,22);
-      if(id==='meadow')for(const side of [-1,1]){const eye=ball(horizon,navy,side*4,h*.7,20,.9);eye.scale.y=3;}
+      const hill=ball(horizon,mat(id==='sunset'?0xd9b67c:[0x45b85b,0x77cb61,0x319e62][i%3]),0,h*.22,0,1);hill.scale.set(28,h*.85,24);
+      const subHill=ball(horizon,mat(id==='sunset'?0xcfa465:[0x38a350,0x63be52,0x2c8c56][i%3]),16,h*.14,8,1);subHill.scale.set(18,h*.55,16);
     }
   }
   if(id==='meadow'){
@@ -173,6 +173,7 @@ export function addCourseScenery(track: TrackSystem) {
     if(castle){
       box(castle,cream,0,5,0,24,10,14);box(castle,red,0,11,0,21,2,13);
       for(const x of [-11,11])for(const z of [-6,6])tower(castle,x,z,13+(z<0?3:0));
+      tower(castle,0,-2,21);
       const door=add(castle,new THREE.CylinderGeometry(2.3,2.3,.3,20,1,false,0,Math.PI),navy,0,4,7.2);door.rotation.z=Math.PI/2;
       box(castle,navy,0,2.3,7.25,4.6,4.6,.3);
       const bridge=box(castle,gold,0,.15,11,7,.3,8);bridge.name='castle-steps';
@@ -186,11 +187,12 @@ export function addCourseScenery(track: TrackSystem) {
   }else if(id==='sunset'){
     const harbor=site('harbor-lagoon',62,-42,26);
     if(harbor){
-      const water=mat(0x24b9ce);water.roughness=.2;water.emissive.setHex(0x137e91);water.emissiveIntensity=.18;
-      // Lift the inset basin above the existing rolling terrain, with a stone rim.
+      const water=mat(0x1ebed6);water.roughness=.14;water.metalness=.12;water.emissive.setHex(0x127a91);water.emissiveIntensity=.24;
+      // Lift the inset basin above the existing rolling terrain, with a stone rim and crisp foam ring.
       const basin=add(harbor,new THREE.CylinderGeometry(24,26,4,40),mat(0xe7c78d),0,0,0);basin.scale.z=.7;
       const lagoon=add(harbor,new THREE.CircleGeometry(23.8,48),water,0,2.05,0);lagoon.rotation.x=-Math.PI/2;lagoon.scale.y=.7;
-      for(let i=0;i<10;i++){const ripple=add(harbor,new THREE.TorusGeometry(3+i*1.7,.035,4,40,Math.PI*1.2),cream,0,2.1,0);ripple.rotation.x=Math.PI/2;ripple.scale.y=.7;}
+      const foamRing=add(harbor,new THREE.TorusGeometry(23.2,.38,6,48),snow,0,2.1,0);foamRing.rotation.x=Math.PI/2;foamRing.scale.y=.7;
+      for(let i=0;i<10;i++){const ripple=add(harbor,new THREE.TorusGeometry(3+i*1.7,.045,4,40,Math.PI*1.2),cream,0,2.12,0);ripple.rotation.x=Math.PI/2;ripple.scale.y=.7;}
       for(let i=0;i<7;i++)box(harbor,wood,-16+i*2.2,2.3,9,2.1,.35,7);
       const sail=new THREE.Shape();sail.moveTo(0,0);sail.lineTo(0,10);sail.lineTo(7,0);sail.closePath();
       add(harbor,new THREE.CylinderGeometry(.14,.14,11,6),wood,4,7,1);add(harbor,new THREE.ShapeGeometry(sail),cream,4,2.8,1);const hull=ball(harbor,red,5,2.5,1,1);hull.scale.set(5,.6,1.6);
@@ -198,34 +200,41 @@ export function addCourseScenery(track: TrackSystem) {
     for(let i=0;i<track.trackPoints.length;i+=28){const p=track.trackPoints[i],s=i%56?-1:1,g=site('beach-stop',p.x+p.normalX*29*s,p.z+p.normalZ*29*s,7);if(!g)continue;palm(g,0,0,.9);palm(g,4,-3,.6);
       const umbrella=add(g,new THREE.ConeGeometry(3.2,1.4,12),mat(i%56?0xff6583:0x48dbdc),-3,4,3);add(g,new THREE.CylinderGeometry(.1,.1,4,6),cream,-3,2,3);umbrella.name='beach-umbrella';
     }
-    const lighthouse=site('lighthouse',-42,-45,9);if(lighthouse){add(lighthouse,new THREE.CylinderGeometry(2.6,4,21,16),cream,0,10.5,0);for(const y of [7,15])add(lighthouse,new THREE.CylinderGeometry(3.5-y*.035,3.5-y*.035,2.5,16),red,0,y,0);add(lighthouse,new THREE.CylinderGeometry(3.6,3.6,3,16),gold,0,22,0);add(lighthouse,new THREE.ConeGeometry(4.5,3,16),red,0,25,0);}
+    const lighthouse=site('lighthouse',-42,-45,9);if(lighthouse){add(lighthouse,new THREE.CylinderGeometry(2.6,4,21,16),cream,0,10.5,0);for(const y of [7,15])add(lighthouse,new THREE.CylinderGeometry(3.5-y*.035,3.5-y*.035,2.5,16),red,0,y,0);add(lighthouse,new THREE.CylinderGeometry(3.6,3.6,3,16),mat(0xffe07d,true),0,22,0);add(lighthouse,new THREE.ConeGeometry(4.5,3,16),red,0,25,0);}
   }else if(id==='frosty'){
     for(const [x,z,h]of [[-12,-42,23],[35,-95,33],[-58,65,29]]){const g=site('ice-peak',x,z,12);if(!g)continue;
-      const ice=mat(0x99e0f4);ice.roughness=.25;for(let i=0;i<4;i++){const shard=add(g,new THREE.ConeGeometry(3.7-i*.4,h-i*3,5),ice,Math.sin(i*2)*4,(h-i*3)/2,Math.cos(i*2)*4);shard.rotation.z=(i-1.5)*.08;}
+      const ice=mat(0x99e0f4);ice.roughness=.16;ice.metalness=.15;for(let i=0;i<4;i++){const shard=add(g,new THREE.ConeGeometry(3.7-i*.4,h-i*3,5),ice,Math.sin(i*2)*4,(h-i*3)/2,Math.cos(i*2)*4);shard.rotation.z=(i-1.5)*.08;}
     }
+    const warmWindow=mat(0xffcf6e,true);
     for(let i=0;i<track.trackPoints.length;i+=28){const p=track.trackPoints[i],s=i%56?-1:1,g=site('alpine-cabin',p.x+p.normalX*33*s,p.z+p.normalZ*33*s,8);if(!g)continue;
       box(g,wood,0,2.4,0,7,4.8,6);const roof=add(g,new THREE.ConeGeometry(6,3.2,4),snow,0,5.9,0);roof.rotation.y=Math.PI/4;
-      box(g,gold,-1.5,2.8,3.05,1.2,1.3,.12);box(g,gold,1.5,2.8,3.05,1.2,1.3,.12);box(g,navy,0,1.3,3.07,1.2,2.5,.14);fir(g,6,-3,.85);fir(g,-5,-4,.65);
+      box(g,warmWindow,-1.5,2.8,3.05,1.2,1.3,.12);box(g,warmWindow,1.5,2.8,3.05,1.2,1.3,.12);box(g,navy,0,1.3,3.07,1.2,2.5,.14);fir(g,6,-3,.85);fir(g,-5,-4,.65);
     }
   }else{
-    const cyan=mat(0x38e6f4,true),pink=mat(0xfb66d4,true),glass=mat(0x283e70);
+    const cyan=mat(0x38e6f4,true),pink=mat(0xfb66d4,true),neonGold=mat(0xffdf4d,true),neonLime=mat(0x52ff9a,true),glass=mat(0x283e70);
     const plaza=site('neon-city-center',55,-45,23);
     if(plaza)for(let i=0;i<5;i++){
       const x=(i%3-1)*11,z=Math.floor(i/3)*12-6,h=23+i*5;
       box(plaza,navy,x,h/2,z,7,h,7);
       for(const s of [-1,1])box(plaza,pink,x+s*3.55,h/2,z+3.6,.22,h,.2);
-      for(let y=3;y<h;y+=3.5)for(let c=0;c<2;c++)box(plaza,cyan,x-1.7+c*3.4,y,z+3.58,1.6,.8,.15);
+      for(let y=3;y<h;y+=3.5)for(let c=0;c<2;c++)box(plaza,c%2?cyan:neonGold,x-1.7+c*3.4,y,z+3.58,1.6,.8,.15);
       box(plaza,pink,x,h+.2,z,8,.45,8);
     }
     for(let i=0;i<track.trackPoints.length;i+=20){const p=track.trackPoints[i],s=i%40?-1:1,g=site('neon-tower',p.x+p.normalX*36*s,p.z+p.normalZ*36*s,9);if(!g)continue;
       const height=14+(i%5)*6;box(g,navy,0,height/2,0,9,height,8);box(g,glass,0,height/2,4.03,7,height-2,.1);
       for(const x of [-4.6,4.6])box(g,i%40?cyan:pink,x,height/2,4.15,.22,height,.2);
-      for(let y=3;y<height;y+=3.5)for(let c=0;c<3;c++)box(g,(y+c+i)%3?cyan:pink,-2.5+c*2.5,y,4.14,1.3,.75,.15);
+      for(let y=3;y<height;y+=3.5)for(let c=0;c<3;c++)box(g,(y+c+i)%3===0?neonGold:(y+c+i)%3===1?cyan:pink,-2.5+c*2.5,y,4.14,1.3,.75,.15);
       box(g,pink,0,height+.3,0,10,.45,9);add(g,new THREE.ConeGeometry(2,5,6),cyan,0,height+3,0);
     }
-    for(const fraction of [.035,.31,.62]){const p=track.trackPoints[Math.floor(fraction*track.trackPoints.length)],g=new THREE.Group();g.name='neon-overhead-gate';g.position.set(p.x,p.y,p.z);g.rotation.y=Math.atan2(p.tangentX,p.tangentZ);root.add(g);
-      for(const s of [-1,1]){box(g,navy,s*(track.roadWidth/2+2.5),6,0,1.3,12,1.6);box(g,cyan,s*(track.roadWidth/2+2.5),6,.9,.3,11,.15);}
-      box(g,navy,0,12,0,track.roadWidth+6,1.5,1.6);box(g,pink,0,11.45,.9,track.roadWidth+5,.3,.15);
+    // Sweeping glowing Rainbow Neon Arches spanning the highway!
+    const archColors=[pink,neonGold,neonLime,cyan];
+    for(const fraction of [.05,.18,.31,.46,.62,.78]){
+      const p=track.trackPoints[Math.floor(fraction*track.trackPoints.length)],g=new THREE.Group();g.name='neon-overhead-gate';g.position.set(p.x,p.y,p.z);g.rotation.y=Math.atan2(p.tangentX,p.tangentZ);root.add(g);
+      const baseR=track.roadWidth/2+2.6;
+      for(let r=0;r<archColors.length;r++){
+        add(g,new THREE.TorusGeometry(baseR+r*.62,.24,8,28,Math.PI),archColors[r],0,1.2,0);
+      }
+      for(const s of [-1,1])box(g,navy,s*(baseR+1),1.2,0,2.6,2.4,2.2);
     }
   }
   // Batch static art by material so detailed cities/gardens stay affordable in split-screen.

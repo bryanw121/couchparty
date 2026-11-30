@@ -5,20 +5,20 @@ import type {CourseTheme} from './tracks';
 // Race and art-review studio use the same tone mapping, reflections and light rig.
 export function configureArtRenderer(renderer:THREE.WebGLRenderer){
   renderer.outputColorSpace=THREE.SRGBColorSpace;
-  renderer.toneMapping=THREE.NeutralToneMapping;
-  renderer.toneMappingExposure=1.02;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.08;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 }
 export function createArtLightRig(theme:CourseTheme,shadows=true){
-  const ambient=new THREE.HemisphereLight(theme.hemiSky,theme.glow?0x302b52:0x968878,theme.glow?.42:.36);
-  const sun=new THREE.DirectionalLight(theme.sunColor,theme.sun*1.3);sun.position.set(-250,390,230);
+  const ambient=new THREE.HemisphereLight(theme.hemiSky,theme.glow?0x281e4a:0x6e6254,theme.glow?.48:.44);
+  const sun=new THREE.DirectionalLight(theme.sunColor,theme.sun*1.55);sun.position.set(-250,340,230);
   sun.name='course-sun';sun.castShadow=shadows;
   sun.shadow.mapSize.set(shadows ? 2048 : 1024,shadows ? 2048 : 1024);
   sun.shadow.bias=-.00008;sun.shadow.normalBias=.06;
   Object.assign(sun.shadow.camera,{left:-330,right:330,top:330,bottom:-330,near:1,far:1100});
   sun.shadow.camera.updateProjectionMatrix();
-  const fill=new THREE.DirectionalLight(0xdceeff,.28);fill.position.set(80,35,55);
-  const rim=new THREE.DirectionalLight(theme.glow?0xb7a2ff:0xffefd4,.55);rim.position.set(15,70,-95);
+  const fill=new THREE.DirectionalLight(0xc8e4ff,.32);fill.position.set(95,42,65);
+  const rim=new THREE.DirectionalLight(theme.glow?0xc09eff:0xffe4b8,.72);rim.position.set(18,75,-95);
   return {sun,ambient,fill,rim};
 }
 export function addArtLighting(scene:THREE.Scene,renderer:THREE.WebGLRenderer,theme:CourseTheme){

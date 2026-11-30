@@ -28,48 +28,63 @@ export function createKartMesh(config: RacerConfig): KartMeshHandles {
   const driverHead=createDriver(bodyGroup,config);
   driverHead.scale.setScalar(1.18);
   // The same steering and head handles are animated by the existing physics engine.
-  const steeringWheel=new THREE.Mesh(new THREE.TorusGeometry(.15,.025,8,20),appearance.dark);
+  const steeringWheel=new THREE.Mesh(new THREE.TorusGeometry(.155,.026,10,22),appearance.dark);
   steeringWheel.position.set(0,.64,.27);steeringWheel.rotation.x=-.5;bodyGroup.add(steeringWheel);
-  const column=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.33,8),appearance.chrome);
+  const steerBand=new THREE.Mesh(new THREE.BoxGeometry(.032,.042,.042),appearance.paint);
+  steerBand.position.set(0,.155,0);steeringWheel.add(steerBand);
+  const column=new THREE.Mesh(new THREE.CylinderGeometry(.026,.028,.33,8),appearance.chrome);
   column.position.set(0,.49,.2);column.rotation.x=.45;bodyGroup.add(column);
-  const steeringHub=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),appearance.trim);
+  const steeringHub=new THREE.Mesh(new THREE.SphereGeometry(.048,10,8),appearance.trim);
   steeringHub.position.copy(steeringWheel.position);bodyGroup.add(steeringHub);
-  const tireMat=new THREE.MeshStandardMaterial({color:0x161c26,roughness:.85});
-  const treadMat=new THREE.MeshStandardMaterial({color:0x303744,roughness:.9});
+  const royal=appearance.character==='peach'||appearance.character==='daisy';
+  const buggy=appearance.character==='yoshi'||appearance.character==='toad';
+  const tireMat=new THREE.MeshStandardMaterial({color:0x151b24,roughness:.82,metalness:.05});
+  const treadMat=new THREE.MeshStandardMaterial({color:0x2b3240,roughness:.88,metalness:.04});
+  const whitewallMat=new THREE.MeshPhysicalMaterial({color:0xfff7e8,roughness:.35,clearcoat:.4});
   applySurfaceDetails(tireMat,'rubber',.22,3);
-  tireMat.userData.preserveShading=treadMat.userData.preserveShading=true;
+  tireMat.userData.preserveShading=treadMat.userData.preserveShading=whitewallMat.userData.preserveShading=true;
+  const spokeMat=royal||appearance.character==='bowser'?appearance.trim:appearance.chrome;
   function wheel(radius:number,width:number):THREE.Group {
     const group=new THREE.Group(),rotor=new THREE.Group();group.add(rotor);
     // Child zero is the entire rotating assembly, including rim, tread and spokes.
-    const profile=[[radius*.58,-width/2-.005],[radius*.86,-width/2],[radius,-width*.28],[radius,width*.28],[radius*.86,width/2],[radius*.58,width/2+.005]].map(([x,y])=>new THREE.Vector2(x,y));
-    const tireGeo=new THREE.LatheGeometry(profile,24);tireGeo.rotateZ(Math.PI/2);
+    const profile=[[radius*.58,-width/2-.006],[radius*.86,-width/2],[radius,-width*.28],[radius,width*.28],[radius*.86,width/2],[radius*.58,width/2+.006]].map(([x,y])=>new THREE.Vector2(x,y));
+    const tireGeo=new THREE.LatheGeometry(profile,22);tireGeo.rotateZ(Math.PI/2);
     const tire=new THREE.Mesh(tireGeo,tireMat);tire.castShadow=true;rotor.add(tire);
-    const hubGeo=new THREE.CylinderGeometry(radius*.59,radius*.59,width+.012,20);hubGeo.rotateZ(Math.PI/2);
+    const hubGeo=new THREE.CylinderGeometry(radius*.59,radius*.59,width+.012,18);hubGeo.rotateZ(Math.PI/2);
     rotor.add(new THREE.Mesh(hubGeo,appearance.dark));
     const spokeParts:THREE.BufferGeometry[]=[],treadParts:THREE.BufferGeometry[]=[];
     for(const side of [-1,1]){
-      const lip=new THREE.Mesh(new THREE.TorusGeometry(radius*.64,.018,6,24),appearance.trim);
-      lip.rotation.y=Math.PI/2;lip.position.x=side*(width/2+.008);rotor.add(lip);
-      const capGeo=new THREE.CylinderGeometry(radius*.2,radius*.2,.025,12);capGeo.rotateZ(Math.PI/2);
-      const cap=new THREE.Mesh(capGeo,appearance.paint);cap.position.x=side*(width/2+.027);rotor.add(cap);
+      const lip=new THREE.Mesh(new THREE.TorusGeometry(radius*.63,.02,6,22),appearance.trim);
+      lip.rotation.y=Math.PI/2;lip.position.x=side*(width/2+.009);rotor.add(lip);
+      if(royal){
+        const ww=new THREE.Mesh(new THREE.TorusGeometry(radius*.78,.026,6,22),whitewallMat);
+        ww.rotation.y=Math.PI/2;ww.position.x=side*(width/2+.004);rotor.add(ww);
+      }
+      const capGeo=new THREE.CylinderGeometry(radius*.22,radius*.22,.028,12);capGeo.rotateZ(Math.PI/2);
+      const cap=new THREE.Mesh(capGeo,appearance.paint);cap.position.x=side*(width/2+.028);rotor.add(cap);
       for(let i=0;i<5;i++){
         const a=i*Math.PI*2/5;
-        const spoke=new THREE.BoxGeometry(.018,radius*.48,.034);spoke.rotateX(a);
-        spoke.translate(side*(width/2+.016),Math.cos(a)*radius*.36,Math.sin(a)*radius*.36);spokeParts.push(spoke);
+        const spoke=new THREE.BoxGeometry(.02,radius*.48,.038);spoke.rotateX(a);
+        spoke.translate(side*(width/2+.017),Math.cos(a)*radius*.36,Math.sin(a)*radius*.36);spokeParts.push(spoke);
       }
     }
-    rotor.add(new THREE.Mesh(mergeGeometries(spokeParts),appearance.chrome));spokeParts.forEach(g=>g.dispose());
-    for(let i=0;i<18;i++){
-      const a=i*Math.PI/9,tread=new THREE.BoxGeometry(width*.72,.012,.032);tread.rotateX(a);
-      tread.translate(0,Math.cos(a)*(radius+.001),Math.sin(a)*(radius+.001));treadParts.push(tread);
+    rotor.add(new THREE.Mesh(mergeGeometries(spokeParts),spokeMat));spokeParts.forEach(g=>g.dispose());
+    const lugCount=buggy||appearance.heavy?14:18;
+    const lugDepth=buggy||appearance.heavy?.02:.013;
+    const lugLength=buggy||appearance.heavy?.044:.032;
+    for(let i=0;i<lugCount;i++){
+      const a=i*Math.PI*2/lugCount,tread=new THREE.BoxGeometry(width*.76,lugDepth,lugLength);tread.rotateX(a);
+      tread.translate(0,Math.cos(a)*(radius+.002),Math.sin(a)*(radius+.002));treadParts.push(tread);
     }
     rotor.add(new THREE.Mesh(mergeGeometries(treadParts),treadMat));treadParts.forEach(g=>g.dispose());
     return group;
   }
-  const frontLeftWheel=wheel(.26,.22);frontLeftWheel.position.set(-.72,.26,.85);rootGroup.add(frontLeftWheel);
-  const frontRightWheel=wheel(.26,.22);frontRightWheel.position.set(.72,.26,.85);rootGroup.add(frontRightWheel);
-  const rearLeftWheel=wheel(.32,.32);rearLeftWheel.position.set(-.76,.32,-.85);rootGroup.add(rearLeftWheel);
-  const rearRightWheel=wheel(.32,.32);rearRightWheel.position.set(.76,.32,-.85);rootGroup.add(rearRightWheel);
+  const fRad=appearance.heavy?.28:buggy?.275:.26,fWid=appearance.heavy?.25:buggy?.24:.22;
+  const rRad=appearance.heavy?.35:buggy?.335:.32,rWid=appearance.heavy?.36:buggy?.34:.32;
+  const frontLeftWheel=wheel(fRad,fWid);frontLeftWheel.position.set(-.72,fRad,.85);rootGroup.add(frontLeftWheel);
+  const frontRightWheel=wheel(fRad,fWid);frontRightWheel.position.set(.72,fRad,.85);rootGroup.add(frontRightWheel);
+  const rearLeftWheel=wheel(rRad,rWid);rearLeftWheel.position.set(-.76,rRad,-.85);rootGroup.add(rearLeftWheel);
+  const rearRightWheel=wheel(rRad,rWid);rearRightWheel.position.set(.76,rRad,-.85);rootGroup.add(rearRightWheel);
   return {rootGroup,bodyGroup,frontLeftWheel,frontRightWheel,rearLeftWheel,rearRightWheel,steeringWheel,driverHead,
     exhaustLeft:new THREE.Vector3(-.24,.38,-1.45),exhaustRight:new THREE.Vector3(.24,.38,-1.45),
     rearLeftSparkPos:new THREE.Vector3(-.76,.15,-.95),rearRightSparkPos:new THREE.Vector3(.76,.15,-.95)};

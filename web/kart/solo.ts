@@ -5,6 +5,7 @@ import {DRIVERS} from '../../src/games/kart-roster.js';
 import {COURSES} from './game/tracks';
 import {soundEngine} from './game/audio';
 import {LocalControls} from './game/localControls';
+import {preloadCourseAssets} from './game/glbModels';
 const el=(id:string)=>document.getElementById(id)!;
 const select=(id:string)=>el(id) as HTMLSelectElement;
 const controls=new LocalControls();
@@ -19,8 +20,13 @@ for(const key of ['driver','course','speed','quality','opponents'] as const)sele
 (el('autoGas') as HTMLInputElement).checked=settings.autoGas;
 for(const key of ['music','effects','sensitivity'] as const)(el(key) as HTMLInputElement).value=String(settings[key]*100);
 soundEngine.setMix(settings);
-function preferences(){settings=parseSoloSettings({driver:select('driver').value,course:select('course').value,speed:select('speed').value,quality:select('quality').value,opponents:select('opponents').value,autoGas:(el('autoGas') as HTMLInputElement).checked,music:Number((el('music') as HTMLInputElement).value)/100,effects:Number((el('effects') as HTMLInputElement).value)/100,sensitivity:Number((el('sensitivity') as HTMLInputElement).value)/100});saveSoloSettings(storage,settings);soundEngine.setMix(settings);if(victory)victory.volume=settings.music*.6;}
+function preloadSelected(){
+  const driver=DRIVERS.find(d=>d.id===select('driver').value)||DRIVERS[0];
+  void preloadCourseAssets(select('course').value,driver.topper);
+}
+function preferences(){settings=parseSoloSettings({driver:select('driver').value,course:select('course').value,speed:select('speed').value,quality:select('quality').value,opponents:select('opponents').value,autoGas:(el('autoGas') as HTMLInputElement).checked,music:Number((el('music') as HTMLInputElement).value)/100,effects:Number((el('effects') as HTMLInputElement).value)/100,sensitivity:Number((el('sensitivity') as HTMLInputElement).value)/100});saveSoloSettings(storage,settings);soundEngine.setMix(settings);if(victory)victory.volume=settings.music*.22;preloadSelected();}
 for(const key of ['driver','course','speed','quality','opponents','autoGas','music','effects','sensitivity']){el(key).addEventListener('change',preferences);el(key).addEventListener('input',preferences);}
+preloadSelected();
 function showResults(results:CouchResult[]){
   race?.dispose();race=undefined;paused=false;el('paused').hidden=true;resetInputs();el('setup').hidden=true;el('results').hidden=false;el('pad').hidden=true;el('pause').hidden=true;el('restart').hidden=true;el('recover').hidden=true;
   const me=results.find(result=>result.id==='local-player');el('resultSummary').textContent=(COURSES[settings.course]?.name||'Race')+(me?' · Place '+me.rank+' / '+results.length+' · '+raceTime(me.time):'');
@@ -41,7 +47,7 @@ function startRace(){
   el('actions').dataset.manual=String(!controls.autoGas);
   try{
     race=new CouchEngine(el('race'),{players:[{id:'local-player',name:driver.name,driver:driver.id,color:driver.color,topper:driver.topper}],course:select('course').value,speed:select('speed').value as 'fast',laps:3,cpus:select('opponents').value==='yes',quality:settings.quality==='standard'?undefined:settings.quality,music:true,practice:true,inputTimeoutMs:0,
-      onCelebration(){victoryWanted=true;victory=new Audio('/game-assets/audio/kart-victory.mp3');victory.loop=true;victory.volume=settings.music*.6;victory.muted=soundEngine.getMuted();if(!paused)void victory.play().catch(()=>{});},
+      onCelebration(){victoryWanted=true;victory=new Audio('/game-assets/audio/kart-victory.mp3');victory.loop=true;victory.volume=settings.music*.22;victory.muted=soundEngine.getMuted();if(!paused)void victory.play().catch(()=>{});},
       onFinish:showResults,
     });
     el('setup').hidden=true;el('pause').hidden=false;el('restart').hidden=false;el('recover').hidden=false;race.start();send();
