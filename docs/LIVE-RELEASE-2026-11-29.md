@@ -1,6 +1,22 @@
 # Verified live controller release
 
-## Steering hotfix: current deployment 51
+## Wrong-way alert: current deployment 52
+
+Deployed at 2026-11-30 05:20 UTC. PAGES_REF is now
+`d0ad036d663ba4b2df5f2e236b1cd4a955a18dfe`; game assets are
+`37f0c6198170d785c959e2babd684c00a80e3611`. The existing 1.5-second wrong-way
+detector now drives a prominent gold turn-around sign with a U-turn arrow in each
+driver's HUD and a compact phone indicator. Spins, airborne motion, slow/stopped
+racers and finishes remain excluded; correction clears immediately and shortcuts
+use their own direction. The HUD sign appears only during racing.
+
+Detector tests passed at 30/60/120 FPS, along with per-driver HUD/phone DOM tests,
+server forwarding, presentation and controller regressions. Live release checks
+passed, including exact asset bytes, wrong-way phone message activation/clearing,
+game sessions and the retained steering timing fix. Physical-device visual
+inspection remains outstanding.
+
+## Steering hotfix: deployment 51
 
 Deployed at 2026-11-30 05:14 UTC after Bryan requested the steering timing fix.
 PAGES_REF is now `fc0d27e34e2381e82f7616ae1991a0fef3773854`; game assets remain
