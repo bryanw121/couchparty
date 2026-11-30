@@ -51,12 +51,31 @@ export const sfx = {
     if (kind === 'red' || kind === 'blue') { hiss(0, 0.45, 0.16, 'bandpass', 500, 2600, 1.5); tone('sawtooth', 140, 420, 0, 0.45, 0.06, 1400); return; }
     hiss(0, 0.2, 0.14, 'bandpass', 900, 2600, 2); tone('triangle', 500, 900, 0, 0.12, 0.08); // bouncer
   },
-  pickup() { [0, 3, 7, 10, 14].forEach((s, i) => tone('square', 660 * Math.pow(2, s / 12), 660 * Math.pow(2, s / 12), i * 0.035, 0.08, 0.035, 3000)); },
-  rouletteTick(step:number) {
-    const o=out();if(!o||o.ctx.currentTime-lastRoulette<.06)return;lastRoulette=o.ctx.currentTime;
-    const f=[784,988,1175,1568][step%4];tone('square',f,f*.92,0,.045,.035,3200);tone('triangle',f*.5,f*.5,0,.035,.025);
+  pickup() {
+    // Glassy crystal mystery-box smash + rising sparkle
+    hiss(0, 0.16, 0.22, 'highpass', 2600, 5200, 1.4);
+    [0, 4, 7, 12, 16].forEach((s, i) =>
+      tone('triangle', 660 * Math.pow(2, s / 12), 690 * Math.pow(2, s / 12), i * 0.028, 0.11, 0.075),
+    );
   },
-  itemReady(){const o=out();if(!o||o.ctx.currentTime-lastReady<.09)return;lastReady=o.ctx.currentTime;[1047,1319,1568].forEach((f,i)=>tone('triangle',f,f,i*.055,.16,.075));},
+  rouletteTick(step: number) {
+    const o=out();if(!o||o.ctx.currentTime-lastRoulette<.06)return;lastRoulette=o.ctx.currentTime;
+    // Crisp slot-machine blip cycling up and down while choosing an item
+    const notes = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 880, 783.99];
+    const f = notes[Math.abs(step) % notes.length];
+    tone('triangle', f, f * 1.04, 0, 0.055, 0.085);
+    tone('square', f * 2, f * 2, 0, 0.032, 0.025, 3200);
+  },
+  itemReady(kind?: string) {
+    const o=out();if(!o||o.ctx.currentTime-lastReady<.09)return;lastReady=o.ctx.currentTime;
+    // Bright celebratory lock-in chime so the player knows their item is ready
+    const rare = kind === 'star' || kind === 'ride' || kind === 'blue' || kind === 'bolt' || kind === 'golden';
+    const chord = rare ? [783.99, 987.77, 1174.66, 1567.98] : [659.25, 880, 1318.5];
+    chord.forEach((f, i) => {
+      tone('triangle', f, f, i * 0.045, 0.24, 0.11);
+      tone('sine', f * 2, f * 2, i * 0.045, 0.18, 0.045);
+    });
+  },
   block() { tone('square', 1400, 1100, 0, 0.12, 0.08, 4000); tone('triangle', 2100, 2100, 0.02, 0.2, 0.06); hiss(0, 0.1, 0.1, 'highpass', 3000, 3000, 1); },
   bump() { tone('sine', 220, 70, 0, 0.16, 0.35); tone('square', 180, 120, 0, 0.08, 0.06, 900); },
   wall() { tone('sine', 120, 45, 0, 0.2, 0.45); hiss(0, 0.18, 0.18, 'bandpass', 700, 300, 1.5); tone('triangle', 900, 860, 0, 0.18, 0.05); },

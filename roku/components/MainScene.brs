@@ -331,14 +331,20 @@ sub renderTable(g as object)
     m.turnEnds = -1
     m.turnLabel = invalid
     i = 0
+    ' Up to 8 seats: 2 rows of 4. 9-12 seats: 2 rows of 6, compact.
+    many = g.seats.Count() > 8
+    cols = 4 : stepX = 438 : stepY = 178 : bw = 414 : bh = 164 : big = 30 : mid = 26 : sm = 22 : cw = 58 : ch = 80 : rx = 230 : rw = 164
+    if many then
+        cols = 6 : stepX = 292 : stepY = 150 : bw = 270 : bh = 140 : big = 24 : mid = 20 : sm = 18 : cw = 44 : ch = 62 : rx = 128 : rw = 128
+    end if
     for each s in g.seats
-        x = (i mod 4) * 438
-        y = Int(i / 4) * 178
+        x = (i mod cols) * stepX
+        y = Int(i / cols) * stepY
         border = "0x1A1D33FF"
         if s.turn then border = "0xFFC83DFF"
         if winIds.DoesExist(s.pid) then border = "0x5EE6C8FF"
-        addRect(seats, x, y, 414, 164, border)
-        addRect(seats, x + 4, y + 4, 406, 156, "0x1A1D33FF")
+        addRect(seats, x, y, bw, bh, border)
+        addRect(seats, x + 4, y + 4, bw - 8, bh - 8, "0x1A1D33FF")
         faded = (s.dealt and s.folded) or not s.dealt or s.cashed
         nameColor = rokuColor(s.color)
         textColor = "0xF4F5FAFF"
@@ -348,24 +354,26 @@ sub renderTable(g as object)
         end if
         nm = s.name
         if s.dealer then nm = nm + "  (D)"
-        addLabel(seats, x + 20, y + 14, 250, nm, 30, true, nameColor, "left")
-        addLabel(seats, x + 230, y + 14, 164, money(s.chips), 30, true, textColor, "right")
-        addLabel(seats, x + 230, y + 52, 164, "net " + signed(s.net), 22, true, netColor(s.net), "right")
+        top = y + Int(bh * 0.085)
+        addLabel(seats, x + 16, top, rx - 20, nm, big, true, nameColor, "left")
+        addLabel(seats, x + rx, top, rw, money(s.chips), big, true, textColor, "right")
+        addLabel(seats, x + rx, top + big + 8, rw, "net " + signed(s.net), sm, true, netColor(s.net), "right")
+        cy = y + Int(bh * 0.37)
         if s.cards <> invalid then
-            addCard(seats, x + 20, y + 60, 58, 80, s.cards[0], 26)
-            addCard(seats, x + 84, y + 60, 58, 80, s.cards[1], 26)
-            addLabel(seats, x + 152, y + 100, 240, s.hand, 22, false, "0xF4F5FAFF", "left")
+            addCard(seats, x + 16, cy, cw, ch, s.cards[0], mid)
+            addCard(seats, x + 22 + cw, cy, cw, ch, s.cards[1], mid)
+            addLabel(seats, x + 30 + cw * 2, cy + Int(ch / 2), bw - 40 - cw * 2, s.hand, sm, false, "0xF4F5FAFF", "left")
         else
             note = s.last
             if note = invalid then note = ""
             if s.turn then
                 note = "Thinking…"
                 m.turnEnds = m.clock.TotalMilliseconds() + g.turnEndsIn
-                m.turnLabel = addLabel(seats, x + 20, y + 96, 380, "", 26, true, "0xFFC83DFF", "left")
+                m.turnLabel = addLabel(seats, x + 16, cy + mid + 8, bw - 30, "", mid, true, "0xFFC83DFF", "left")
             end if
-            addLabel(seats, x + 20, y + 60, 380, note, 26, false, "0xA9AEC8FF", "left")
-            if s.bet > 0 then addLabel(seats, x + 20, y + 120, 380, "Bet " + money(s.bet), 26, true, "0xFFE08AFF", "left")
-            if s.away then addLabel(seats, x + 230, y + 120, 164, "offline", 22, false, "0x6E7394FF", "right")
+            addLabel(seats, x + 16, cy, bw - 30, note, mid, false, "0xA9AEC8FF", "left")
+            if s.bet > 0 then addLabel(seats, x + 16, y + bh - mid - 18, bw - 30, "Bet " + money(s.bet), mid, true, "0xFFE08AFF", "left")
+            if s.away and not many then addLabel(seats, x + rx, y + 120, rw, "offline", sm, false, "0x6E7394FF", "right")
         end if
         i = i + 1
     end for

@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { RacerState } from '../types';
 import { TrackSystem } from './track';
 import { soundEngine } from './audio';
-import { sfx } from './sfx';
 
 // Item boxes, the roulette, and everything you can throw.
 // Items: banana (drop behind), green shell (straight), red shell (homes on the racer ahead),
@@ -21,7 +20,7 @@ export interface HeldItem {
   trail: THREE.Object3D[];
   justStarted?: boolean;
   left?: number; // golden turbo: seconds of unlimited boosts once first used
-  rollTick?: number;
+  tickIndex?: number; // tracks roulette audio ticks while choosing
 }
 const TRAILABLE: ItemKind[] = ['banana', 'green', 'red', 'fake', 'bomb'];
 const TRIPLES: ItemKind[] = ['banana', 'green', 'red', 'boost'];
@@ -29,10 +28,11 @@ type Aim = 'front' | 'back';
 
 export interface ItemEvent {
   aim?: 'front' | 'back';
-  type: 'pickup' | 'use' | 'hit' | 'bolt' | 'block' | 'ink' | 'steal' | 'boom' | 'horn' | 'coin';
+  type: 'pickup' | 'roll' | 'ready' | 'use' | 'hit' | 'bolt' | 'block' | 'ink' | 'steal' | 'boom' | 'horn' | 'coin';
   racer: string; // who it happened to
   by?: string; // who caused it
   item?: ItemKind;
+  step?: number;
 }
 
 interface Box { mesh: THREE.Group; x: number; y: number; z: number; respawn: number }
@@ -173,7 +173,7 @@ export class ItemSystem {
           b.mesh.visible = false;
           b.respawn = 2.5;
           if (!this.held.has(r.config.id)) {
-            this.held.set(r.config.id, { kind: null, rollLeft: 1.3, shown: 'banana', count: 1, trailing: false, trail: [] });
+            this.held.set(r.config.id, { kind: null, rollLeft: 1.35, shown: 'banana', count: 1, trailing: false, trail: [], tickIndex: -1 });
             this.onEvent?.({ type: 'pickup', racer: r.config.id });
           }
           break;
@@ -185,19 +185,22 @@ export class ItemSystem {
     for (const [id, h] of this.held) {
       if (h.kind) continue;
       h.rollLeft -= delta;
-      const tick=Math.floor((1.3-Math.max(0,h.rollLeft))*14);
-      h.shown = ITEM_KINDS[tick % ITEM_KINDS.length];
-      const owner=racers.find((x)=>x.config.id===id);
-      if(h.rollLeft>0&&h.rollTick!==tick&&owner?.config.isPlayer)sfx.rouletteTick(tick);
-      h.rollTick=tick;
+      // Slightly decelerating slot-machine tick cadence (fast at first, slower right before lock-in)
+      const elapsed = Math.max(0, 1.35 - h.rollLeft);
+      const tickStep = Math.floor(elapsed * (13 - elapsed * 2.5));
+      h.shown = ITEM_KINDS[Math.abs(tickStep) % ITEM_KINDS.length];
+      if (tickStep !== h.tickIndex && h.rollLeft > 0) {
+        h.tickIndex = tickStep;
+        this.onEvent?.({ type: 'roll', racer: id, step: tickStep });
+      }
       if (h.rollLeft <= 0) {
         const r = racers.find((x) => x.config.id === id);
         h.kind = rollFor(r ? r.rank : racers.length, racers.length);
         h.shown = h.kind;
         // Sometimes a triple: all three trail behind you, one per tap
         if (TRIPLES.includes(h.kind) && Math.random() < 0.22) h.count = 3;
-        if(r?.config.isPlayer)sfx.itemReady();
         if (r && !r.config.isPlayer) this.aiTimers.set(id, 0.6 + Math.random() * 3.5);
+        this.onEvent?.({ type: 'ready', racer: id, item: h.kind });
       }
     }
 
