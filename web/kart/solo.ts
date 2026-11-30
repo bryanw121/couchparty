@@ -74,7 +74,7 @@ document.querySelectorAll<HTMLElement>('[data-action]').forEach(button=>{
   for(const type of ['pointerup','pointercancel'])addEventListener(type,release as EventListener,true);
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,release as EventListener);
 });
-const keys:Record<string,string>={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'drift',KeyE:'item',Enter:'item',KeyS:'brake',ArrowDown:'brake',KeyW:'gas',ArrowUp:'gas',ShiftLeft:'back',ShiftRight:'back'};
+const keys:Record<string,string>={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'drift',KeyK:'drift',KeyE:'item',KeyJ:'item',Enter:'item',KeyS:'brake',KeyL:'brake',ArrowDown:'brake',KeyW:'gas',Semicolon:'gas',ArrowUp:'gas',ShiftLeft:'back',ShiftRight:'back'};
 addEventListener('keydown',event=>{if(!race||event.ctrlKey||event.metaKey||event.altKey)return;if(event.code==='Escape'){event.preventDefault();if(!event.repeat)pause(!paused);return;}if(event.code==='KeyR'){event.preventDefault();if(!event.repeat)recover();return;}if((event.code==='Space'||event.code==='Enter')&&(event.target as HTMLElement)?.closest?.('button,a,input,select'))return;if(keys[event.code]&&!paused){event.preventDefault();controls.hold('key-'+event.code,keys[event.code]);send();}});
 addEventListener('keyup',event=>{if(!race||!keys[event.code])return;event.preventDefault();controls.release('key-'+event.code);send();});
 addEventListener('blur',()=>pause(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true);});

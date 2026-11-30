@@ -173,12 +173,12 @@ export class KartPhysicsEngine {
     const pressed = input.drift && !state.driftHeld;
     state.driftHeld = input.drift;
     if (isGrounded && pressed && !state.isDrifting && (state.hopT || 0) <= 0 && Math.abs(state.speed) > 6) {
-      state.hopT = 0.26;
+      state.hopT = 0.22;
       if (state.config.isPlayer && state.config.audioLead !== false) soundEngine.playCollisionSound(0.15);
     }
     if ((state.hopT || 0) > 0) {
       state.hopT! -= delta;
-      if (state.hopT! <= 0 && input.drift && !state.isDrifting && Math.abs(state.speed) > 10 && Math.abs(steerIn) > 0.15) {
+      if (state.hopT! <= 0 && input.drift && !state.isDrifting && Math.abs(state.speed) > 10 && Math.abs(steerIn) > 0.1) {
         state.isDrifting = true;
         state.driftDirection = Math.sign(steerIn);
         state.driftTime = 0;
@@ -198,29 +198,34 @@ export class KartPhysicsEngine {
         state.driftTime = 0;
         state.driftLevel = 0;
       } else {
-        // Charge builds faster the harder you steer into the drift
+        // Charge builds significantly faster when curving inward into the drift
         const into = Math.max(-1, Math.min(1, rawSteer * state.driftDirection));
-        state.driftTime += delta * (0.6 + 0.9 * Math.max(0, into));
+        state.driftTime += delta * (0.65 + 1.15 * Math.max(0, into));
 
-        // Boost levels: blue, orange, purple
-        if (state.driftTime > 2.4) {
+        // Boost levels: blue (0.55s), orange (1.25s), purple ultra (2.1s)
+        if (state.driftTime > 2.1) {
           state.driftLevel = 3;
-        } else if (state.driftTime > 1.5) {
+        } else if (state.driftTime > 1.25) {
           state.driftLevel = 2;
-        } else if (state.driftTime > 0.7) {
+        } else if (state.driftTime > 0.55) {
           state.driftLevel = 1;
         }
 
-        // Steer dynamics inside drift: player can counter-steer to adjust radius
-        // Into the drift tightens the line, away from it widens it; you can't straighten out mid-drift
+        // Responsive Mario-Kart-style drift arc control:
+        // Curving inward (+1) carves much tighter than normal steering (1.12x handling);
+        // neutral (0) holds a smooth medium arc (0.62x);
+        // curving outward (-1) widens/straightens the line cleanly (0.16x) to hug exits.
         const driftSteerMod = Math.max(-1, Math.min(1, rawSteer * state.driftDirection));
-        const driftAngularSpeed = config.handling * 0.5 * (1.05 + driftSteerMod * 0.4) * state.driftDirection;
-        state.angularVelocity = THREE.MathUtils.lerp(state.angularVelocity, driftAngularSpeed, response(8, delta));
+        const arcFactor = driftSteerMod >= 0
+          ? 0.62 + driftSteerMod * 0.50
+          : 0.62 + driftSteerMod * 0.46;
+        const driftAngularSpeed = config.handling * arcFactor * state.driftDirection;
+        state.angularVelocity = THREE.MathUtils.lerp(state.angularVelocity, driftAngularSpeed, response(10, delta));
 
-        // Visual roll & slide angle
+        // Visual roll & slide angle scale with inward/outward joystick curve
         state.rotation.roll = THREE.MathUtils.lerp(
           state.rotation.roll,
-          -state.driftDirection * 0.18,
+          -state.driftDirection * (0.15 + 0.08 * driftSteerMod),
           response(10, delta)
         );
 
@@ -258,8 +263,10 @@ export class KartPhysicsEngine {
     state.rotation.y += state.angularVelocity * delta;
 
     // 6. Forward Velocity & Slide Vector
-    // Ease into and out of the drift slide instead of jumping sideways
-    state.slideAngle = THREE.MathUtils.lerp(state.slideAngle || 0, state.isDrifting ? state.driftDirection * 0.26 : 0, response(state.isDrifting ? 6 : 8, delta));
+    // Ease into and out of the drift slide instead of jumping sideways; inward steer kicks tail out further
+    const driftCurve = state.isDrifting ? Math.max(-1, Math.min(1, rawSteer * state.driftDirection)) : 0;
+    const targetSlide = state.isDrifting ? state.driftDirection * (0.24 + 0.10 * driftCurve) : 0;
+    state.slideAngle = THREE.MathUtils.lerp(state.slideAngle || 0, targetSlide, response(state.isDrifting ? 7 : 8, delta));
     const heading = state.rotation.y + state.slideAngle;
 
     const vx = Math.sin(heading) * state.speed;
@@ -334,20 +341,23 @@ export class KartPhysicsEngine {
   }
 
   private triggerDriftBoost(state: RacerState) {
-    let boostDuration = 0.7;
-    let multiplier = 1.35;
+    let boostDuration = 0.85;
+    let multiplier = 1.38;
+    let snapRatio = 1.22;
 
     if (state.driftLevel === 2) {
-      boostDuration = 1.2;
-      multiplier = 1.48;
+      boostDuration = 1.45;
+      multiplier = 1.52;
+      snapRatio = 1.30;
     } else if (state.driftLevel === 3) {
-      boostDuration = 1.7;
-      multiplier = 1.62;
+      boostDuration = 2.05;
+      multiplier = 1.68;
+      snapRatio = 1.38;
     }
 
     state.boostTimer = boostDuration;
     state.boostMultiplier = multiplier;
-    state.speed = Math.max(state.speed, state.config.topSpeed * 1.15);
+    state.speed = Math.max(state.speed, state.config.topSpeed * snapRatio);
 
     if (state.config.isPlayer) {
       soundEngine.playBoostSound();

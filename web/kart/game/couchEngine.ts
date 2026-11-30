@@ -733,7 +733,10 @@ export class CouchEngine {
       if (by && by !== me) { this.say(by, 'NICE HIT!', '#5ee6c8'); this.voice(by,'overtake'); }
     } else if (e.type === 'use' && human(me) && ['banana', 'fake', 'green', 'red', 'blue', 'bomb'].includes(e.item || '')) {
       sfx.throwItem(e.item, e.aim === 'back' || ((e.item === 'banana' || e.item === 'fake') && e.aim !== 'front'));
-    } else if (e.type === 'pickup' && human(me)) sfx.pickup(); else if (e.type === 'block' && me) this.say(me, 'BLOCKED!', '#8fb4ff', 900);
+    } else if (e.type === 'pickup' && human(me)) sfx.pickup();
+    else if (e.type === 'roll' && human(me)) sfx.rouletteTick(e.step || 0);
+    else if (e.type === 'ready' && human(me)) sfx.itemReady(e.item);
+    else if (e.type === 'block' && me) this.say(me, 'BLOCKED!', '#8fb4ff', 900);
     else if (e.type === 'bolt') { for (const r of this.humans) if (r !== me && !((r.state.starTimer || 0) > 0)) this.say(r, 'SHRUNK!', '#fff15a'); }
     else if (e.type === 'use' && me && e.item === 'star') { this.say(me, 'STAR POWER!', '#ffd34d'); sfx.star(); }
     else if (e.type === 'use' && me && e.item === 'ride') this.say(me, 'ROCKET RIDE!', '#ff7a00');
