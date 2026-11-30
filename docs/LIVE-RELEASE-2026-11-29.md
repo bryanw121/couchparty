@@ -1,6 +1,31 @@
 # Verified live controller release
 
-## Wrong-way alert: current deployment 52
+## Open shortcuts: current deployment 53
+
+Deployed at 2026-11-30 05:27 UTC. PAGES_REF is now
+`bf6806343bfd426a927f9b70195ddd65183ca634`; game assets are
+`f63a7eb449f3175826a2494037828c533325810b`. Garden Dash and Metro Express
+have permanently open arches, with no gate bars, timing cycle, collision clamp
+or unlock requirement. Unboosted rough-ground speed is 36% of base speed; existing
+Mushrooms and earned mini-turbos bypass the surface penalty while active.
+Signs, minimap status and race instructions match the new rules. These two
+courses use v3 Time Trial keys; earlier records are retained separately.
+
+Real-physics comparisons at standard speed, 120 FPS (local simulation):
+
+| Route | Main road | Unboosted cut | One Mushroom | Charged level-2 drift boost |
+| --- | ---: | ---: | ---: | ---: |
+| Garden Dash | 3.35s | 5.93s | 1.87s | 2.57s |
+| Metro Express | 3.71s | 5.53s | 1.64s | 2.13s |
+
+Checks also passed at 30/60 FPS, including always-open forward/reverse entrances,
+physical arch clearance, no penalty bypass merely by holding drift, lap progress,
+all four full courses, wrong-way handling and controller recovery. Live TV/phone/
+solo pages, updated instructions, exact game bundle bytes, removal of old gate
+artwork and the live minified steering fix were verified. Physical-device visual
+inspection remains outstanding.
+
+## Wrong-way alert: deployment 52
 
 Deployed at 2026-11-30 05:20 UTC. PAGES_REF is now
 `d0ad036d663ba4b2df5f2e236b1cd4a955a18dfe`; game assets are
