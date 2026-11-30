@@ -41,7 +41,8 @@ try{
  for(let i=0;i<10&&tv.state.s.g.phase==='menu';i++){const before=JSON.stringify(tv.state.s.g),g=tv.state.s.g;if(g.step==='rules')host.send({t:'kmenu',a:'go'});else if(g.step==='driver')host.send({t:'kmenu',a:'start'});else tv.send({t:'tv:key',k:'ok'});await wait(()=>JSON.stringify(tv.state.s.g)!==before,'kart menu advances');}
  assert.equal(tv.state.s.g.phase,'race');const raceId=tv.state.s.g.raceId,id=host.state.you.id;
  host.send({t:'kin',raceId,seq:1,s:.6,g:true,b:false,d:false,i:false});await wait(()=>tv.messages.some(m=>m.t==='kin'&&m.p===id&&m.seq===1),'live steering relay');
- tv.send({t:'tv:game',k:'hud',raceId,list:[{p:id,item:'green',n:2,reserve:'banana'}]});await wait(()=>host.messages.some(m=>m.t==='khud'&&m.h.reserve==='banana'),'reserve item controller HUD');
+ tv.send({t:'tv:game',k:'hud',raceId,list:[{p:id,item:'green',n:2,reserve:'banana',wrongWay:true}]});await wait(()=>host.messages.some(m=>m.t==='khud'&&m.h.reserve==='banana'&&m.h.wrongWay),'reserve item and wrong-way controller HUD');
+ tv.send({t:'tv:game',k:'hud',raceId,list:[{p:id,item:'green',n:2,reserve:'banana',wrongWay:false}]});await wait(()=>host.messages.findLast(m=>m.t==='khud')?.h.wrongWay===false,'wrong-way warning clears');
  host.send({t:'net:ping',at:12345});await wait(()=>host.messages.some(m=>m.t==='net:pong'&&m.at===12345),'latency diagnostics response');
  const watcher=await client();watcher.send({t:'join',room:tv.state.s.code,name:'Rejoin check'});await wait(()=>host.state.s.players.some(p=>p.name==='Rejoin check'&&p.connected),'in-game player join');watcher.ws.close();await wait(()=>host.state.s.players.some(p=>p.name==='Rejoin check'&&!p.connected),'in-game disconnected roster status');
  host.send({t:'quit'});await wait(()=>tv.state.s.phase==='final','kart results');

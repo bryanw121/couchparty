@@ -1,7 +1,7 @@
 import {updateKartEffects} from './kartEffects';
 import {RenderBudget} from '../../render-budget.js';
 import {queuePadEdges,consumeItemEdges, type PadEdges} from './padEdges';
-import {wrongWay} from './drivingFeedback';
+import {wrongWay,WRONG_WAY_DELAY} from './drivingFeedback';
 import {updateRaceHud} from './raceHud';
 import {animateDriverReaction} from './driverAnimation';
 import { createGlider } from './courseFeatures';
@@ -278,6 +278,7 @@ export class CouchEngine {
         n: h && h.kind ? h.count : 0,
         reserve:this.items?.deployed.has(r.state.config.id)?(this.items.held.get(r.state.config.id)?.kind|| (this.items.held.has(r.state.config.id)?'rolling':null)):null,
         done: r.state.isFinished,
+        wrongWay:this.phase==='racing'&&!r.state.isFinished&&(r.human?.wrongWayTime||0)>WRONG_WAY_DELAY,
       };
     });
   }
@@ -883,7 +884,8 @@ export class CouchEngine {
         player:r.human!.idx+1,name:s.config.name,color:s.config.color,rank:s.rank,lap,laps:this.laps,
         finalLap:lap===this.laps&&!s.isFinished&&this.phase==='racing',finished:s.isFinished,
         time:fmtTime(Math.floor(s.totalRaceTime*10)/10),coins:s.coins||0,drifting:s.isDrifting,
-        warning:r.human!.disconnected?'CONTROLLER LOST':(r.human!.wrongWayTime||0)>1.5?'WRONG WAY!':undefined,
+        warning:r.human!.disconnected?'CONTROLLER LOST':undefined,
+        wrongWay:this.phase==='racing'&&(r.human!.wrongWayTime||0)>WRONG_WAY_DELAY,
         driftTime:s.driftTime,boosting:s.boostTimer>0,icon:h?ICONS[h.shown]:'',
         itemLabel:(h?.kind&&ITEM_LABEL[h.kind]?ITEM_LABEL[h.kind][0]:h&&!h.kind?'ROLLING…':'ITEM')+(reserve?' · NEXT: '+(reserve.kind?ITEM_LABEL[reserve.kind]?.[0]||reserve.kind:'ROLLING…'):''),
         count:h?.count||0,rolling:!!h&&!h.kind,

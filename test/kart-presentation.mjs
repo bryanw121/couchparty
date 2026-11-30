@@ -12,7 +12,7 @@ for(const kind of ['asphalt','grass','stucco','fabric','rubber']){
 const a=new THREE.MeshStandardMaterial(),b=new THREE.MeshStandardMaterial(),c=new THREE.MeshStandardMaterial();applySurfaceDetails(a,'asphalt',.2);applySurfaceDetails(b,'asphalt',.2);applySurfaceDetails(c,'asphalt',.2,28);
 assert.equal(a.normalMap,b.normalMap,'identical surfaces share GPU textures');assert.equal(a.normalMap.repeat.x,1);assert.equal(c.normalMap.repeat.x,28);assert.notEqual(a.normalMap,c.normalMap,'terrain transform cannot change road detail');
 console.log('PASS tileable normal/roughness data, normalized normals, bounded texture reuse and independent tiling');
-const keys=['item','icon','count','itemLabel','lapBox','lap','time','player','name','coins','action','charge','rank','trial'];
+const keys=['item','icon','count','itemLabel','lapBox','lap','time','player','name','coins','action','charge','rank','trial','wrongWay'];
 const nodes=Object.fromEntries(keys.map(key=>[key,{dataset:{el:key},textContent:'',innerHTML:'',hidden:false,animations:0,animate(){this.animations++;}}]));
 let rebuilds=0;const root={style:{setProperty(){}},querySelectorAll:()=>Object.values(nodes)};
 const host={set innerHTML(value){rebuilds++;},querySelector:()=>root};

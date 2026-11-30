@@ -223,7 +223,7 @@ export function start(ctx) {
         for (const h of m.list.slice(0, MAX_RACERS)) {
           const p = ctx.allPlayers().find((x) => x.id === h.p);
           if (!p) continue;
-          const v = { rank: h.rank | 0, of: h.of | 0, lap: h.lap | 0, laps: st.laps, item: h.item ? String(h.item).slice(0, 8) : null, reserve:h.reserve?String(h.reserve).slice(0,8):null, n: clamp(h.n | 0, 0, 3), done: !!h.done };
+          const v = { rank: h.rank | 0, of: h.of | 0, lap: h.lap | 0, laps: st.laps, item: h.item ? String(h.item).slice(0, 8) : null, reserve:h.reserve?String(h.reserve).slice(0,8):null, n: clamp(h.n | 0, 0, 3), done: !!h.done, wrongWay:!!h.wrongWay&&!h.done };
           hud.set(p.id, v);
           ctx.toPlayer(p, { t: 'khud', h: v });
         }

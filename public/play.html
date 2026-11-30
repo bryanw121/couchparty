@@ -162,7 +162,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
   <div class="screen" id="kart">
     <div class="round-controller" id="kGrid">
-      <div class="cp-head"><span class="cp-brand">KARIO MART</span><span class="cp-player" id="kDriverLabel">P1</span><button data-controller-fullscreen aria-label="Enter fullscreen" aria-pressed="false">⛶</button></div>
+      <div class="cp-head"><span class="cp-brand">KARIO MART</span><span id="kWrongWay" class="cp-wrong-way" role="status" hidden>↶ WRONG WAY!</span><span class="cp-player" id="kDriverLabel">P1</span><button data-controller-fullscreen aria-label="Enter fullscreen" aria-pressed="false">⛶</button></div>
       <div class="controller-meta" aria-hidden="true"><span id="kPlace"></span><span id="kLap"></span><span id="kTiltMeter"><i id="kTiltDot"></i></span><button id="kRecenter">Recenter</button><button id="kTiltBtn">Allow motion</button><div id="kMode"><button data-km="tilt">Tilt</button><button data-km="stick">Joystick</button></div><span id="kItemIcon"></span><span id="kItemName"></span><span id="kItemHint"></span><i id="kArrL"></i><i id="kArrR"></i><i id="kArrD"></i></div>
       <div class="cp-controls">
         <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div></div>
@@ -501,6 +501,7 @@ function kartItem(kind, n) {
 }
 function kartHud(h) {
   if (!h) return;
+  $('kWrongWay').hidden=!h.wrongWay||h.done;
   if(K.active)window.CPKartDirectPhone?.start(K.raceId,YOU?.controlSession);
   $('kPlace').textContent = h.rank ? ordinal(h.rank) : '–';
   $('kLap').textContent = h.done ? 'Finished!' : `Lap ${h.lap}/${h.laps}`;

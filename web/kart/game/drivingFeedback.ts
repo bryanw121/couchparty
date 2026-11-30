@@ -1,5 +1,6 @@
 import type {TrackSystem} from './track';
 import type {RacerState} from '../types';
+export const WRONG_WAY_DELAY=1.5;
 export function wrongWay(state:RacerState,track:TrackSystem,previous:number,delta:number){
   if(state.spinOutTimer>0||(state.airHeight||0)>.3||state.isFinished||Math.abs(state.speed)<5)return 0;
   const closest=track.getClosestTrackPoint(state.position.x,state.position.z);let x=closest.point.tangentX,z=closest.point.tangentZ;

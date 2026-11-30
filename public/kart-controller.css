@@ -1,6 +1,7 @@
 /* Approved equal-button diamond. Shared by party and same-device controls. */
 .round-controller{--control-shell:#49417a;--control-text:#f5f3ff;background:radial-gradient(ellipse at 24% 40%,#ffffff0b,transparent 65%),var(--control-shell);color:var(--control-text);font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;gap:8px;min-height:0}
 .round-controller .cp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;flex-shrink:0}
+.round-controller .cp-head{position:relative}.round-controller .cp-wrong-way{position:absolute;left:0;top:calc(100% + 4px);z-index:2;padding:5px 9px;border-radius:8px;background:#ffd34e;color:#702623;border:2px solid #fff2bd;font:900 12px/1.2 Arial,sans-serif;pointer-events:none}.round-controller .cp-wrong-way[hidden]{display:none}
 .round-controller .cp-brand{font-size:16px;font-style:italic;font-weight:900;letter-spacing:-.6px}
 .round-controller .cp-player{font-size:12px;font-weight:800;letter-spacing:.7px}
 .round-controller .cp-controls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);gap:12px}
