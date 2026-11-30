@@ -140,9 +140,8 @@ export class CouchEngine {
     this.track.adventure.onEvent=(state,event)=>{
       const racer=this.humans.find(r=>r.state===state);if(!racer)return;
       const route=this.track.adventure;
-      const messages={enter:route.theme.name.toUpperCase(),open:'GATE OPEN!',blocked:this.track.course.id==='neon'?'GREEN OR MUSHROOM!':'MUSHROOM TO OPEN!',exit:'SHORTCUT!',snow:'SNOW SMASH!'};
-      this.say(racer,messages[event],event==='blocked'?'#ffb16b':'#7af0cc',1500);
-      if(event==='open')sfx.bump();
+      const messages={enter:route.theme.name.toUpperCase(),exit:'SHORTCUT!',snow:'SNOW SMASH!'};
+      this.say(racer,messages[event],'#7af0cc',1500);
     };
     this.track.features.onEvent = (state, event) => {
       const r = this.humans.find(r => r.state === state); if (!r) return;
