@@ -1,6 +1,26 @@
 # Verified live controller release
 
-## Simplified shortcut text: current deployment 56
+## Wrong-way audio: current deployment 59
+
+Deployed at 2026-12-01 02:25 UTC after Bryan explicitly requested automatic
+deployment of completed changes. PAGES_REF is
+`12e1e1939f752a0a72a782835d9db1e8d80f007a`; game assets are
+`9d5faa487203f56f2e4791d66d7483928d8f3254`.
+
+A descending double chime accompanies the wrong-way banner, repeating every
+3.5 seconds while any human driver needs the warning. One shared cue avoids
+overlapping warnings in split screen. Correcting direction stops reminders;
+race-phase and finished-player guards apply. The cue uses the effects/mute bus.
+The latest published Luigi/Peach models from deployment 58 were preserved by
+merging origin/main, along with the existing controller and gameplay fixes.
+
+Passed: cue scheduling/envelope tests, 30/60/120 FPS reminder cadence, existing
+wrong-way detector/HUD tests, audio regressions and game build. Live exact asset
+and page integrity, disposable poker/volleyball/kart sessions, roster and
+steering timing DOM/API fixtures all passed. Physical speaker listening remains
+unverified.
+
+## Simplified shortcut text: deployment 56
 
 Bryan explicitly approved this combined production release after the automatic
 review rejection. Deployed at 2026-11-30 08:13 UTC. PAGES_REF is
