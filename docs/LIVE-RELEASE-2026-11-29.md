@@ -1,6 +1,29 @@
 # Verified live controller release
 
-## Standard cc classes and full racing animation: current deployment 62
+## Cinematic racing preview: current deployment 63
+
+Deployed at 2026-12-01 05:56 UTC. PAGES_REF is
+`64c2caccf57fdd2ba7d3764adf500fae78f5b406`; MENU_REF is
+`64174e2b571960c9eae7890fe2815710bf7dd127`.
+KART_REF remains `51941dd09e5befe6549600deb1987c20f4781937`.
+
+The Kario Mart home/speed preview is now an eight-second, five-shot racing short:
+rear-chase rocket launch with exhaust/tyre puffs, side/rear drift close-up and
+item-box pickup, green-shell shot with an opponent hit/spin/recovery, a boosted
+ramp jump with an aerial rotation, and an overtaking/confetti finish. The camera
+uses deliberate cuts and fits the principal subjects at eleven action points.
+This changes offline menu artwork, not gameplay mechanics or the other games'
+films. The four cc choices still control the preview's pace, and existing lazy
+loading, reduced-motion and stop-on-gameplay behavior remains intact.
+
+The finalized H.264 film is 609,737 bytes at 512x288, 24 FPS, 192 frames. Native
+encoded launch/shell/jump/finish frames were inspected. Existing menu lifecycle
+fixtures, native frame-count decoding, build and published byte checks passed.
+Live exact TV/phone/solo pages, all menu-film bytes and Safari-style ranges/HEAD
+passed. Physical TV/browser playback remains unverified. A playable eight-second
+preview was included with the completion message.
+
+## Standard cc classes and full racing animation: deployment 62
 
 Deployed at 2026-12-01 05:31 UTC. PAGES_REF is
 `7878ebf32b998a30c7882e5fb3274f166cd33c42`; KART_REF and MENU_REF are
