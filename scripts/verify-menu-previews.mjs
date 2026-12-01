@@ -10,7 +10,7 @@ for(const name of ['tv','play','kart-solo']){
  const r=await fetch(base+'/'+name+'?menu-check='+Date.now());assert.equal(r.status,200);
  const html=await r.text(),expected=execFileSync('git',['show',pages+':web-dist/pages/'+name+'.html'],{maxBuffer:20000000}).toString();
  assert.equal(html,expected);assert.ok(html.includes(menu));assert.ok(!html.includes('__MENU_REF__'));assert.match(html,/CPMenuPreviews/);
- if(name==='kart-solo')for(const label of ['Sunday Drive','Grand Prix','Full Throttle'])assert.ok(html.includes(label));
+ if(name==='kart-solo')for(const label of ['50cc','100cc','150cc','200cc'])assert.ok(html.includes(label));
 }
 for(const game of ['poker','kart','volley']){
  const file='public/menu-previews/'+game+'.mp4',url=base+'/game-assets/'+file+'?ref='+menu,expected=fs.readFileSync(file);

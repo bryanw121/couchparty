@@ -1,4 +1,5 @@
 import {updateKartEffects} from './kartEffects';
+import {SPEED_MULT} from '../../../src/games/kart-speeds.js';
 import {RenderBudget} from '../../render-budget.js';
 import {queuePadEdges,consumeItemEdges, type PadEdges} from './padEdges';
 import {wrongWay,WRONG_WAY_DELAY} from './drivingFeedback';
@@ -39,7 +40,7 @@ export interface CouchOptions {
   laps?: number;
   items?: boolean;
   course?: string; // meadow | sunset | frosty | neon
-  speed?: 'chill' | 'fast' | 'turbo';
+  speed?: 'chill' | 'fast' | 'turbo' | '200cc';
   cpus?: boolean; // false for Time Trial
   quality?: 'low' | 'high';
   music?: boolean; // force music in autopilot/demo
@@ -52,7 +53,6 @@ export interface CouchOptions {
 }
 
 const CPU = DRIVERS.map(d => ({ ...d, accent: '#ffffff' }));
-const SPEED_MULT = { chill: 0.8, fast: 1, turbo: 1.2 };
 function tune(spd: number, acc: number, hnd: number, mult: number) {
   return { weight: spd >= 5 ? 3 : acc >= 5 ? 1 : 2, topSpeed: (41.5 + (spd - 3) * 1.1) * mult, acceleration: (30 + (acc - 3) * 2.6) * mult, handling: (3.2 + (hnd - 3) * 0.18) * (mult > 1 ? 1.08 : 1) };
 }

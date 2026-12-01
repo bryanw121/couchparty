@@ -1,4 +1,6 @@
 import { DRIVERS } from './kart-roster.js';
+import { SPEEDS } from './kart-speeds.js';
+export { SPEEDS } from './kart-speeds.js';
 export { DRIVERS } from './kart-roster.js';
 
 // Kario Mart: the race itself runs in 3D on the TV (web/kart). The server runs the menus
@@ -17,11 +19,6 @@ export const MODES = [
   { id: 'cup', name: 'Cup', blurb: '4 courses in a row · points' },
   { id: 'vs', name: 'Single Race', blurb: 'Pick one course' },
   { id: 'tt', name: 'Time Trial', blurb: '3 mushrooms · saved times & ghosts' },
-];
-export const SPEEDS = [
-  { id: 'chill', name: 'Sunday Drive', blurb: 'Easy pace · room to learn the corners' },
-  { id: 'fast', name: 'Grand Prix', blurb: 'Classic pace · made for close races' },
-  { id: 'turbo', name: 'Full Throttle', blurb: 'Top pace · sharp turns, big thrills' },
 ];
 
 export const COURSES = [

@@ -18,7 +18,7 @@ function racer(){return {config:{...config,id:'racer-'+serial++},position:{x:0,y
 const idle={throttle:false,brake:false,steerLeft:false,steerRight:false,drift:false,respawn:false,cameraToggle:false};
 const particles={emitTireSmoke(){},emitBoostFlames(){},emitDriftSparks(){}};
 let recorded;
-for(const [course,mult,dt]of [['meadow',1,1/60],['sunset',1,1/60],['frosty',1,1/60],['neon',1,1/60],['meadow',.8,1/30],['meadow',1.2,1/120]]){
+for(const [course,mult,dt]of [['meadow',1,1/60],['sunset',1,1/60],['frosty',1,1/60],['neon',1,1/60],['meadow',.8,1/30],['meadow',1.2,1/120],...['meadow','sunset','frosty','neon'].map(course=>[course,1.45,1/60])]){
   const scene=new THREE.Scene(),track=new TrackSystem(scene,course),state=racer();state.config.topSpeed*=mult;state.config.acceleration*=mult;
   const physics=new KartPhysicsEngine(track,particles),mesh=createKartMesh(state.config),ai=new AIController(track,state);physics.totalLaps=1;
   ai.lane=ai.laneGoal=0;ai.laneTimer=1e9;track.features.active=true;
