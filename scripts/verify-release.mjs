@@ -38,6 +38,7 @@ try{
  await wait(()=>Math.abs(tv.state.s.g.players.find(p=>p.id===player.id).vx)<.05,'stale-input stop');host.send({t:'quit'});await wait(()=>tv.state.s.phase==='final','volley results');host.send({t:'start'});await wait(()=>tv.state.s.phase==='lobby','release check complete');
  console.log('PASS live volleyball: settings, asset-readiness protocol, human/three bots, countdown, authoritative movement, stale input stop, results and menu');
  host.send({t:'pick',game:'kart'});host.send({t:'start'});await wait(()=>tv.state.s.g?.kind==='kart','kart setup');
+ assert.deepEqual(tv.state.s.g.lists.speeds.map(s=>s.name),['Sunday Drive','Grand Prix','Full Throttle'],'live speed menu names');
  for(let i=0;i<10&&tv.state.s.g.phase==='menu';i++){const before=JSON.stringify(tv.state.s.g),g=tv.state.s.g;if(g.step==='rules')host.send({t:'kmenu',a:'go'});else if(g.step==='driver')host.send({t:'kmenu',a:'start'});else tv.send({t:'tv:key',k:'ok'});await wait(()=>JSON.stringify(tv.state.s.g)!==before,'kart menu advances');}
  assert.equal(tv.state.s.g.phase,'race');const raceId=tv.state.s.g.raceId,id=host.state.you.id;
  host.send({t:'kin',raceId,seq:1,s:.6,g:true,b:false,d:false,i:false});await wait(()=>tv.messages.some(m=>m.t==='kin'&&m.p===id&&m.seq===1),'live steering relay');

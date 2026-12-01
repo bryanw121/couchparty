@@ -46,9 +46,7 @@ var KA = (function () {
     return '<svg viewBox="0 0 100 100" width="100%" height="100%"><rect x="42" y="6" width="16" height="10" rx="3" fill="#4cc9f0" stroke="' + INK + '" stroke-width="4"/><circle cx="50" cy="56" r="36" fill="#fff" stroke="' + INK + '" stroke-width="5"/><circle cx="50" cy="56" r="28" fill="#e9f7ff"/><path d="M50 56 L50 32" stroke="#ff3b3b" stroke-width="5" stroke-linecap="round"/><path d="M50 56 L66 64" stroke="' + INK + '" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="56" r="5" fill="' + INK + '"/><path d="M76 22 L84 14" stroke="' + INK + '" stroke-width="5" stroke-linecap="round"/></svg>';
   }
   function speed(id) {
-    var n = id === 'chill' ? 1 : id === 'fast' ? 2 : 3, col = id === 'chill' ? '#5ee6c8' : id === 'fast' ? '#ffc83d' : '#ff5d5d', s = '';
-    for (var i = 0; i < n; i++) s += '<path d="M' + (22 + i * 20) + ' 22 L' + (48 + i * 20) + ' 50 L' + (22 + i * 20) + ' 78" fill="none" stroke="' + INK + '" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M' + (22 + i * 20) + ' 22 L' + (48 + i * 20) + ' 50 L' + (22 + i * 20) + ' 78" fill="none" stroke="' + col + '" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>';
-    return '<svg viewBox="0 0 100 100" width="100%" height="100%">' + s + '</svg>';
+    return CPSpeedPreview.art(id);
   }
   var uid = 0;
   function item(kind) {

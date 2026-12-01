@@ -232,7 +232,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function show(id) {
-    if(id!=='lobby')CPMenuPreviews.stop();
+    if(!$(id).classList.contains('on'))CPMenuPreviews.stop();
     if (id !== 'poker') { stopCelebration(); if(CELE)CELE.key=''; }
     var s = document.querySelectorAll('.screen');
     for (var i = 0; i < s.length; i++) s[i].className = 'screen' + (s[i].id === id ? ' on' : '');
@@ -500,7 +500,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     var capChip = function () { var r = kName(g, g.captain); return '<span class="kcap"><i style="background:' + (r ? r.color : '#ffc83d') + '"></i>' + cap + '</span>'; };
     var cards = function (list, art, cls) {
       var o = '<div class="kcards">';
-      for (var j = 0; j < list.length; j++) o += '<div class="kcard ' + (cls || '') + (j === g.cursor ? ' sel' : '') + '"><div class="art">' + art(list[j]) + '</div><div class="n">' + esc(list[j].name) + '</div><div class="d">' + esc(list[j].blurb || '') + '</div></div>';
+      for (var j = 0; j < list.length; j++) o += '<div class="kcard ' + (cls || '') + (g.step!=='speed'&&j === g.cursor ? ' sel' : '') + '"'+(g.step==='speed'?' data-preview-game="'+list[j].id+'"':'')+'><div class="art">' + art(list[j]) + '</div><div class="n">' + esc(list[j].name) + '</div><div class="d">' + esc(list[j].blurb || '') + '</div></div>';
       return o + '</div><div class="kfoot">' + capChip() + 'picks, then confirms on their phone · or ◀ ▶ then <span class="okkey">OK</span> on the remote</div>';
     };
     if (g.phase === 'standings') {
@@ -514,7 +514,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     } else if (g.step === 'mode') {
       h += '<div class="ktitle">Choose a mode</div><div class="ksub">' + g.racers.length + ' racer' + (g.racers.length > 1 ? 's' : '') + (g.spectators.length ? ' · ' + g.spectators.length + ' watching' : '') + '</div>' + cards(L.modes, function (m) { return KA.mode(m.id); });
     } else if (g.step === 'speed') {
-      h += '<div class="ktitle">How fast?</div><div class="ksub">Faster karts, trickier corners</div>' + cards(L.speeds, function (m) { return KA.speed(m.id); });
+      h += '<div class="ktitle">Pick your pace</div><div class="ksub">Find your rhythm. Own the corners.</div>' + cards(L.speeds, function (m) { return KA.speed(m.id); });
     } else if (g.step === 'course') {
       h += kartVoteHtml(g, L, capChip);
     } else if (g.step === 'driver') {
@@ -540,7 +540,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       for (i = 0; i < cs.length; i++) { var c = kById(L.courses, cs[i]); h += '<div class="kcard course" style="width:' + (cs.length > 1 ? 12 : 19) + 'rem"><div class="art" style="height:' + (cs.length > 1 ? 7 : 12) + 'rem">' + KA.course(c) + '</div><div class="n" style="font-size:' + (cs.length > 1 ? 1.2 : 1.9) + 'rem">' + esc(c.name) + '</div></div>'; }
       h += '</div><div class="kfoot">' + capChip() + 'taps <b style="margin:0 0.4rem;color:#ffc83d">Start race!</b> on their phone</div>';
     }
-    $('kmenu').innerHTML = h;
+    CPMenuPreviews.render($('kmenu'),h,g.step==='speed'?(L.speeds[g.cursor]||L.speeds[0]).id:null,g.step==='speed'&&g.phase==='menu');
     kartVoteSpin(g);
     if (KV.key && !KV.timer && g.reveal) { var wc = document.querySelector('#kmenu .kcard[data-c="' + g.reveal.winner + '"]'); if (wc) wc.classList.add('win'); }
   }
@@ -555,6 +555,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       return;
     }
     $('kmenu').style.display = 'none';
+    CPMenuPreviews.stop();
     if (KART.raceId === g.raceId) return;
     stopKart();
     KART.raceId = g.raceId;

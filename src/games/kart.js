@@ -19,9 +19,9 @@ export const MODES = [
   { id: 'tt', name: 'Time Trial', blurb: '3 mushrooms · saved times & ghosts' },
 ];
 export const SPEEDS = [
-  { id: 'chill', name: 'Chill', blurb: 'Relaxed · great for first-timers' },
-  { id: 'fast', name: 'Fast', blurb: 'The classic' },
-  { id: 'turbo', name: 'Turbo', blurb: 'Hold on tight' },
+  { id: 'chill', name: 'Sunday Drive', blurb: 'Easy pace · room to learn the corners' },
+  { id: 'fast', name: 'Grand Prix', blurb: 'Classic pace · made for close races' },
+  { id: 'turbo', name: 'Full Throttle', blurb: 'Top pace · sharp turns, big thrills' },
 ];
 
 export const COURSES = [

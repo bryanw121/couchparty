@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test:menu-previews": "node test/menu-previews.mjs",
+    "test:kart-speed-menu": "node test/kart-speed-menu.mjs",
     "start": "node src/local.js",
     "build": "node build.mjs",
     "test:volley": "node test/volley.mjs && node test/volley-controls.mjs && node test/volley-animation.mjs && node test/volley-skinned-assets.mjs && node test/volley-anime-assets.mjs && node test/volley-server.mjs",

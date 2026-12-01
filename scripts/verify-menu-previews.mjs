@@ -6,10 +6,11 @@ import {createHash} from 'node:crypto';
 const base=process.argv[2]?.replace(/\/$/,''),pages=process.argv[3];
 if(!base||!pages)throw Error('Supply base URL and pages commit');
 const menu=fs.readFileSync('web-dist/MENU_REF','utf8').trim(),hash=x=>createHash('sha256').update(x).digest('hex');
-for(const name of ['tv','play']){
+for(const name of ['tv','play','kart-solo']){
  const r=await fetch(base+'/'+name+'?menu-check='+Date.now());assert.equal(r.status,200);
  const html=await r.text(),expected=execFileSync('git',['show',pages+':web-dist/pages/'+name+'.html'],{maxBuffer:20000000}).toString();
  assert.equal(html,expected);assert.ok(html.includes(menu));assert.ok(!html.includes('__MENU_REF__'));assert.match(html,/CPMenuPreviews/);
+ if(name==='kart-solo')for(const label of ['Sunday Drive','Grand Prix','Full Throttle'])assert.ok(html.includes(label));
 }
 for(const game of ['poker','kart','volley']){
  const file='public/menu-previews/'+game+'.mp4',url=base+'/game-assets/'+file+'?ref='+menu,expected=fs.readFileSync(file);

@@ -16,6 +16,7 @@ var CPMenuPreviews = (function () {
     if(!active || active._cpWanted || active._cpFailed)return;
     active._cpWanted=true;active.muted=true;active.defaultMuted=true;
     if(!active.getAttribute('src'))active.src=active.getAttribute('data-preview-src');
+    var rate=Number(active.getAttribute('data-preview-rate'))||1;active.playbackRate=Math.max(.5,Math.min(2,rate));
     var promise=active.play();
     if(promise&&promise.catch)promise.catch(function(){active._cpWanted=false;active.classList.remove('is-playing');});
   }
@@ -35,7 +36,7 @@ var CPMenuPreviews = (function () {
         video.addEventListener('error',function(){video._cpFailed=true;stop(video);});
       });
     }
-    root.querySelectorAll('[data-preview-game]').forEach(function(c){var on=c.getAttribute('data-preview-game')===selected;c.setAttribute('data-preview-selected',String(on));if(c.classList.contains('tile'))c.classList.toggle('sel',on);else c.setAttribute('aria-pressed',String(on));});
+    root.querySelectorAll('[data-preview-game]').forEach(function(c){var on=c.getAttribute('data-preview-game')===selected;c.setAttribute('data-preview-selected',String(on));if(c.matches('.tile,.kcard,.kmcard'))c.classList.toggle('sel',on);if(c.tagName==='BUTTON')c.setAttribute('aria-pressed',String(on));});
     menu.enabled=enabled!==false;refresh(menu);
   }
   function stopAll(){menus.forEach(function(menu){menu.enabled=false;menu.hover=null;refresh(menu);});}
