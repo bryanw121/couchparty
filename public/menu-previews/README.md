@@ -1,12 +1,14 @@
 # CouchParty menu films
 
 Original, silent H.264 menu films. Poker and volleyball are three seconds,
-480×270 at 20 FPS. The racing film is five seconds, 512×288 at 24 FPS.
+480×270 at 20 FPS. The racing film is eight seconds, 512×288 at 24 FPS.
 
 - `poker.mp4`: a royal-flush deal with chips sliding into the pot.
-- `kart.mp4`: karts travel 60 metres through an S-bend, with articulated wheel
-  rotation/countersteering, a world-space drift trail, two overtakes and a tracking
-  camera. Generated using `export-menu-karts.mjs` and `render-racing-menu.py`.
+- `kart.mp4`: a five-shot racing short with a smoky rocket launch, drift close-up,
+  mystery-box pickup, bouncing green-shell hit and spin, boost-ramp aerial trick,
+  overtaking, and a confetti finish. Wheels and steering are articulated and the
+  particles live in the 3D scene. Generated using `export-menu-karts.mjs` and
+  `render-racing-menu.py`. Engine-class previews use the same film at class pace.
 - `volley.mp4`: a posed jump, cross-net spike and ball bounce using the existing
   CC0 athlete adaptations. See `../volley-assets/CREDITS.md` for provenance.
 

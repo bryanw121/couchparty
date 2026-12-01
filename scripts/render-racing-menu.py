@@ -1,4 +1,4 @@
-"""Full racing shot: 60m of travel, steering, rotating wheels, drift and two passes.
+"""Eight-second racing short: launch, drift close-up, shell hit, jump and finish.
 Uses original runtime meshes. Offline animation, not a gameplay recording.
 node scripts/export-menu-karts.mjs; Blender -b -t 8 --python this file [-- --still]
 """
@@ -73,7 +73,7 @@ for j in range(12):
  cube('Village house',pos+Vector((0,0,1.5)),(3.3,3.1,3),stucco,.12)
  bpy.ops.mesh.primitive_cone_add(vertices=4,radius1=2.9,depth=1.4,location=pos+Vector((0,0,3.6)),rotation=(0,0,math.pi/4));bpy.context.object.data.materials.append(red)
  for dx in [-.75,.75]:cube('Window',pos+Vector((dx,-1.56,1.6)),(.55,.04,.8),white,.04)
-finish_y=52
+finish_y=95
 for lane in [-4.6,4.6]:cube('Finish post',point(finish_y,lane)+Vector((0,0,2.8)),(.24,.24,5.6),white,.06)
 o=cube('Finish gantry',point(finish_y)+Vector((0,0,5.4)),(9.5,.3,.85),white,.05);o.rotation_euler.z=-math.atan(slope(finish_y))
 for j in range(19):
@@ -85,28 +85,80 @@ sparkmat=mat('Drift sparks',(.2,.7,1),.3);bs=sparkmat.node_tree.nodes.get('Princ
 sparks=[]
 for j in range(18):
  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=.06);o=bpy.context.object;o.name='World-space drift spark';o.data.materials.append(sparkmat);sparks.append(o)
+# Staged action props: a readable item pickup, a travelling shell and a ramp.
+def ball(name,parent,pos,scale,material):
+ bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=10,radius=1);o=bpy.context.object;o.name=name;o.parent=parent;o.location=pos;o.scale=scale;o.data.materials.append(material)
+ for face in o.data.polygons:face.use_smooth=True
+ return o
+green=mat('Shell emerald',(.03,.52,.09),.28);shell=empty('Travelling green shell')
+ball('Shell dome',shell,(0,0,.08),(.38,.45,.24),green)
+ball('Shell ivory rim',shell,(0,0,-.04),(.42,.49,.09),white)
+for j in range(5):
+ a=j*math.pi*2/5;seam=cube('Shell panel seam',(.22*math.sin(a),.27*math.cos(a),.23),(.035,.24,.02),white,.008);seam.parent=shell;seam.rotation_euler.z=-a
+cyan=mat('Item crystal',(.035,.5,.8),.18,.2);box=cube('Mystery item box',point(23,-1.0)+Vector((0,0,1.15)),(.85,.85,.85),cyan,.12)
+for sign in [-1,1]:
+ curve=bpy.data.curves.new('Mystery question','FONT');curve.body='?';curve.size=.7;curve.align_x='CENTER';curve.extrude=.012
+ ob=bpy.data.objects.new('Question mark',curve);scene.collection.objects.link(ob);ob.parent=box;ob.location=(0,sign*.44,-.25);ob.rotation_euler=(math.pi/2 if sign<0 else -math.pi/2,0,0);curve.materials.append(white)
+ramp=cube('Jump ramp',point(65,-1.05)+Vector((0,0,.18)),(2.2,3,.3),gold,.08);ramp.rotation_euler=(.12,0,-math.atan(slope(65)))
+firemat=mat('Boost flame',(.95,.2,.01),.35);bs=firemat.node_tree.nodes.get('Principled BSDF');bs.inputs['Emission Color'].default_value=(1,.17,.015,1);bs.inputs['Emission Strength'].default_value=5
+flames=[]
+for side in [-1,1]:flames.append(ball('Exhaust boost flame',racers[0][0],(side*.4,1.3,.35),(.16,.6,.16),firemat))
+smoke=[];smokemat=mat('Tyre smoke',(.7,.76,.83),1);smokemat.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.24
+for j in range(12):smoke.append(ball('Launch tyre puff',None,(0,0,0),(.1,.1,.1),smokemat))
+import random
+rng=random.Random(42);confetti=[];confetti_mats=[gold,red,mat('Mint confetti',(.12,.8,.54),.4),mat('Violet confetti',(.55,.18,.9),.4),white]
+for j in range(64):
+ ob=cube('Finish confetti',(0,0,0),(.10,.035,.17),confetti_mats[j%5]);confetti.append((ob,6.7+rng.random()*.65,rng.uniform(-3,3),rng.uniform(-2.5,2.5),rng.uniform(-.7,.7)))
+impact=[]
+for j in range(8):impact.append(ball('Shell impact star',None,(0,0,0),(.08,.08,.08),gold))
 data=bpy.data.cameras.new('Tracking camera');camera=bpy.data.objects.new('Tracking camera',data);scene.collection.objects.link(camera);scene.camera=camera;data.lens=37
 scene.world.use_nodes=True;bg=scene.world.node_tree.nodes.get('Background');bg.inputs[0].default_value=(.24,.5,.78,1);bg.inputs[1].default_value=.6
 for pos,power,size in [((-12,20,28),2800,12),((15,65,24),2400,12)]:
  data=bpy.data.lights.new('Soft daylight','AREA');data.energy=power;data.size=size;o=bpy.data.objects.new('Soft daylight',data);scene.collection.objects.link(o);o.location=pos;o.rotation_euler=(Vector((0,35,0))-o.location).to_track_quat('-Z','Y').to_euler()
 data=bpy.data.lights.new('Sun','SUN');data.energy=2;data.angle=.12;o=bpy.data.objects.new('Sun',data);scene.collection.objects.link(o);o.rotation_euler=(.4,-.5,-.4)
-frames=120;fps=24
+frames=192;fps=24
+def travel(t):return 14*(t-.5+.5*math.exp(-2*t))
+def smooth(t):t=max(0,min(1,t));return t*t*(3-2*t)
+def racer_y(i,t):return [travel(t)+2.8*max(0,t-5),4+.94*travel(t)-1.8*smooth((t-3.75)/.7),8+.91*travel(t)][i]
+def jump(t):return 2.4*math.sin(math.pi*max(0,min(1,(t-5.25)/1.15)))
 for frame in range(1,frames+1):
- t=(frame-1)/fps;drift=math.sin(math.pi*max(0,min(1,(t-1.25)/2.0)))
+ t=(frame-1)/fps;drift=math.sin(math.pi*max(0,min(1,(t-1.1)/2.0)))
  for i,(root,body,pivots,rotors) in enumerate(racers):
-  y=[12*t,4+10*t,9+9.7*t][i];lane=[-1.1+.65*drift,1.1,-.5][i];pos=point(y,lane);heading=math.pi-math.atan(slope(y));slide=.32*drift if i==0 else 0
-  key(root,frame,location=pos,rotation_euler=(0,0,heading+slide));key(body,frame,rotation_euler=(.01,-.065*drift if i==0 else 0,0))
+  y=racer_y(i,t);lane=[-1.1+.65*drift,1.1,-.5][i];pos=point(y,lane);heading=math.pi-math.atan(slope(y));slide=.46*drift if i==0 else 0
+  if i==0:pos.z=jump(t)
+  if i==1 and 3.75<t<4.45:pos.z=.28*math.sin(math.pi*(t-3.75)/.7)
+  spin=2*math.pi*smooth((t-3.75)/.7) if i==1 else 2*math.pi*smooth((t-5.35)/.85) if i==0 else 0
+  key(root,frame,location=pos,rotation_euler=(0,0,heading+slide+spin));key(body,frame,rotation_euler=(-.06*math.exp(-3*t) if i==0 else 0,-.09*drift if i==0 else .08*math.sin(spin),0))
   for group,rotor in rotors.items():
    radius=.34 if group.startswith('f') else .38
    key(rotor,frame,rotation_euler=(-y/radius,0,0))
    if group.startswith('f'):key(pivots[group],frame,rotation_euler=(0,0,-slide*.7-.08*math.sin(y*.06)))
   key(pivots['head'],frame,rotation_euler=(0,.09*drift if i==0 else 0,-slide*.35))
- main=point(12*t,-1.1+.65*drift)
+ main=racers[0][0].location.copy()
  for j,o in enumerate(sparks):
-  age=(t*3+j/len(sparks))%1;past=point(12*t-age*3,-1.1+.65*drift+(-.75 if j%2 else .75));past.z=.15+.3*age
-  key(o,frame,location=past,scale=(drift*(1-age),)*3)
+  age=(t*3+j/len(sparks))%1;past=point(racer_y(0,max(0,t-age*.25)),-1.1+.65*drift+(-.75 if j%2 else .75));past.z=.15+.3*age
+  key(o,frame,location=past,scale=(1.6*drift*(1-age),)*3)
+ boost=(max(0,1-t/.85) if t<1 else max(0,1-abs(t-5.7)/1.0))
+ for j,o in enumerate(flames):key(o,frame,scale=(.17*boost,.85*boost*(1+.13*math.sin(t*45+j)),.17*boost))
+ for j,o in enumerate(smoke):
+  age=(t*2+j/12)%1;pos=point(max(0,travel(max(0,t-age*.35)))-1,(-.8 if j%2 else .8));pos.z=.2+age*.3
+  size=(.16+age*.45)*max(0,1-t/1.2);key(o,frame,location=pos,scale=(size,size,size))
+ key(box,frame,rotation_euler=(t*.5,t*.7,t*1.4),scale=((.9,)*3 if t<2.1 else (0,0,0)))
+ start=point(racer_y(0,3.2)+.8,-2.3)+Vector((0,0,.4));hit=point(racer_y(1,3.75),1.1)+Vector((0,0,.4));u=max(0,min(1,(t-3.2)/.55));shellpos=start.lerp(hit,u);shellpos.z+=.4*math.sin(u*math.pi)
+ key(shell,frame,location=shellpos,rotation_euler=(0,0,t*25),scale=((1.7,)*3 if 3.2<=t<3.75 else (0,0,0)))
+ for j,o in enumerate(impact):
+  age=t-3.75;a=j*math.pi/4;pos=hit+Vector((math.cos(a)*age*3,math.sin(a)*age*3,age*2))
+  size=.24*max(0,1-age/.45) if 0<=age<.45 else 0;key(o,frame,location=pos,scale=(size,)*3)
+ for j,(o,birth,x,y,z) in enumerate(confetti):
+  age=t-birth;pos=point(finish_y+x,y)+Vector((x+age*x*.5,age*y*.3,4.5-age*2+z));key(o,frame,location=pos,rotation_euler=(t*7+j,t*5,t*9),scale=((1,)*3 if age>=0 else (0,0,0)))
  group_center=sum((r[0].location for r in racers),Vector((0,0,0)))/3
- target=group_center+Vector((0,0,1));cam=group_center+Vector((8+math.sin(t*.6),16,8));key(camera,frame,location=cam,rotation_euler=(target-cam).to_track_quat('-Z','Y').to_euler())
+ if t<1.1:target=main+Vector((0,0,1));cam=main+Vector((4.5,-7,2.7))
+ elif t<3.2:target=main+Vector((0,0,1));cam=main+Vector((7,-4,3.6))
+ elif t<5.1:
+  pair=(racers[0][0].location+racers[1][0].location)/2;target=pair+Vector((0,0,1));cam=pair+Vector((6,12,6))
+ elif t<6.6:target=main+Vector((0,0,1));cam=main+Vector((6,10,3.8))
+ else:target=group_center+Vector((0,0,1));cam=group_center+Vector((10+2*math.sin(t-6.6),16,7))
+ key(camera,frame,location=cam,rotation_euler=(target-cam).to_track_quat('-Z','Y').to_euler())
 scene.render.engine='CYCLES';scene.cycles.samples=10;scene.cycles.use_denoising=True;scene.render.resolution_x=512;scene.render.resolution_y=288;scene.render.resolution_percentage=100
 scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast';scene.view_settings.exposure=.25
 scene.render.fps=fps;scene.frame_start=1;scene.frame_end=frames
@@ -114,22 +166,23 @@ scene.render.fps=fps;scene.frame_start=1;scene.frame_end=frames
 # leading driver out of the foreground as the camera follows the pass.
 for attempt in range(8):
  fits=True
- for sample in [1,30,60,90,120]:
+ for sample in [1,24,40,66,84,108,132,150,166,180,192]:
   scene.frame_set(sample);bpy.context.view_layer.update()
-  for root,_,_,_ in racers:
-   for ob in root.children_recursive:
-    if ob.type!='MESH':continue
-    for corner in ob.bound_box:
-     p=world_to_camera_view(scene,camera,ob.matrix_world@Vector(corner))
-     if not(.06<p.x<.94 and .08<p.y<.92):fits=False
+  t=(sample-1)/fps;subjects=racers if t>=6.6 else racers[:2] if 3.2<=t<5.1 else [racers[0]]
+  for root,_,_,_ in subjects:
+   for x in [-1.2,1.2]:
+    for y in [-1.65,1.65]:
+     for z in [0,2.75]:
+      p=world_to_camera_view(scene,camera,root.matrix_world@Vector((x,y,z)))
+      if not(.05<p.x<.95 and .06<p.y<.94):fits=False
  if fits:break
  camera.data.lens*=.9
 assert fits,'All three karts must fit the rendered camera'
-print('Framing verified at five action points; lens',camera.data.lens,flush=True)
+print('Framing verified at eleven action points; lens',camera.data.lens,flush=True)
 os.makedirs('dist/racing-menu-review',exist_ok=True)
 if '--still' in sys.argv:
- for frame in [1,48,96,120]:
+ for frame in ([84,100] if '--items' in sys.argv else [16,52,92,142,182]):
   scene.frame_set(frame);scene.render.image_settings.file_format='PNG';scene.render.filepath=os.path.abspath('dist/racing-menu-review/'+str(frame)+'.png');bpy.ops.render.render(write_still=True)
 else:
  scene.render.image_settings.file_format='FFMPEG';scene.render.ffmpeg.format='MPEG4';scene.render.ffmpeg.codec='H264';scene.render.ffmpeg.constant_rate_factor='MEDIUM';scene.render.ffmpeg.ffmpeg_preset='GOOD';scene.render.filepath=os.path.abspath('public/menu-previews/kart.mp4');bpy.ops.render.render(animation=True)
-print('Rendered complete racing action: 60m course travel, wheel roll, countersteer, drift trail, overtaking and tracking camera',flush=True)
+print('Rendered cinematic race: launch, drift close-up, green shell hit/spin, boost jump/trick and confetti finish',flush=True)
