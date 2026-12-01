@@ -1,6 +1,26 @@
 # Verified live controller release
 
-## Animated game menu previews: current deployment 60
+## Animated speed choices: current deployment 61
+
+Deployed at 2026-12-01 05:01 UTC under automatic-deployment authorization.
+PAGES_REF is `c1fa78f95e4dc2d5499e8f22af71ea822b83fd47`.
+MENU_REF and game bundle pins remain those listed for deployment 60 below.
+
+Speed labels are now Sunday Drive / Grand Prix / Full Throttle in the server
+menu, TV/phone choices, confirmation screens and solo select. Internal speed
+IDs and actual physics remain chill / fast / turbo at their existing settings.
+Speed choices play the rendered kart clip at .8 / 1 / 1.2 playback rate with
+colored speed bars and moving streaks. Selected and hovered previews share the
+same lazy-loading/motion/error handling as the home menu. Solo has a preview
+below its settings, which stops when racing starts and resumes on setup return.
+
+Passed speed-name/ID and TV/phone/solo media/DOM lifecycle fixtures, existing home
+menu, party UI, solo controller and phone-test regressions, plus build. Verified
+live exact TV/phone/solo pages, all three menu films/ranges, the live server's
+speed names, disposable game sessions and the actual minified phone steering
+fixture. Physical phone/TV playback and visual layout remain unverified.
+
+## Animated game menu previews: deployment 60
 
 Deployed at 2026-12-01 04:52 UTC under Bryan's automatic-deployment instruction.
 PAGES_REF is `4dc5a89d9eb4616ccf22bc933bfca207e581dce3`;
