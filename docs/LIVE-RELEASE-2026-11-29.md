@@ -1,6 +1,31 @@
 # Verified live controller release
 
-## Cinematic racing preview: current deployment 63
+## Steering grips and three speed classes: current deployment 64
+
+Deployed with Bryan's explicit approval at 2026-12-01 18:18 UTC. PAGES_REF is
+`ef7738447d7e5c75d6dcfed01784acce361bd314`; KART_REF and MENU_REF are
+`ff881166778f400e52781b4285c7352227ca7ef8`.
+
+Mario, Luigi and Peach now have weighted arm skeletons and runtime two-bone
+steering IK. Hands follow fitted wheel rims through turns, body movement,
+shrinking and celebrations. Multiplayer instances clone independent skeletons;
+loading failures preserve the playable fallback. Other procedural drivers retain
+their existing poses. Original painted textures and face geometry are preserved.
+
+Menus offer only 50cc, 100cc and 150cc, each with its own racing film. The home
+film and cover use the current sculpted models and gripping poses. Kart bounds
+were checked across the rendered animation to prevent overlapping opponents.
+
+The approved six-second close-up preview showed all three drivers steering.
+Build, runtime grip/loading/multiplayer fixtures, driving/solo/menu regressions,
+native rendered hand contact and decoded film checks passed before publication.
+Live exact TV/phone/solo pages, six menu films, video ranges and all three rigged
+driver model bytes passed. Disposable-room smoke checks passed for poker,
+volleyball and Kario Mart, including the three-class menu, 150cc race start,
+steering relay, item/wrong-way HUD and player roster. Physical phone/TV rendering
+remains unverified.
+
+## Cinematic racing preview: deployment 63
 
 Deployed at 2026-12-01 05:56 UTC. PAGES_REF is
 `64c2caccf57fdd2ba7d3764adf500fae78f5b406`; MENU_REF is
