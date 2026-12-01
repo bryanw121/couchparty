@@ -38,6 +38,15 @@ function hiss(at: number, len: number, vol: number, type: BiquadFilterType, f0: 
   s.connect(f).connect(g).connect(o.out); s.start(t, Math.random() * 0.5); s.stop(t + len + 0.05);
 }
 export const sfx = {
+  wrongWay() {
+    if (!out()) return false;
+    // A rounded descending double chime, distinct from reverse and item sounds.
+    tone('triangle', 740, 660, 0, 0.16, 0.09);
+    tone('sine', 370, 330, 0, 0.16, 0.035);
+    tone('triangle', 554, 494, 0.21, 0.22, 0.09);
+    tone('sine', 277, 247, 0.21, 0.22, 0.035);
+    return true;
+  },
   // Impact sound only; the character reaction uses the voice director.
   ouch() {
     hiss(0,0.35,0.35,'lowpass',1800,200);

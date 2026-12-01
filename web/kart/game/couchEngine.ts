@@ -2,6 +2,7 @@ import {updateKartEffects} from './kartEffects';
 import {RenderBudget} from '../../render-budget.js';
 import {queuePadEdges,consumeItemEdges, type PadEdges} from './padEdges';
 import {wrongWay,WRONG_WAY_DELAY} from './drivingFeedback';
+import {WrongWayAudio} from './wrongWayAudio';
 import {updateRaceHud} from './raceHud';
 import {animateDriverReaction} from './driverAnimation';
 import { createGlider } from './courseFeatures';
@@ -106,6 +107,7 @@ export class CouchEngine {
   private disposed = false;
   private paused=false;
   private voices=new DriverVoiceDirector();
+  private wrongWayAudio = new WrongWayAudio();
   private voice(r:Racer,call:DriverCall){if(!this.disposed&&!this.paused&&(!this.opts.autopilot||this.opts.music))this.voices?.play(r.state.config.id,r.state.config.topper||'cap',call);}
   public setPaused(value:boolean){this.paused=value;this.music?.setPaused?.(value);if(value){soundEngine.stopEngine();this.voices?.stop();}}
   private whenRunning(action:()=>void){if(this.disposed)return;if(this.paused){setTimeout(()=>this.whenRunning(action),250);return;}action();}
@@ -417,6 +419,12 @@ export class CouchEngine {
         }
       }
     }
+
+    this.wrongWayAudio.update(
+      this.phase === 'racing' && (!this.opts.autopilot || !!this.opts.music) &&
+      this.humans.some(r => !r.state.isFinished && (r.human?.wrongWayTime || 0) > WRONG_WAY_DELAY),
+      delta, () => sfx.wrongWay(),
+    );
 
     // Standings: finished racers keep their finishing place, the rest by distance
     const sorted = [...this.racers].sort((a, b) => {
