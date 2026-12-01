@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// Sculpted GLB models available under public/models/ (generated via TRELLIS.2 + Blender 5.3).
-export const DRIVER_GLBS = new Set<string>(['mario']);
+// Sculpted 3D GLB models available under public/models/ (TRELLIS.2 + Blender 5.3.0).
+export const DRIVER_GLBS = new Set<string>(['mario', 'luigi', 'peach']);
+const TOPPER_TO_DRIVER: Record<string, string> = {
+  cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy',
+  horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong',
+};
 export const KART_GLBS = new Set<string>([]);
 export const ITEM_GLBS = new Set<string>([]);
 
@@ -129,13 +133,16 @@ function addInstancedGlb(
 export function preloadCourseAssets(courseId: string, driverTopper?: string): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
   const glbs = new Set<string>([
-    'public/models/drivers/mario.glb',
     'public/models/courses/start_arch.glb',
     'public/models/courses/track_barrier.glb',
     'public/models/courses/chevron_sign.glb',
   ]);
-  if (driverTopper && DRIVER_GLBS.has(driverTopper)) {
-    glbs.add(`public/models/drivers/${driverTopper}.glb`);
+  const selectedDriver = driverTopper ? (TOPPER_TO_DRIVER[driverTopper] || driverTopper) : 'mario';
+  if (DRIVER_GLBS.has(selectedDriver)) {
+    glbs.add(`public/models/drivers/${selectedDriver}.glb`);
+  }
+  for (const who of DRIVER_GLBS) {
+    glbs.add(`public/models/drivers/${who}.glb`);
   }
   if (courseId === 'meadow') {
     glbs.add('public/models/courses/tree_oak.glb');
