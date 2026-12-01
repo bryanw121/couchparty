@@ -1,5 +1,5 @@
 """Original offline menu loops using the game's meshes. Not gameplay recordings.
-Run export-art-scenes.mjs first, then Blender -b -t 8 --python this file -- kart.
+Run Blender -b -t 8 --python this file -- poker (or volley).
 Use --still for a native lighting/composition inspection before rendering video.
 """
 import bpy, math, os, sys
@@ -7,6 +7,7 @@ from mathutils import Vector
 
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['poker']
 game=args[0]; still='--still' in args
+if game=='kart':raise ValueError('Use export-menu-karts.mjs and render-racing-menu.py for current textured GLB drivers')
 out=os.path.abspath('public/menu-previews'); os.makedirs(out,exist_ok=True)
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 scene=bpy.context.scene

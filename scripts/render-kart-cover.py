@@ -1,7 +1,7 @@
 """Lobby cover using actual game meshes. Offline artwork, not a gameplay capture.
-Run export-art-scenes.mjs, then Blender --background --python this file.
+Run export-menu-karts.mjs, then Blender --background --python this file.
 """
-import bpy, json, array, base64, math, os
+import bpy, json, array, base64, math, os, hashlib
 from mathutils import Vector
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 materials={}
@@ -11,7 +11,7 @@ def mat(name,color,rough=.6):
  return m
 def decode(s,t):
  a=array.array(t);a.frombytes(base64.b64decode(s));return a
-models=[m for m in json.load(open('dist/art-scenes.json')) if m['kind']=='kart' and m['name'] in ['Mario','Luigi','Peach']]
+models=json.load(open('dist/menu-karts.json'))
 locations={'Mario':(0,-1,0),'Luigi':(-2.0,2.3,0),'Peach':(2.1,4.2,0)}
 for model in models:
  for part in model['meshes']:
@@ -31,7 +31,15 @@ for model in models:
      img=bpy.data.images.load(os.path.abspath('public/hero-assets/'+part['atlas']+'-'+channel+'.png'),check_existing=True);img.colorspace_settings.name='sRGB' if channel=='color' else 'Non-Color';tex=m.node_tree.nodes.new('ShaderNodeTexImage');tex.image=img;m.node_tree.links.new(tex.outputs['Color'],bs.inputs[socket])
    materials[key]=m
   o=bpy.data.objects.new(model['name'],mesh);bpy.context.collection.objects.link(o);mesh.materials.append(materials[key])
+ driver=model.get('driverGlb');assert driver,'Refusing fallback-only cover export'
+ assert hashlib.sha256(open(driver['path'],'rb').read()).hexdigest()==driver['sha256'],'Driver changed: export again'
+ animation=model.get('driverAnimations',{}).get('review');assert animation and animation['sourceSha256']==driver['sha256'],'Bake current grip poses first'
+ before=set(bpy.context.scene.objects);bpy.ops.import_scene.gltf(filepath=os.path.abspath(animation['path']))
+ imported=set(bpy.context.scene.objects)-before
+ for o in imported:
+  if o.parent not in imported:o.location+=Vector(locations[model['name']])
 grass=mat('Fresh meadow',(.18,.49,.12));road=mat('Blue asphalt',(.105,.16,.22));cream=mat('Ivory',(.95,.92,.77));red=mat('Coral kerbs',(.8,.12,.12));leaf=mat('Leaves',(.07,.34,.16));bark=mat('Bark',(.26,.13,.08));gold=mat('Gold',(.95,.52,.08),.3)
+bpy.context.scene.frame_set(1)
 def cube(name,loc,scale,material,bevel=0):
  bpy.ops.mesh.primitive_cube_add(size=1,location=loc);o=bpy.context.object;o.name=name;o.scale=scale;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(material)
  if bevel:mod=o.modifiers.new('Soft edges','BEVEL');mod.width=bevel;mod.segments=3;o.modifiers.new('Normals','WEIGHTED_NORMAL')

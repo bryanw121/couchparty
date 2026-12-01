@@ -10,9 +10,9 @@ for(const name of ['tv','play','kart-solo']){
  const r=await fetch(base+'/'+name+'?menu-check='+Date.now());assert.equal(r.status,200);
  const html=await r.text(),expected=execFileSync('git',['show',pages+':web-dist/pages/'+name+'.html'],{maxBuffer:20000000}).toString();
  assert.equal(html,expected);assert.ok(html.includes(menu));assert.ok(!html.includes('__MENU_REF__'));assert.match(html,/CPMenuPreviews/);
- if(name==='kart-solo')for(const label of ['50cc','100cc','150cc','200cc'])assert.ok(html.includes(label));
+ if(name==='kart-solo')for(const label of ['50cc','100cc','150cc'])assert.ok(html.includes(label));
 }
-for(const game of ['poker','kart','volley']){
+for(const game of ['poker','kart','kart-50','kart-100','kart-150','volley']){
  const file='public/menu-previews/'+game+'.mp4',url=base+'/game-assets/'+file+'?ref='+menu,expected=fs.readFileSync(file);
  const r=await fetch(url);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'video/mp4');assert.equal(hash(Buffer.from(await r.arrayBuffer())),hash(expected));
  const range=await fetch(url,{headers:{range:'bytes=0-1'}});assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),'bytes 0-1/'+expected.length);assert.deepEqual(Buffer.from(await range.arrayBuffer()),expected.subarray(0,2));

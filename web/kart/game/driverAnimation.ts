@@ -14,8 +14,10 @@ export function animateDriverReaction(head:THREE.Group,delta:number,options:{hit
   head.position.y=1.05+(options.celebrate?Math.abs(Math.sin(time*profile.tempo))*.032*profile.bounce:0);
   const glb=head.userData.glbDriver as THREE.Group|undefined;
   if(glb){
-    glb.rotation.z=THREE.MathUtils.damp(glb.rotation.z,-(options.steer||0)*.14*profile.bounce,9,delta);
-    glb.rotation.x=THREE.MathUtils.damp(glb.rotation.x,pitch*.8*profile.bounce,10,delta);
-    glb.position.y=options.celebrate?Math.abs(Math.sin(time*profile.tempo))*.045*profile.bounce:0;
+    const gripping=!!head.userData.steeringGrip;
+    glb.rotation.z=THREE.MathUtils.damp(glb.rotation.z,THREE.MathUtils.clamp(-(options.steer||0)*(gripping?.02:.14)*profile.bounce,-.04,.04),9,delta);
+    glb.rotation.x=THREE.MathUtils.damp(glb.rotation.x,THREE.MathUtils.clamp(pitch*(gripping?.3:.8)*profile.bounce,-.04,.04),10,delta);
+    glb.position.y=options.celebrate?Math.abs(Math.sin(time*profile.tempo))*(gripping?.02:.045)*profile.bounce:0;
+    head.userData.steeringGrip?.update();
   }
 }

@@ -10,6 +10,7 @@ import {animateHeroDriver} from './heroAssets';
 import {response} from './motion';
 import {animateKartMotion} from './kartMotion';
 import {animateDriverReaction} from './driverAnimation';
+import {clampDriverWheel} from './driverGrip';
 
 export class KartPhysicsEngine {
   public totalLaps = 3;
@@ -492,7 +493,7 @@ export class KartPhysicsEngine {
     frontRightWheel.rotation.y = THREE.MathUtils.lerp(frontRightWheel.rotation.y, targetSteer, delta * 15);
 
     // Steering wheel turning
-    steeringWheel.rotation.z = -targetSteer * 1.8;
+    clampDriverWheel(steeringWheel,-targetSteer*1.8,driverHead.userData.character||'');
 
     // Driver head looks into turn
     driverHead.rotation.y = THREE.MathUtils.lerp(driverHead.rotation.y, targetSteer * 0.8, delta * 10);

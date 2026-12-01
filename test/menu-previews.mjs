@@ -3,6 +3,11 @@ import fs from 'node:fs';
 import {JSDOM} from 'jsdom';
 import {page,lobby,players} from '../scripts/party-review-fixtures.mjs';
 import {assetType,menuVideoResponse,gameAsset} from '../src/assets.js';
+import {createHash} from 'node:crypto';
+const provenance=JSON.parse(fs.readFileSync('public/menu-previews/model-provenance.json'));
+for(const [file,expected] of Object.entries({...provenance.drivers,...provenance.inputs,...provenance.outputs})){
+ assert.equal(createHash('sha256').update(fs.readFileSync(file)).digest('hex'),expected,'Re-render previews after model/art changes: '+file);
+}
 const games=[...lobby.games,{id:'volley',name:'Bolleyvall',min:1,max:4}];
 for(const surface of ['tv','play']){
  const p=page(surface);try{
@@ -40,7 +45,7 @@ for(const [range,status,body] of [[null,200,'0123456789'],['bytes=0-1',206,'01']
  const r=menuVideoResponse(data,request(range),'public');assert.equal(r.status,status,range);assert.equal(await r.text(),body);assert.equal(r.headers.get('accept-ranges'),'bytes');
 }
 const localHead=menuVideoResponse(data,request('bytes=0-1','HEAD'),'public');assert.equal(localHead.headers.get('content-length'),'2');assert.equal(await localHead.text(),'');
-for(const game of ['poker','kart','volley']){assert.equal(assetType('public/menu-previews/'+game+'.mp4'),'video/mp4');const bytes=fs.readFileSync('public/menu-previews/'+game+'.mp4');assert.ok(bytes.includes(Buffer.from('ftyp')));assert.ok(bytes.length<1500000,'small menu download');}
+for(const game of ['poker','kart','kart-50','kart-100','kart-150','volley']){assert.equal(assetType('public/menu-previews/'+game+'.mp4'),'video/mp4');const bytes=fs.readFileSync('public/menu-previews/'+game+'.mp4');assert.ok(bytes.includes(Buffer.from('ftyp')));assert.ok(bytes.includes(Buffer.from('moov')),'encoding completed');assert.ok(bytes.length<1500000,'small menu download');}
 assert.equal(assetType('public/menu-previews/other.mp4'),null);
 const original=globalThis.fetch;let fetched=0;try{
  globalThis.fetch=async()=>{fetched++;return new Response(data);};

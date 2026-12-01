@@ -40,7 +40,7 @@ export interface CouchOptions {
   laps?: number;
   items?: boolean;
   course?: string; // meadow | sunset | frosty | neon
-  speed?: 'chill' | 'fast' | 'turbo' | '200cc';
+  speed?: 'chill' | 'fast' | 'turbo';
   cpus?: boolean; // false for Time Trial
   quality?: 'low' | 'high';
   music?: boolean; // force music in autopilot/demo

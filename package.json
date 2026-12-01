@@ -21,6 +21,7 @@
     "test:kart-hero": "node test/kart-hero.mjs",
     "test:kart-spin": "node test/kart-spin-recovery.mjs",
     "test:kart-driving": "node test/kart-driving.mjs",
+    "test:kart-grip": "node test/driver-grip.mjs && node test/driver-grip-loading.mjs",
     "test:kart-multiplayer-art": "node test/kart-multiplayer-art.mjs",
     "test:kart-presentation": "node test/kart-presentation.mjs",
     "test:kart-audio-upgrades": "node test/kart-audio-upgrades.mjs",

@@ -26,7 +26,7 @@ function cachePut(key, entry) {
 }
 
 export function assetType(path) {
-  if(/^public\/menu-previews\/(?:poker|kart|volley)\.mp4$/.test(path))return 'video/mp4';
+  if(/^public\/menu-previews\/(?:poker|kart(?:-50|-100|-150)?|volley)\.mp4$/.test(path))return 'video/mp4';
   if(/^public\/volley-assets\/(?:anime-)?athlete-(?:male|female)\.glb$/.test(path))return 'model/gltf-binary';
   return ['web-dist/kart.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/poker-celebrations.js'].includes(path)
     ? 'text/javascript; charset=utf-8'

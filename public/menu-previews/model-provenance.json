@@ -1,0 +1,18 @@
+{
+  "drivers": {
+    "public/models/drivers/mario.glb": "32c60e9da264f1968135e16a4549d5a114970fa8ae7d1eed9edede498c9be007",
+    "public/models/drivers/luigi.glb": "517fe654772bf42bc511281907ef4fd923e6f77dafcf9b8bc8af9f2feb76f585",
+    "public/models/drivers/peach.glb": "060593244e089be3e9c4870798341678cb81011108ce9ab0057ede522c547394"
+  },
+  "inputs": {
+    "web/kart/game/driverGrip.ts": "445c81b1abe95b27021d96591d5050b3f51249f0bf2c8f477e170665c8656fc4",
+    "web/kart/game/driver-grips.json": "679a2e4ef3064a4006c5d52f12bfe3b6c4e7b0883dfc5ef62d62675695bc59f8"
+  },
+  "outputs": {
+    "public/menu-previews/kart-50.mp4": "4a5bc746ba77e27f23fb0dece7ca8f9fda0c68182220d804531bfeb232c3e6fa",
+    "public/menu-previews/kart-100.mp4": "7ef3e1c8bc1f05bcc7b5e80ce7c57b1e1063af8a201b200c1476798e55b74bc4",
+    "public/menu-previews/kart-150.mp4": "1371385f941483033ae0fca489ec7e3148007c42cb9bead13fe081ff0c7baa30",
+    "public/menu-previews/kart.mp4": "68a331daca8e79cfd8176404e9f85e14a638ca4244c3a42632f2ac484613877b",
+    "public/kart-cover.jpg": "e4777fa463ce10c5f3b6b942217e67ded5a7a8f19feb3223fc991a50b97cf123"
+  }
+}

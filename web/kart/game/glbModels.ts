@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
+import {DriverGrip,configureDriverWheel} from './driverGrip';
 
 // Sculpted 3D GLB models available under public/models/ (TRELLIS.2 + Blender 5.3.0).
 export const DRIVER_GLBS = new Set<string>(['mario', 'luigi', 'peach']);
@@ -65,7 +67,7 @@ function loadRawCachedGlb(repoPath: string): Promise<THREE.Group> {
 }
 
 function loadCachedGlb(repoPath: string): Promise<THREE.Group> {
-  return loadRawCachedGlb(repoPath).then((root) => root.clone(true));
+  return loadRawCachedGlb(repoPath).then((root) => root.getObjectByProperty('isSkinnedMesh',true)?cloneSkinned(root):root.clone(true));
 }
 
 interface InstanceTransform {
@@ -192,12 +194,20 @@ export function attachDriverGlb(
   if (typeof window === 'undefined' || !DRIVER_GLBS.has(who)) return;
   loadCachedGlb(`public/models/drivers/${who}.glb`)
     .then((model) => {
-      for (const part of driverParts) part.visible = false;
-      head.visible = false;
       const wrapper = new THREE.Group();
       wrapper.name = `${who}-glb-driver`;
       wrapper.add(model);
       body.add(wrapper);
+      const handles=[head.userData.gripWheel,head.userData.gripColumn,head.userData.gripHub] as THREE.Mesh[];
+      if(handles.every(Boolean)){
+        const old=handles.map(o=>({position:o.position.clone(),quaternion:o.quaternion.clone(),scale:o.scale.clone()}));
+        try{
+          configureDriverWheel(handles[0],handles[1],handles[2],who);
+          head.userData.steeringGrip=new DriverGrip(model,handles[0],who);
+        }catch(error){handles.forEach((o,i)=>{o.position.copy(old[i].position);o.quaternion.copy(old[i].quaternion);o.scale.copy(old[i].scale);});wrapper.removeFromParent();throw error;}
+      }
+      for (const part of driverParts) part.visible = false;
+      head.visible = false;
       head.userData.glbDriver = wrapper;
     })
     .catch(() => {
