@@ -1,6 +1,32 @@
 # Verified live controller release
 
-## Animated speed choices: current deployment 61
+## Standard cc classes and full racing animation: current deployment 62
+
+Deployed at 2026-12-01 05:31 UTC. PAGES_REF is
+`7878ebf32b998a30c7882e5fb3274f166cd33c42`; KART_REF and MENU_REF are
+`51941dd09e5befe6549600deb1987c20f4781937`.
+
+Bryan rejected invented tier names and a scene of wiggling cars. TV, phone and
+solo now use 50cc / 100cc / 150cc / 200cc. Existing chill/fast/turbo IDs preserve
+saved settings/records; the new 200cc ID has a genuinely faster 1.45 multiplier,
+versus existing .8 / 1 / 1.2. Solo stores and starts the new class correctly.
+
+The replacement 5-second, 512x288, 24 FPS racing film is 328,072 bytes. Karts
+travel 60 metres through a continuous S-bend, with articulated rolling wheels,
+front-wheel countersteering, a drift/spark trail, two overtakes and a tracking
+camera. Camera framing was checked against all kart bounds at five action points.
+The MP4 was decoded and native frames inspected. It is an offline animated menu
+film, not a gameplay recording. Home and speed menus use the new pinned film;
+speed choices play it at the four corresponding rates. The obsolete animated
+overlay streaks were removed.
+
+Passed all four-course 200cc simulation laps, speed/solo persistence and lifecycle
+fixtures, driving/UI/phone/menu regressions, and builds. Live checks passed exact
+pages/bundles/models/movie bytes and ranges, all game flows, plus a dedicated
+disposable room selecting 200cc and reaching race/results. Physical-device
+playback/layout remains unverified. A playable preview was delivered in chat.
+
+## Animated speed choices: deployment 61
 
 Deployed at 2026-12-01 05:01 UTC under automatic-deployment authorization.
 PAGES_REF is `c1fa78f95e4dc2d5499e8f22af71ea822b83fd47`.

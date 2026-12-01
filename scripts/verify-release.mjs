@@ -39,8 +39,9 @@ try{
  console.log('PASS live volleyball: settings, asset-readiness protocol, human/three bots, countdown, authoritative movement, stale input stop, results and menu');
  host.send({t:'pick',game:'kart'});host.send({t:'start'});await wait(()=>tv.state.s.g?.kind==='kart','kart setup');
  assert.deepEqual(tv.state.s.g.lists.speeds.map(s=>s.name),['50cc','100cc','150cc','200cc'],'live speed menu names');
- for(let i=0;i<10&&tv.state.s.g.phase==='menu';i++){const before=JSON.stringify(tv.state.s.g),g=tv.state.s.g;if(g.step==='rules')host.send({t:'kmenu',a:'go'});else if(g.step==='driver')host.send({t:'kmenu',a:'start'});else tv.send({t:'tv:key',k:'ok'});await wait(()=>JSON.stringify(tv.state.s.g)!==before,'kart menu advances');}
+ for(let i=0;i<10&&tv.state.s.g.phase==='menu';i++){const before=JSON.stringify(tv.state.s.g),g=tv.state.s.g;if(g.step==='rules')host.send({t:'kmenu',a:'go'});else if(g.step==='driver')host.send({t:'kmenu',a:'start'});else if(g.step==='speed')host.send({t:'kmenu',a:'choose',v:'200cc'});else tv.send({t:'tv:key',k:'ok'});await wait(()=>JSON.stringify(tv.state.s.g)!==before,'kart menu advances');}
  assert.equal(tv.state.s.g.phase,'race');const raceId=tv.state.s.g.raceId,id=host.state.you.id;
+ assert.equal(tv.state.s.g.speed,'200cc','200cc class reaches race start');
  host.send({t:'kin',raceId,seq:1,s:.6,g:true,b:false,d:false,i:false});await wait(()=>tv.messages.some(m=>m.t==='kin'&&m.p===id&&m.seq===1),'live steering relay');
  tv.send({t:'tv:game',k:'hud',raceId,list:[{p:id,item:'green',n:2,reserve:'banana',wrongWay:true}]});await wait(()=>host.messages.some(m=>m.t==='khud'&&m.h.reserve==='banana'&&m.h.wrongWay),'reserve item and wrong-way controller HUD');
  tv.send({t:'tv:game',k:'hud',raceId,list:[{p:id,item:'green',n:2,reserve:'banana',wrongWay:false}]});await wait(()=>host.messages.findLast(m=>m.t==='khud')?.h.wrongWay===false,'wrong-way warning clears');
