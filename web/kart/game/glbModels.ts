@@ -2,9 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Sculpted 3D GLB models available under public/models/ (TRELLIS.2 + Blender 5.3.0).
-export const DRIVER_GLBS = new Set<string>([
-  'mario', 'luigi', 'peach', 'daisy', 'yoshi', 'toad', 'bowser', 'donkeykong',
-]);
+export const DRIVER_GLBS = new Set<string>(['mario', 'luigi', 'peach']);
 const TOPPER_TO_DRIVER: Record<string, string> = {
   cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy',
   horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong',
