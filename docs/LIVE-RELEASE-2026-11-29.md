@@ -1,6 +1,31 @@
 # Verified live controller release
 
-## Wrong-way audio: current deployment 59
+## Animated game menu previews: current deployment 60
+
+Deployed at 2026-12-01 04:52 UTC under Bryan's automatic-deployment instruction.
+PAGES_REF is `4dc5a89d9eb4616ccf22bc933bfca207e581dce3`;
+MENU_REF is `e8d8fab5734e70bc263aa043f7cfdfbed4d4e44e`.
+Game bundles remain pinned to `9d5faa487203f56f2e4791d66d7483928d8f3254`.
+
+Original silent Blender-rendered three-second films now play on game-card hover,
+phone selection/keyboard focus, and TV remote selection. Poker deals a royal
+flush and moves chips; Kario Mart animates the existing exported kart meshes and
+road; Bolleyvall uses the existing rigged athlete assets for a jump/spike/bounce.
+The films are offline menu artwork, not gameplay recordings or new game models.
+Only one movie plays per menu surface. Other clips load lazily; game transitions,
+hidden pages, reduced motion and playback failures preserve the original covers.
+Roster updates retain the DOM so films and keyboard focus do not reset.
+
+Files are 70,867 / 192,442 / 80,729 bytes (poker/kart/volley), H.264 at 480x270,
+20 FPS. The asset route now supports video MIME and single byte ranges, including
+Safari's initial two-byte request and suffix requests. Native decoded frames
+were inspected. Menu lifecycle/selection/error/motion fixtures, asset/range/cache
+tests, party UI/flow, phone test and build passed. Verified live exact pages and
+movie bytes/ranges plus disposable poker, volleyball and kart game sessions.
+Physical TV/phone/browser playback remains unverified. The Neon edge omits
+Content-Length for HEAD; GET/range integrity is independently checked.
+
+## Wrong-way audio: deployment 59
 
 Deployed at 2026-12-01 02:25 UTC after Bryan explicitly requested automatic
 deployment of completed changes. PAGES_REF is

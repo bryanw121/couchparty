@@ -16,7 +16,10 @@ for(const game of ['poker','kart','volley']){
  const r=await fetch(url);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'video/mp4');assert.equal(hash(Buffer.from(await r.arrayBuffer())),hash(expected));
  const range=await fetch(url,{headers:{range:'bytes=0-1'}});assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),'bytes 0-1/'+expected.length);assert.deepEqual(Buffer.from(await range.arrayBuffer()),expected.subarray(0,2));
  const tail=await fetch(url,{headers:{range:'bytes=-8'}});assert.equal(tail.status,206);assert.deepEqual(Buffer.from(await tail.arrayBuffer()),expected.subarray(-8));
- const head=await fetch(url,{method:'HEAD'});assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),String(expected.length));
+ const head=await fetch(url,{method:'HEAD'});assert.equal(head.status,200);assert.equal(head.headers.get('content-type'),'video/mp4');assert.equal(head.headers.get('accept-ranges'),'bytes');
+ // The Neon edge omits Content-Length on HEAD, which HTTP permits. GET/range
+ // integrity above verifies the actual length and every byte independently.
+ if(head.headers.has('content-length'))assert.equal(head.headers.get('content-length'),String(expected.length));
  console.log('PASS live',game,'film bytes, MIME, Safari byte ranges and HEAD');
 }
 console.log('PASS exact live TV/phone pages and pinned preview source; physical browser/TV playback not measured');

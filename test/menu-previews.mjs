@@ -39,7 +39,7 @@ const data=Buffer.from('0123456789'),request=(range,method='GET')=>new Request('
 for(const [range,status,body] of [[null,200,'0123456789'],['bytes=0-1',206,'01'],['bytes=5-',206,'56789'],['bytes=-3',206,'789'],['bytes=8-100',206,'89'],['bytes=10-',416,''],['bytes=5-2',416,''],['bytes=-0',416,''],['bytes=0-1,4-5',416,'']]){
  const r=menuVideoResponse(data,request(range),'public');assert.equal(r.status,status,range);assert.equal(await r.text(),body);assert.equal(r.headers.get('accept-ranges'),'bytes');
 }
-assert.equal(await menuVideoResponse(data,request('bytes=0-1','HEAD'),'public').text(),'');
+const localHead=menuVideoResponse(data,request('bytes=0-1','HEAD'),'public');assert.equal(localHead.headers.get('content-length'),'2');assert.equal(await localHead.text(),'');
 for(const game of ['poker','kart','volley']){assert.equal(assetType('public/menu-previews/'+game+'.mp4'),'video/mp4');const bytes=fs.readFileSync('public/menu-previews/'+game+'.mp4');assert.ok(bytes.includes(Buffer.from('ftyp')));assert.ok(bytes.length<1500000,'small menu download');}
 assert.equal(assetType('public/menu-previews/other.mp4'),null);
 const original=globalThis.fetch;let fetched=0;try{
