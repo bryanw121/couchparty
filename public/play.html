@@ -94,6 +94,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 .kmh .t,.kmcard .n,.kmbig,.kpad{font-family:"Arial Black","Space Grotesk",Arial,sans-serif;letter-spacing:.025em}.kmh .t{color:#fff;text-shadow:0 3px 0 #244675;text-transform:uppercase}.kmcard.sel{box-shadow:0 0 0 2px #ffc83d44,inset 0 2px 0 #ffffff22}.kmbig:not(.alt){box-shadow:0 4px 0 #976110,inset 0 2px 0 #fff6b1;text-shadow:0 1px 0 #ffffff44;transition:transform .12s,box-shadow .12s}.kmbig:active{transform:translateY(2px);box-shadow:0 2px 0 #976110}.kpad{text-shadow:0 1px 0 #ffffff55}.kmcard .d,.kmwait{line-height:1.4}@media(prefers-reduced-motion:reduce){.kmbig,.kmcard,.kpad{transition:none!important;animation:none!important}}
 
 /*PARTY_THEME_CSS*/
+/*MENU_PREVIEWS_CSS*/
 /*ROOM_ROSTER_CSS*/
 </style>
 </head>
@@ -187,6 +188,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 </div>
 
 <script>
+/*MENU_PREVIEWS_JS*/
 /*KART_ART*/
 
 const COLORS = ['#FFC83D', '#5EE6C8', '#8FB4FF', '#FF9F6B', '#FF7AB6', '#B79CFF', '#9BE36B', '#F4F5FA'];
@@ -205,7 +207,7 @@ $('room').value = (params.get('room') || store.get('cp_room') || '').toUpperCase
 $('name').value = store.get('cp_name') || (testing ? 'You' : '');
 if ($('room').value && !$('name').value) setTimeout(() => $('name').focus(), 50);
 
-function show(id) { if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
+function show(id) { if(id!=='lobby')CPMenuPreviews.stop();if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
 const networkHealth=window.CPNetworkHealth?window.CPNetworkHealth():null;
 window.CPKartDirectPhone=window.CPDirectKart?window.CPDirectKart.phone({signal:send,status:value=>networkHealth?.control(value)}):null;
 window.addEventListener('pagehide',()=>window.CPKartDirectPhone?.stop());
@@ -711,8 +713,9 @@ function renderLobby() {
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';
   $('startBtn').style.display = YOU.isHost ? 'block' : 'none';
+  if(!YOU.isHost)CPMenuPreviews.stop();
   if (YOU.isHost) {
-    $('gameOpts').innerHTML = S.games.map((g) => { const gi = KA.info(g.id); return `<button class="gameopt" data-g="${g.id}" aria-pressed="${g.id === S.selected}"><span class="pic">${KA.game(g.id)}</span><span data-g="${g.id}"><b data-g="${g.id}">${g.name}</b><span class="muted" data-g="${g.id}">${gi.tag || g.blurb} · ${gi.players || `${g.min}–${g.max} players`}</span></span></button>`; }).join('');
+    CPMenuPreviews.render($('gameOpts'),S.games.map((g) => { const gi = KA.info(g.id); return `<button class="gameopt" data-g="${g.id}" data-preview-game="${g.id}"><span class="pic">${KA.game(g.id)}</span><span data-g="${g.id}"><b data-g="${g.id}">${g.name}</b><span class="muted" data-g="${g.id}">${gi.tag || g.blurb} · ${gi.players || `${g.min}–${g.max} players`}</span></span></button>`; }).join(''),S.selected,!setup);
     const st = S.settings && S.settings[game.id];
     $('tableOpts').hidden = !setup;
     $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>

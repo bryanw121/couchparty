@@ -10,8 +10,9 @@ fs.mkdirSync('dist', { recursive: true });
 await build({entryPoints:{'volley-view':'web/volley-view.js','volley-controller':'web/volley-controller.js','poker-celebrations':'web/poker-celebrations.js'},bundle:true,minify:true,legalComments:'none',platform:'browser',target:'es2018',format:'iife',outdir:'web-dist'});
 // The 3D kart game loads from the public repo at a pinned commit (web-dist/KART_REF), so TVs never get a stale cached copy.
 const kartArt = fs.readFileSync('public/kart-art.js', 'utf8').replace('/*KART_PORTRAITS*/', () => fs.readFileSync('public/kart-portraits.js', 'utf8')).replace('/*KART_ITEMS*/', () => 'var KART_ITEMS = ' + fs.readFileSync('public/kart-items.json', 'utf8') + ';').replace('/*KART_COURSES*/', () => fs.readFileSync('public/kart-courses.js', 'utf8'));
-const inc = (html) => decoratePage(html.replace('/*KART_ART*/', () => kartArt));
+const inc = (html) => decoratePage(html.replace('/*KART_ART*/', () => kartArt)).replaceAll('__MENU_REF__',menuRef);
 const kartRef = (process.env.KART_REF || (fs.existsSync('web-dist/KART_REF') ? fs.readFileSync('web-dist/KART_REF', 'utf8') : 'main')).trim();
+const menuRef = (fs.existsSync('web-dist/MENU_REF') ? fs.readFileSync('web-dist/MENU_REF','utf8') : kartRef).trim();
 fs.writeFileSync('dist/tv.html', mini(inc(fs.readFileSync('public/tv.html', 'utf8')).replace('__KART_REF__', kartRef).replace('__MUSIC_REF__', kartRef), 'es5'));
 fs.writeFileSync('dist/play.html', mini(inc(fs.readFileSync('public/play.html', 'utf8')), 'es2018'));
 fs.writeFileSync('dist/kart-art-review.html',mini(inc(fs.readFileSync('public/kart-art-review.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));

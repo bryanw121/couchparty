@@ -74,9 +74,10 @@ var KA = (function () {
   }
   // Lobby pictures for each game (original art)
   function game(id) {
-    if (id === 'volley') return '<img alt="Beach volleyball court and players" src="__VOLLEY_ART__" style="width:100%;height:100%;object-fit:cover">';
-    if (id === 'poker') return '<img alt="Poker cards and chips" src="__POKER_NIGHT_ART__" style="width:100%;height:100%;object-fit:cover">';
-    return '<img alt="Mario, Luigi and Peach racing in their 3D karts" src="__KART_COVER_ART__" style="width:100%;height:100%;object-fit:cover">';
+    var cover=id==='volley'?'__VOLLEY_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
+    var alt=id==='volley'?'Beach volleyball court and players':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
+    var kind=id==='volley'?'volley':id==='poker'?'poker':'kart';
+    return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref=__MENU_REF__"></video></span>';
   }
   var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'} };
   return { item: item, driver: driver, mode: mode, speed: speed, course: course, bars: bars, game: game, info: function (id) { return GAMEINFO[id] || { tag: '', players: '' }; } };

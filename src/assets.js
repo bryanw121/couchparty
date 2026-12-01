@@ -26,6 +26,7 @@ function cachePut(key, entry) {
 }
 
 export function assetType(path) {
+  if(/^public\/menu-previews\/(?:poker|kart|volley)\.mp4$/.test(path))return 'video/mp4';
   if(/^public\/volley-assets\/(?:anime-)?athlete-(?:male|female)\.glb$/.test(path))return 'model/gltf-binary';
   return ['web-dist/kart.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/poker-celebrations.js'].includes(path)
     ? 'text/javascript; charset=utf-8'
@@ -35,6 +36,23 @@ export function assetType(path) {
       : /^public\/models\/(?:drivers|karts|items|courses)\/[a-z0-9_-]+\.glb$/.test(path) ? 'model/gltf-binary'
       : /^public\/textures\/[a-z0-9_-]+\.jpg$/.test(path) ? 'image/jpeg'
       : /^public\/textures\/[a-z0-9_-]+\.png$/.test(path) ? 'image/png' : null;
+}
+// Safari requests byte ranges before it will play an inline MP4.
+export function menuVideoResponse(raw,request,cacheControl) {
+  const headers={'content-type':'video/mp4','accept-ranges':'bytes','cache-control':cacheControl,'x-content-type-options':'nosniff'};
+  const size=raw.byteLength,range=request?.headers?.get('range');
+  const head=request?.method==='HEAD';
+  if(range){
+    const match=/^bytes=(\d*)-(\d*)$/.exec(range);
+    let start=match&&match[1]?Number(match[1]):0,end=match&&match[2]?Number(match[2]):size-1;
+    if(match&&!match[1]&&match[2]){start=Math.max(0,size-Number(match[2]));end=size-1;}
+    if(!match||(!match[1]&&!match[2])||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=size||end<start||(!match[1]&&Number(match[2])===0)){
+      return new Response(null,{status:416,headers:{...headers,'content-range':'bytes */'+size}});
+    }
+    end=Math.min(end,size-1);headers['content-range']='bytes '+start+'-'+end+'/'+size;headers['content-length']=String(end-start+1);
+    return new Response(head?null:raw.subarray(start,end+1),{status:206,headers});
+  }
+  headers['content-length']=String(size);return new Response(head?null:raw,{headers});
 }
 export async function gameAsset(url, request) {
   const path = url.pathname.slice('/game-assets/'.length);
@@ -50,6 +68,7 @@ export async function gameAsset(url, request) {
     const entry = assetCache.get(cacheKey);
     assetCache.delete(cacheKey);
     assetCache.set(cacheKey, entry);
+    if(type==='video/mp4')return menuVideoResponse(entry.raw,request,'public, max-age=31536000, immutable');
     if (acceptsGzip && isCompressible(type) && entry.raw.byteLength >= 1024) {
       if (!entry.gz) {
         entry.gz = gzipSync(entry.raw, { level: 6 });
@@ -74,6 +93,12 @@ export async function gameAsset(url, request) {
 
   const upstream = await fetch('https://raw.githubusercontent.com/bryanw121/couchparty/' + ref + '/' + path);
   if (!upstream.ok) return new Response('Asset temporarily unavailable', { status: 502 });
+
+  if(type==='video/mp4'){
+    const raw=Buffer.from(await upstream.arrayBuffer());
+    if(pinned&&raw.byteLength<=MAX_ASSET_CACHE_BYTES/2)cachePut(cacheKey,{raw,gz:null,size:raw.byteLength});
+    return menuVideoResponse(raw,request,pinned?'public, max-age=31536000, immutable':'public, max-age=60');
+  }
 
   if (!pinned) {
     return new Response(upstream.body, { headers: {

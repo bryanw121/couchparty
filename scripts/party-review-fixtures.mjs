@@ -18,6 +18,8 @@ export function page(surface,search=''){
   const dom=new JSDOM(html,{url:'https://review.invalid/'+(surface==='play'?'play':'tv')+search,runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:console});
   const w=dom.window;w.setTimeout=w.setInterval=()=>1;w.clearTimeout=w.clearInterval=()=>{};
   w.Audio=class{constructor(){this.paused=true;this.volume=1;}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}load(){}addEventListener(){}};
+  w.HTMLMediaElement.prototype.play=function(){this._reviewPlaying=true;this.dispatchEvent(new w.Event('playing'));return Promise.resolve();};
+  w.HTMLMediaElement.prototype.pause=function(){this._reviewPlaying=false;};
   const sockets=[];w.WebSocket=class{readyState=1;constructor(){sockets.push(this);}send(){}close(){}addEventListener(){}};
   w.KART_ITEMS={};w.KART_COURSES={};w.KART_PORTRAITS={};
   let code=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];

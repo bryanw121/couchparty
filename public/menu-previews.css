@@ -1,0 +1,10 @@
+/* Preserve the original covers until the selected film has decoded a frame. */
+.cp-menu-art{display:block;position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;background:#142438}
+.cp-menu-art>img,.cp-menu-art>video{display:block;width:100%;height:100%;object-fit:cover}
+.cp-menu-art>video{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .22s ease}
+.cp-menu-art>video.is-playing{opacity:1}
+.cp-menu-art:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 1px #ffffff18;background:linear-gradient(0deg,#07182922,transparent 40%)}
+.tv-surface .tile{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.tv-surface .tile:hover,.tv-surface .tile:focus-visible{border-color:var(--party-mint);transform:translateY(-.15rem)}
+.tv-surface .tile:focus-visible{outline:.12rem solid var(--party-gold);outline-offset:.18rem}
+@media(prefers-reduced-motion:reduce){.cp-menu-art>video{display:none}.tv-surface .tile{transition:none;transform:none!important}}

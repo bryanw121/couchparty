@@ -140,6 +140,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 .lb .pts { font-size: 1.4rem; font-weight: 800; }
 .klogo,.ktitle,.kcard .n{font-family:"Arial Black","Space Grotesk",Arial,sans-serif}.ktitle{letter-spacing:.035em;text-transform:uppercase;-webkit-text-stroke:.06rem #122345;paint-order:stroke fill;text-shadow:.06rem .15rem 0 #244675,0 .3rem .6rem #0005}.ksteps span.on{box-shadow:inset 0 .12rem 0 #fff6b1,0 .18rem 0 #976110}@media(prefers-reduced-motion:reduce){#kmenu:before,.kcard,.kvotes i{animation:none!important;transition:none!important}}
 /*PARTY_THEME_CSS*/
+/*MENU_PREVIEWS_CSS*/
 /*CONTROLLER_FULLSCREEN_CSS*/
 </style>
 </head>
@@ -218,6 +219,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 <div id="status"></div>
 
 <script>
+/*MENU_PREVIEWS_JS*/
 /*KART_ART*/
 
 (function () {
@@ -230,6 +232,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function show(id) {
+    if(id!=='lobby')CPMenuPreviews.stop();
     if (id !== 'poker') { stopCelebration(); if(CELE)CELE.key=''; }
     var s = document.querySelectorAll('.screen');
     for (var i = 0; i < s.length; i++) s[i].className = 'screen' + (s[i].id === id ? ' on' : '');
@@ -617,9 +620,9 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       var g = s.games[i];
       var st = s.settings && s.settings[g.id];
       var gi = KA.info(g.id);
-      html += '<div class="tile' + (g.id === s.selected ? ' sel' : '') + '"><div class="pic">' + KA.game(g.id) + '</div><div class="t">' + esc(g.name) + '</div><div class="b muted">' + esc(gi.tag || g.blurb) + ' · ' + esc(gi.players || (g.min + '–' + g.max + ' players')) + '</div></div>';
+      html += '<div class="tile" data-preview-game="'+g.id+'"><div class="pic">' + KA.game(g.id) + '</div><div class="t">' + esc(g.name) + '</div><div class="b muted">' + esc(gi.tag || g.blurb) + ' · ' + esc(gi.players || (g.min + '–' + g.max + ' players')) + '</div></div>';
     }
-    $('tiles').innerHTML = html;
+    CPMenuPreviews.render($('tiles'),html,s.selected,true);
     html = '';
     for (i = 0; i < s.players.length; i++) {
       var p = s.players[i];

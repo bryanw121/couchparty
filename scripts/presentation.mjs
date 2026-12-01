@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 const root=new URL('../public/',import.meta.url);
 export function decoratePage(html){
+  if(html.includes('/*MENU_PREVIEWS_JS*/'))html=html.replace('/*MENU_PREVIEWS_JS*/',()=>fs.readFileSync(new URL('menu-previews.js',root),'utf8'));
+  html=html.replace('/*MENU_PREVIEWS_CSS*/',()=>fs.readFileSync(new URL('menu-previews.css',root),'utf8'));
   if(html.includes('id="roomRoster"'))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('room-roster.js',root),'utf8'));
   if(html.includes('new WebSocket('))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('network-health.js',root),'utf8')+fs.readFileSync(new URL('direct-kart.js',root),'utf8'));
   if(html.includes('data-controller-fullscreen'))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('controller-fullscreen.js',root),'utf8'));
