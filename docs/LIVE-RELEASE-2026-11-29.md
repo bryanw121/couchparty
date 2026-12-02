@@ -1,6 +1,32 @@
 # Verified live controller release
 
-## Phone join recovery: current deployment 65
+## Safari join compatibility: current deployment 67
+
+Deployed at 2026-12-02 00:54 UTC (December 1 in Chicago). PAGES_REF is
+`1a09aefcded0acfe4c20cf0ede865fb19e7cfa96`; function source is
+`9fa1eeb`. KART_REF and MENU_REF remain
+`ff881166778f400e52781b4285c7352227ca7ef8`.
+
+Bryan reported Safari kept Join disabled. Tests established that joining works
+with cookies and both storage APIs denied. Reproduced an older-Safari failure:
+the optional player roster's unsupported `replaceChildren` call threw after a
+successful server join, before the lobby opened. The code now uses compatible
+child removal, isolates optional roster failures, tolerates blocked history
+updates and only clears the connection deadline after usable state rendering.
+Join shows explicit progress and recovers to an actionable error if rendering
+fails. This reproduces a matching failure condition, not a physical-device
+diagnosis of Bryan's browser version.
+
+Deployment 66 reported completed but repeatedly served the prior phone page.
+Deployment 67 adds a public `x-couchparty-pages` response header; the runtime pin
+and exact page bytes now match the intended commit. The published phone form
+reached a fresh live room with older Safari APIs, denied storage/history/audio
+and Safari-style request headers in the DOM/network fixture. Page hashes, all
+six retained movie bytes/ranges, roster/phone-test fixtures and the build passed.
+Physical Safari touch inspection remains outstanding. Pending poker/volleyball
+feature changes remain outside this deployment.
+
+## Phone join recovery: deployment 65
 
 Deployed at 2026-12-02 00:45 UTC (December 1 in Chicago) as a focused repair
 after Bryan reported that Join did nothing. PAGES_REF is
