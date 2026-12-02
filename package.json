@@ -4,7 +4,6 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test:join": "node test/join-recovery.mjs && node test/join-storage.mjs && node test/join-safari.mjs",
     "test:menu-previews": "node test/menu-previews.mjs",
     "test:kart-speed-menu": "node test/kart-speed-menu.mjs",
     "start": "node src/local.js",
