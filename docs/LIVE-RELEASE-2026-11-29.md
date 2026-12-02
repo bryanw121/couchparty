@@ -1,6 +1,49 @@
 # Verified live controller release
 
-## Poker setup and volleyball music/results: current deployment 68
+## Manual serves, race completion and map collisions: current deployment 71
+
+Deployed with Bryan's explicit "Okay deploy" approval at 2026-12-02 04:46 UTC
+(December 1 in Chicago). PAGES_REF is
+`0ccfd8b57c7089113c6132c49765eb05149d3fc2`; KART_REF is
+`baee1940ea3773725e81c5c871dbf5f824e82d13`; MENU_REF remains
+`ff881166778f400e52781b4285c7352227ca7ef8`.
+
+Human volleyball servers now wait for an explicit fresh SERVE press; other
+players see WAIT, bots serve automatically, and reconnect/disconnect transitions
+reject stale serve inputs. Match music continues while waiting. Kario Mart
+waits for every human racer to finish instead of ending 25 seconds after the
+first finisher. Times and finishing order remain stable; the host may still
+explicitly end an abandoned race.
+
+Karts now follow the rendered terrain and road triangles, including during
+spin recovery, rather than following the road height while underground in
+off-road hills. Registered sponsor panels, tree trunks, grandstand supports and
+procedural building boxes use spatially indexed swept collision bounds;
+rotated bounds preserve open corners, airborne racers clear low obstacles,
+and contacts preserve tangential movement. Tree placement avoids shortcuts.
+Ramp support applies when slow, stationary or reversing; speed only gates
+takeoff, rather than whether the ramp exists.
+
+Preflight discovered newer live deployment 70 and origin/main artwork commits.
+Merged origin/main through `6f27efc` to preserve Daisy/Yoshi portraits and models,
+eight biome landmark GLBs and ten PBR item GLBs. Existing Mario/Luigi/Peach
+weighted steering rigs remain; Daisy/Yoshi do not require those older rigs.
+The original development checkout was left untouched.
+
+Checks passed: four-map rendered-triangle ray intersections (2,910 samples),
+ground/spin/ramp contact, swept/rotated collisions, open driving lanes and
+shortcut centers; 2/3/4-human race completion; driving, spin, shortcut, race
+features, steering rig/loading, full volleyball coverage and Safari join
+regressions. The HTTP/WebSocket checks passed with loopback access. Builds and
+diff checks passed. Live exact page hashes/runtime header, gameplay bundle
+bytes, 23 driver/map/item GLBs, music, six menu films and Safari ranges passed.
+Disposable live-room poker, manual volleyball serving/movement/stale-input
+recovery/results and Kario Mart steering/HUD/exit passed. The published Join
+form reached a new room with simulated older Safari and denied storage/history.
+Physical device rendering/playback was not tested. Collision preview is a
+terrain diagnostic, not a gameplay screenshot.
+
+## Poker setup and volleyball music/results: deployment 68
 
 Deployed with Bryan's explicit approval at 2026-12-02 00:58 UTC (December 1 in
 Chicago). PAGES_REF is `142e67ebc57175e7e008041dfff75fb13a3f99cd`;
