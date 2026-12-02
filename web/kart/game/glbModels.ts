@@ -8,7 +8,9 @@ const TOPPER_TO_DRIVER: Record<string, string> = {
   horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong',
 };
 export const KART_GLBS = new Set<string>([]);
-export const ITEM_GLBS = new Set<string>([]);
+export const ITEM_GLBS = new Set<string>([
+  'box', 'boost', 'golden', 'green', 'red', 'blue', 'banana', 'star', 'bomb', 'ride',
+]);
 
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<THREE.Group>>();
@@ -149,14 +151,26 @@ export function preloadCourseAssets(courseId: string, driverTopper?: string): Pr
     glbs.add('public/models/courses/hot_air_balloon.glb');
     glbs.add('public/models/courses/peach_castle.glb');
     glbs.add('public/models/courses/windmill.glb');
+    glbs.add('public/models/courses/grandstand.glb');
   } else if (courseId === 'sunset') {
     glbs.add('public/models/courses/tree_palm.glb');
     glbs.add('public/models/courses/hot_air_balloon.glb');
+    glbs.add('public/models/courses/lighthouse.glb');
+    glbs.add('public/models/courses/sailboat.glb');
+    glbs.add('public/models/courses/beach_umbrella.glb');
   } else if (courseId === 'frosty') {
     glbs.add('public/models/courses/tree_pine_snow.glb');
     glbs.add('public/models/courses/hot_air_balloon.glb');
+    glbs.add('public/models/courses/ski_chalet.glb');
+    glbs.add('public/models/courses/snowman.glb');
+    glbs.add('public/models/courses/ice_crystal.glb');
   } else if (courseId === 'neon') {
     glbs.add('public/models/courses/neon_skyscraper.glb');
+    glbs.add('public/models/courses/neon_arch.glb');
+  }
+  // Preload core item GLBs so item boxes & throws are instant
+  for (const item of ['box', 'boost', 'green', 'red', 'banana', 'star']) {
+    glbs.add(`public/models/items/${item}.glb`);
   }
 
   // Kick off PBR texture loads into texCache
@@ -203,6 +217,25 @@ export function attachDriverGlb(
     .catch(() => {
       // Keep fallback mesh visible if network/asset load fails.
     });
+}
+
+/**
+ * In the browser, asynchronously swaps a procedural item mesh with its sculpted Blender PBR GLB.
+ */
+export function attachItemGlb(group: THREE.Group, kind: string) {
+  if (typeof window === 'undefined' || !ITEM_GLBS.has(kind)) return;
+  loadCachedGlb(`public/models/items/${kind}.glb`)
+    .then((model) => {
+      const existing = [...group.children];
+      for (const child of existing) {
+        if (child.name !== 'flame') child.visible = false;
+      }
+      model.name = `glb-item-${kind}`;
+      model.position.y = kind === 'banana' ? 0.25 : 0.56;
+      if (kind === 'box') model.scale.setScalar(1.05);
+      group.add(model);
+    })
+    .catch(() => {});
 }
 
 const texLoader = new THREE.TextureLoader();
@@ -469,5 +502,127 @@ export function upgradeCourseWithBlenderGlbs(
       }
       sceneryGroup.add(tufts, flowers);
     }
+
+    // Racing grandstand bleachers flanking the start/finish straight
+    if (trackPoints.length > 20) {
+      loadRawCachedGlb('public/models/courses/grandstand.glb')
+        .then((template) => {
+          const transforms: InstanceTransform[] = [];
+          for (const [frac, side] of [[0.03, 1], [0.96, -1]] as Array<[number, number]>) {
+            const p = trackPoints[Math.floor(frac * trackPoints.length) % trackPoints.length];
+            const yaw = Math.atan2(p.tangentX, p.tangentZ);
+            transforms.push({
+              pos: new THREE.Vector3(p.x + p.normalX * (roadWidth / 2 + 12.5) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 12.5) * side),
+              scale: 1.05,
+              rotY: yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2),
+            });
+          }
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-grandstands');
+        })
+        .catch(() => {});
+    }
+  }
+
+  // Sunshine Harbor: coastal lighthouse, floating sailboats, and instanced beach umbrellas
+  if (courseId === 'sunset') {
+    loadCachedGlb('public/models/courses/lighthouse.glb')
+      .then((lh) => {
+        lh.name = 'blender-lighthouse';
+        lh.position.set(118, 2.0, -112);
+        lh.scale.setScalar(1.35);
+        sceneryGroup.add(lh);
+      })
+      .catch(() => {});
+    loadRawCachedGlb('public/models/courses/sailboat.glb')
+      .then((template) => {
+        const boats: InstanceTransform[] = [
+          { pos: new THREE.Vector3(165, -0.5, -55), scale: 1.8, rotY: 0.7 },
+          { pos: new THREE.Vector3(178, -0.5, 42), scale: 1.5, rotY: 2.1 },
+          { pos: new THREE.Vector3(-155, -0.5, -95), scale: 1.7, rotY: -0.9 },
+        ];
+        addInstancedGlb(sceneryGroup, template, boats, 'instanced-sailboats');
+      })
+      .catch(() => {});
+    if (trackPoints.length > 20) {
+      loadRawCachedGlb('public/models/courses/beach_umbrella.glb')
+        .then((template) => {
+          const transforms: InstanceTransform[] = [];
+          for (let i = 0; i < 10; i++) {
+            const p = trackPoints[Math.floor(((i + 0.5) / 10) * trackPoints.length) % trackPoints.length];
+            const side = i % 2 === 0 ? 1 : -1;
+            transforms.push({
+              pos: new THREE.Vector3(p.x + p.normalX * (roadWidth / 2 + 9.5) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 9.5) * side),
+              scale: 1.15,
+              rotY: i * 1.1,
+            });
+          }
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-umbrellas');
+        })
+        .catch(() => {});
+    }
+  }
+
+  // Snowbell Village: cozy lit ski chalets, cheerful snowmen, and glowing ice crystal clusters
+  if (courseId === 'frosty') {
+    loadRawCachedGlb('public/models/courses/ski_chalet.glb')
+      .then((template) => {
+        const chalets: InstanceTransform[] = [
+          { pos: new THREE.Vector3(-85, 2.5, -98), scale: 1.45, rotY: 0.6 },
+          { pos: new THREE.Vector3(96, 2.0, -76), scale: 1.35, rotY: -1.1 },
+          { pos: new THREE.Vector3(82, 2.0, 105), scale: 1.4, rotY: 2.4 },
+        ];
+        addInstancedGlb(sceneryGroup, template, chalets, 'instanced-chalets');
+      })
+      .catch(() => {});
+    if (trackPoints.length > 20) {
+      loadRawCachedGlb('public/models/courses/snowman.glb')
+        .then((template) => {
+          const transforms: InstanceTransform[] = [];
+          for (let i = 0; i < 8; i++) {
+            const p = trackPoints[Math.floor(((i + 0.3) / 8) * trackPoints.length) % trackPoints.length];
+            const side = i % 2 === 0 ? 1 : -1;
+            transforms.push({
+              pos: new THREE.Vector3(p.x + p.normalX * (roadWidth / 2 + 8.5) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 8.5) * side),
+              scale: 0.95,
+              rotY: Math.atan2(-p.normalX * side, -p.normalZ * side),
+            });
+          }
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-snowmen');
+        })
+        .catch(() => {});
+      loadRawCachedGlb('public/models/courses/ice_crystal.glb')
+        .then((template) => {
+          const transforms: InstanceTransform[] = [];
+          for (let i = 0; i < 12; i++) {
+            const p = trackPoints[Math.floor(((i + 0.65) / 12) * trackPoints.length) % trackPoints.length];
+            const side = i % 2 === 0 ? -1 : 1;
+            transforms.push({
+              pos: new THREE.Vector3(p.x + p.normalX * (roadWidth / 2 + 11.5) * side, p.y, p.z + p.normalZ * (roadWidth / 2 + 11.5) * side),
+              scale: 1.1 + (i % 3) * 0.25,
+              rotY: i * 0.9,
+            });
+          }
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-ice-crystals');
+        })
+        .catch(() => {});
+    }
+  }
+
+  // Rainbow Metro: glowing holographic highway light-arches spanning over the track
+  if (courseId === 'neon' && trackPoints.length > 20) {
+    loadRawCachedGlb('public/models/courses/neon_arch.glb')
+      .then((template) => {
+        const transforms: InstanceTransform[] = [];
+        for (const frac of [0.14, 0.30, 0.46, 0.62, 0.78, 0.91]) {
+          const p = trackPoints[Math.floor(frac * trackPoints.length) % trackPoints.length];
+          transforms.push({
+            pos: new THREE.Vector3(p.x, p.y, p.z),
+            scale: 1.0,
+            rotY: Math.atan2(p.tangentX, p.tangentZ),
+          });
+        }
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-neon-arches');
+      })
+      .catch(() => {});
   }
 }

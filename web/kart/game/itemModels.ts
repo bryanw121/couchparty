@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attachItemGlb } from './glbModels';
 import type { ItemKind } from './items';
 import {hasHeroAsset,addHeroAsset} from './heroAssets';
 
@@ -273,5 +274,6 @@ export function createItemModel(kind: ItemKind | 'box'): THREE.Group {
     const mesh = new THREE.Mesh(geo, m);mesh.castShadow = mesh.receiveShadow = true;g.add(mesh);
     pieces.forEach(p => p.dispose());
   }
+  attachItemGlb(g, kind);
   return g;
 }
