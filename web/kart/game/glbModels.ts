@@ -213,7 +213,7 @@ export function attachDriverGlb(
       wrapper.add(model);
       body.add(wrapper);
       const handles=[head.userData.gripWheel,head.userData.gripColumn,head.userData.gripHub] as THREE.Mesh[];
-      if(handles.every(Boolean)){
+      if(handles.every(Boolean)&&['mario','luigi','peach'].includes(who)){
         const old=handles.map(o=>({position:o.position.clone(),quaternion:o.quaternion.clone(),scale:o.scale.clone()}));
         try{
           configureDriverWheel(handles[0],handles[1],handles[2],who);

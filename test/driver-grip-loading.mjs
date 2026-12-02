@@ -24,5 +24,12 @@ const failed=createKartMesh({...config,id:'p3',name:'Luigi',topper:'cat'});gripL
 assert.equal(failed.driverHead.visible,true);assert.equal(failed.steeringWheel.position.y,.64,'failed load retains playable fallback');
 const invalid=createKartMesh({...config,id:'p4',name:'Peach',topper:'bow'});gripLoads.shift().ready({scene:new THREE.Group()});await new Promise(setImmediate);
 assert.equal(invalid.driverHead.visible,true);assert.equal(invalid.steeringWheel.position.y,.64,'invalid skeleton restores wheel transform');assert.equal(invalid.bodyGroup.getObjectByName('peach-glb-driver'),undefined);
+for(const [name,topper]of [['Daisy','bunny'],['Yoshi','horns']]){
+ const added=createKartMesh({...config,id:name,name,topper});
+ gripLoads.shift().ready({scene:new THREE.Group()});await new Promise(setImmediate);
+ assert.equal(added.driverHead.visible,false,name+' keeps its newly deployed model without requiring the three older steering rigs');
+ assert.ok(added.driverHead.userData.glbDriver);
+ assert.equal(added.driverHead.userData.steeringGrip,undefined);
+}
 console.log('PASS actual asynchronous driver attachment, delayed/failing/invalid assets, cockpit restoration and independent multiplayer grip rigs');
 delete globalThis.window;delete globalThis.document;
