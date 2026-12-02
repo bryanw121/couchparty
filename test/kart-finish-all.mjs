@@ -4,6 +4,9 @@ import {createCanvas} from '@napi-rs/canvas';
 await build({stdin:{contents:"export {CouchEngine} from './web/kart/game/couchEngine';export {createKartMesh} from './web/kart/game/kartModel';export {soundEngine} from './web/kart/game/audio';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',packages:'external',outfile:'dist/kart-finish-all-test.mjs'});
 const {CouchEngine,createKartMesh,soundEngine}=await import('../dist/kart-finish-all-test.mjs');
 const priorDocument=globalThis.document,priorFanfare=soundEngine.playFinishFanfare;globalThis.document={createElement:()=>Object.assign(createCanvas(128,128),{style:{}})};soundEngine.playFinishFanfare=()=>{};
+const held={pad:{steer:1,gas:true,brake:true,drift:true,item:true},itemEdges:[{down:true}],driftTap:true,itemWas:true};
+const pauseEngine=Object.assign(Object.create(CouchEngine.prototype),{paused:false,humans:[{state:{config:{id:'p'}},human:held}],voices:{stop(){}},render(){},music:null});
+pauseEngine.setPaused(true);assert.equal(held.pad.steer,0);assert.equal(held.pad.item,false);assert.equal(held.itemEdges.length,0);assert.equal(held.driftTap,false);pauseEngine.setInput('p',{steer:1,item:true});assert.equal(held.pad.steer,0);pauseEngine.setPaused(false);assert.equal(held.pad.item,false);pauseEngine.setInput('p',{steer:.5});assert.equal(held.pad.steer,.5,'fresh input works after resume without replaying held item edges');
 const idle={throttle:true,brake:false,steerLeft:false,steerRight:false,drift:false,respawn:false,cameraToggle:false};
 try{for(const count of [2,3,4]){
  const racers=Array.from({length:count},(_,i)=>{

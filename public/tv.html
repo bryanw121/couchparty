@@ -311,6 +311,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   var musicFade = null, musicCurrent = null;
   var kartCelebrating = false, victoryRaceId = null;
   function musicFor(s) {
+    if(s.paused){for(var name in musicTracks)musicTracks[name].pause();return;}
     var g = s && s.phase !== 'lobby' && s.g;
     var volley=g && g.kind==='volley', volleyResults=s && s.phase==='final' && s.selected==='volley';
     if (!g || g.kind !== 'kart' || g.phase === 'menu' || (g.phase === 'race' && g.raceId !== victoryRaceId)) kartCelebrating = false;
@@ -322,6 +323,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     if (t !== musicWant) { musicWant = t; if (musicOn) music(true); }
   }
   function music(on) {
+    if(on&&S&&S.paused)return;
     if(on&&document.hidden)return;
     // Key presses during a race must not restart menu music over the race score.
     if (on && typeof KART !== 'undefined' && KART.engine && musicWant !== 'kart-victory') return;
@@ -401,8 +403,10 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function sendKey(k) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'tv:key', k: k })); }
 
   /* ---------- Screens ---------- */
+  var gamePause=window.CPGamePause?window.CPGamePause({tv:true,send:gameMsg,reset:function(){if(KART.engine&&S&&S.g&&S.g.racers)S.g.racers.forEach(function(p){KART.engine.setInput(p.id,{steer:0,gas:false,brake:false,drift:false,item:false});});}}):null;
   function render(s) {
     S = s;
+    if(gamePause)gamePause.update(s);
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
@@ -413,6 +417,8 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     else if (s.g && s.g.kind === 'volley') renderVolley(s.g);
     if (!(s.g && s.g.kind === 'kart')) stopKart();
     if (!(s.g && s.g.kind === 'volley')) stopVolley();
+    if(KART.engine)KART.engine.setPaused(!!s.paused);
+    if(!s.paused&&musicOn)music(true);
   }
 
   var volleyFrame=null;
@@ -424,7 +430,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function renderVolley(g){
     show('volley');
     if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Bolleyvall 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
-    volleyFrame.contentWindow.postMessage({t:'volley:state',g:g},location.origin);
+    volleyFrame.contentWindow.postMessage({t:'volley:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
@@ -599,6 +605,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
           gameMsg({ t: 'tv:game', k: 'done', raceId: raceId, order: order });
         }
       });
+      KART.engine.setPaused(!!S.paused);
       KART.hud = setInterval(function () {
         if (KART.engine) gameMsg({ t: 'tv:game', k: 'hud', raceId: raceId, list: KART.engine.hudInfo() });
         var off = window.CouchKart && window.CouchKart.soundOn && !window.CouchKart.soundOn();
@@ -795,7 +802,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     if (tick) clearInterval(tick);
     if (turnSeat) {
       var ends = Date.now() + g.turnEndsIn;
-      var upd = function () { var el = $('pkTimer'); if (el) el.textContent = Math.max(0, Math.ceil((ends - Date.now()) / 1000)) + 's'; };
+      var upd = function () { var el = $('pkTimer'); if (el) el.textContent = Math.max(0, Math.ceil((S&&S.paused?g.turnEndsIn:ends-Date.now()) / 1000)) + 's'; };
       upd(); tick = setInterval(upd, 500);
     }
   }

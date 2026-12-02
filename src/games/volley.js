@@ -10,6 +10,7 @@ export function start(ctx){
   const timer=setInterval(()=>{
     if(stopped)return;
     const now=performance.now(),elapsed=(now-last)/1000;last=now;
+    if(s.paused)return;
     if(s.phase==='loading')return;
     if(elapsed>.6)for(const p of s.players)if(!p.bot)p.lastInput=-100;
     // Timers can run late on TVs/hosts. Accumulate elapsed time into bounded
@@ -31,5 +32,6 @@ export function start(ctx){
     leave(p){const q=s.players.find(q=>q.id===p.id);if(q){q.bot=true;q.previous={};if(s.phase==='serve'&&s.serverId===q.id){s.serveRound++;s.serveRequested=false;s.serveReadyAt=s.time+.9;}}},
     join(p){const q=s.players.find(q=>q.id===p.id);if(q){q.bot=false;q.lastInput=-100;q.input={};q.previous={};if(s.phase==='serve'&&s.serverId===q.id){s.serveRound++;s.serveRequested=false;}}},
     quit(){stop();ctx.end(results());},stop,
+    setPaused(value){s.paused=value;s.serveRequested=false;last=performance.now();accumulator=0;resultsAt=null;for(const p of s.players){p.input={};p.previous={};p.lastInput=-100;p.buffer=0;p.vx=p.vz=0;}},
   };
 }

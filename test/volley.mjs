@@ -11,8 +11,8 @@ advance(s,181);assert.equal(s.phase,'serve');assert.equal(s.serverId,'human');se
 setInput(s,'human',{x:1,z:0});const old=s.players[0].x;advance(s,20);assert.ok(s.players[0].x>old);
 advance(s,50);assert.ok(Math.abs(s.players[0].vx)<.04,'stale touch stops movement');
 const setup=()=>{const m=createMatch([{id:'human'}]);m.phase='rally';m.lastPlayer=null;m.players[0].x=-4;m.players[0].z=0;Object.assign(m.ball,{x:-3.6,y:1.5,z:0,vx:0,vy:0,vz:0});return m;};
-const hit=setup();setInput(hit,'human',{hit:true,ax:.8,az:-.6});step(hit);assert.equal(hit.call,'Pass');assert.ok(hit.ball.vx>0);assert.ok(hit.ball.vz<0);
-const target=landing(hit.ball);assert.ok(Math.abs(target.x-(4.7+.8*3.2))<.05);assert.ok(Math.abs(target.z-(-.6*3.7))<.05,'aim changes the actual landing position');
+const hit=setup();setInput(hit,'human',{hit:true,ax:.8,az:-.6});step(hit);assert.equal(hit.call,'Pass');assert.ok(hit.ball.vx>0);assert.equal(hit.ball.vz,0);
+const target=landing(hit.ball);assert.ok(Math.abs(target.x-4.7)<.05);assert.equal(target.z,0,'player attacks use a clear assisted center target without an aim control');
 const airborne=setup();airborne.players[0].y=.8;airborne.ball.y=2.8;setInput(airborne,'human',{hit:true});step(airborne);assert.equal(airborne.call,'Spike!');assert.ok(airborne.ball.vx>hit.ball.vx);
 const lowAir=setup();lowAir.players[0].y=.8;setInput(lowAir,'human',{hit:true});step(lowAir);assert.equal(lowAir.call,'Pass','a contact below the head must not play an overhead spike');
 const set=setup();setInput(set,'human',{set:true});step(set);assert.equal(set.call,'Set');assert.ok(landing(set.ball).x<0,'set stays on own side toward teammate');

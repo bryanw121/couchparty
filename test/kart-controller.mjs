@@ -9,12 +9,14 @@ class Target {
   setAttribute(name,value){this[name]=value;}
   setPointerCapture(){if(this.failCapture)throw Error('capture unavailable');}
   hasPointerCapture(){return false;}
+  querySelector(){return this.cluster??=new Target();}
   getBoundingClientRect(){return {left:0,top:0,bottom:100,height:100,width:200};}
 }
 const html=fs.readFileSync('public/play.html','utf8'),nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,new Target());return nodes.get(id);};
 const win=new Target(),doc=new Target();doc.hidden=false;doc.querySelectorAll=()=>[...nodes.values()];
 const sent=[],K={autoGas:false,active:true,steerMode:'stick',stick:0,brake:false,aim:'front'};
-const context=vm.createContext({K,$,window:win,document:doc,Date,setTimeout,clearTimeout,send:m=>sent.push(m),buzz(){},setSteerMode(){}});
+const context=vm.createContext({K,S:{paused:false},clearVolleyFocus(){},$,window:win,document:doc,Date,setTimeout,clearTimeout,send:m=>sent.push(m),buzz(){},setSteerMode(){}});
+vm.runInContext(fs.readFileSync('public/touch-controls.js','utf8'),context);win.CPThumb=context.CPThumb;
 vm.runInContext(html.slice(html.indexOf('function kartSend(force)'),html.indexOf("$('kRecenter').onclick")),context);
 const stick=$('kStick'),gas=$('kGas'),drift=$('kDrift'),brake=$('kBrake');
 context.kartSend(true);assert.equal(sent.at(-1).g,false,'manual mode never accelerates without A');
@@ -24,7 +26,7 @@ assert.equal(K.stick,0,'floating origin is wherever the thumb lands');
 assert.equal($('kStickBase').style.left,'100px');
 stick.emit('pointermove',{pointerId:1,clientX:150,clientY:160});assert.equal(K.brake,false,'vertical steering travel never brakes');assert.ok(K.stick<0);
 stick.emit('pointerdown',{pointerId:2,clientX:300,clientY:300});
-win.emit('pointerup',{pointerId:2});assert.ok(Math.abs(K.stick+50/Math.hypot(50,60))<1e-9,'second finger cannot steal or release radial steering');
+const beforeSecond=K.stick;win.emit('pointerup',{pointerId:2});assert.equal(K.stick,beforeSecond,'second finger cannot steal or release radial steering');
 stick.emit('lostpointercapture',{pointerId:1});assert.equal(K.stick,0);assert.equal(K.brake,false);
 // Capture failure still receives a release outside the control.
 brake.failCapture=true;brake.emit('pointerdown',{pointerId:3,clientY:99});assert.equal(K.brake,true);
@@ -50,6 +52,9 @@ brake.emit('pointerdown',{pointerId:40});gas.emit('pointerdown',{pointerId:41,cl
 assert.equal(K.brake,true,'drive pad cannot cancel Brake');win.emit('pointerup',{pointerId:41});assert.equal(K.brake,true);
 assert.equal(sent.at(-1).g,false,'B overrides acceleration');
 win.emit('orientationchange');assert.equal(K.brake,false,'rotation clears all held gestures');
+stick.emit('pointerdown',{pointerId:60,clientX:50,clientY:50});stick.emit('pointermove',{pointerId:60,clientX:100,clientY:50});win.emit('touchend',{touches:[]});assert.equal(K.stick,0,'missing pointer release is recovered from an empty touch list');
+gas.emit('pointerdown',{pointerId:61});win.emit('pointermove',{pointerId:61,pointerType:'mouse',buttons:0});assert.equal(K.gas,false,'mouse button-up state recovers lost release');
+context.S.paused=true;K.autoGas=true;K.stick=1;context.kartSend(true);assert.equal(sent.at(-1).g,false);assert.equal(sent.at(-1).s,0);context.S.paused=false;K.autoGas=false;context.clearKartFocus(false);
 context.screen={orientation:{angle:0}};
 vm.runInContext(html.slice(html.indexOf('function tiltAngle(e)'),html.indexOf('async function enableTilt()')),context);
 K.steerMode='tilt';K.steer=1;K.ref=0;

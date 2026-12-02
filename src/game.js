@@ -37,6 +37,7 @@ function createRoom(code) {
     selected: 'poker',
     settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS }, volley:{...volley.DEFAULTS} }, // game setup options
     game: null,
+    paused:false,pausedBy:null,
     results: null,
     lastActive: Date.now(),
   };
@@ -88,6 +89,7 @@ function broadcast(room,accept=()=>true) {
   const s = {
     code: room.code,
     phase: room.phase,
+    paused:room.paused,pausedBy:room.pausedBy,
     selected: room.selected,
     games: GAME_LIST,
     settings: room.settings,
@@ -138,6 +140,7 @@ function startGame(room, id) {
   }
   room.selected = mod.meta.id;
   room.phase = 'game';
+  room.paused=false;room.pausedBy=null;
   room.results = null;
   room.game = mod.start({ ...makeCtx(room), settings: room.settings[mod.meta.id] });
   broadcast(room);
@@ -152,6 +155,7 @@ function endGame(room, results) {
   if (room.game) room.game.stop();
   room.game = null;
   room.phase = 'final';
+  room.paused=false;room.pausedBy=null;
   room.results = results;
   broadcast(room);
 }
@@ -160,6 +164,7 @@ function backToLobby(room) {
   if (room.game) room.game.stop();
   room.game = null;
   room.phase = 'lobby';
+  room.paused=false;room.pausedBy=null;
   room.results = null;
   broadcast(room);
 }
@@ -241,6 +246,16 @@ export function handleSocket(ws) {
 
     if (!room) return;
     room.lastActive = Date.now();
+    if(m.t==='game:pause'){
+      const player=role==='player'?room.players.get(pid):null;
+      if(room.phase!=='game'||!room.game||typeof m.paused!=='boolean'||(role!=='tv'&&(!player||player.ws!==ws)))return;
+      if(room.selected==='kart'&&room.game.pub(false).phase!=='race')return;
+      if(!m.paused&&room.paused&&role!=='tv'&&hostId(room)!==pid&&room.pausedBy!==pid)return;
+      if(room.paused!==m.paused){room.paused=m.paused;room.pausedBy=m.paused?(pid||'tv'):null;
+        if(room.selected==='kart')for(const p of room.players.values())p.controlSession=Math.random().toString(36).slice(2)+Date.now().toString(36);
+        room.game.setPaused?.(m.paused);broadcast(room);}
+      return;
+    }
     if(m.t==='rtc:signal'){
       if(room.phase!=='game'||room.selected!=='kart'||!room.game)return;
       const g=room.game.pub(true);
@@ -254,7 +269,7 @@ export function handleSocket(ws) {
       }
       return;
     }
-    if (role === 'tv' && m.t === 'tv:key') { tvKey(room, String(m.k)); return; }
+    if (role === 'tv' && m.t === 'tv:key') { if(!room.paused)tvKey(room, String(m.k)); return; }
     if(role==='tv'&&m.t==='tv:setting'){
       // The room TV already controls game selection/start. Setup fields use
       // the same authority, restricted to this room's pending poker table.
@@ -263,7 +278,7 @@ export function handleSocket(ws) {
       }
       return;
     }
-    if (role === 'tv' && m.t === 'tv:game') { if (room.phase === 'game' && room.game && room.game.tvInput) room.game.tvInput(m); return; }
+    if (role === 'tv' && m.t === 'tv:game') { if (!room.paused&&room.phase === 'game' && room.game && room.game.tvInput) room.game.tvInput(m); return; }
 
     const me = pid ? room.players.get(pid) : null;
     if (!me||me.ws!==ws) return;
@@ -281,7 +296,7 @@ export function handleSocket(ws) {
     if (m.t === 'deal' && isHost && room.phase === 'setup') { startGame(room, room.selected); return; }
     if (m.t === 'quit' && isHost && room.phase === 'game' && room.game) { room.game.quit ? room.game.quit() : backToLobby(room); return; }
     if (m.t === 'menu' && isHost && room.phase !== 'game') { backToLobby(room); return; }
-    if (room.phase === 'game' && room.game) room.game.input(me, m);
+    if (!room.paused&&room.phase === 'game' && room.game) room.game.input(me, m);
   });
 
   function leave() {

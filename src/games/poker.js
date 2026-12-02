@@ -2,6 +2,7 @@
 // Hole cards go only to their owner's phone.
 import { best, handName, newDeck } from './handeval.js';
 import {revealedHand, celebrationFor} from './poker-celebration.js';
+import {createGameClock} from '../game-clock.js';
 
 export const meta = { id: 'poker', name: "Texas Hold'em", min: 2, max: 12, blurb: 'Cards on your phone. Chips on the TV. Play money only.' };
 
@@ -19,6 +20,7 @@ const FAST = typeof process !== 'undefined' && process.env && process.env.CP_FAS
 const ACT_MS = 30000, AWAY_MS = 5000, SHOW_MS = FAST ? 30 : 7000, RUNOUT_MS = FAST ? 10 : 1500;
 
 export function start(ctx) {
+  const clock=createGameClock(),setTimeout=clock.setTimeout,clearTimeout=clock.clearTimeout;
   const cfg = Object.fromEntries(Object.entries(DEFAULTS).map(([k,v])=>[k,OPTIONS[k].includes(ctx.settings?.[k])?ctx.settings[k]:v]));
   const BUYIN = cfg.buyIn;
   const [SB, BB] = cfg.blinds.split('/').map(Number);
@@ -126,7 +128,7 @@ export function start(ctx) {
     if (i < 0) { advance(); return; }
     const s = seats[i];
     const wait = s.bot ? (FAST?10:900+Math.floor(Math.random()*800)) : live(s) ? ACT_MS : AWAY_MS;
-    turnEnds = Date.now() + wait;
+    turnEnds = clock.now() + wait;
     later(() => s.bot?botAct(s):act(s, s.bet >= currentBet ? 'check' : 'fold', 0, true), wait);
     ctx.broadcast();
     ctx.fx('turn', s.pid);
@@ -260,7 +262,7 @@ export function start(ctx) {
       return {
         kind: 'poker', phase, street, board, hands, sb: SB, bb: BB, buyIn: BUYIN, rebuys: REBUYS,rebuyLimit:REBUYS?cfg.rebuyLimit:0,bots:bots.length,layoutSlots:tableSeats.length,actionSeconds:30,
         pot: seats.reduce((a, s) => a + s.total, 0),
-        turnEndsIn: turn >= 0 ? Math.max(0, turnEnds - Date.now()) : 0,
+        turnEndsIn: turn >= 0 ? Math.max(0, turnEnds - clock.now()) : 0,
         winners, celebration, awardedPots,
         seats: seats.map((s, i) => ({
           pid: s.pid,seat:s.seatId+1,tableIndex:s.cashed?null:tableSeats.indexOf(s),bot:s.bot, name: s.name, color: s.color, chips: s.chips, bet: s.bet, folded: s.folded, allIn: s.allIn,
@@ -318,9 +320,10 @@ export function start(ctx) {
     join(p) { seat(p);if(phase==='waiting')later(newHand,800); },
     leave() {
       const s = seats[turn];
-      if (s && !live(s) && phase === 'hand') { turnEnds = Date.now() + AWAY_MS; later(() => act(s, s.bet >= currentBet ? 'check' : 'fold', 0, true), AWAY_MS); }
+      if (s && !live(s) && phase === 'hand') { turnEnds = clock.now() + AWAY_MS; later(() => act(s, s.bet >= currentBet ? 'check' : 'fold', 0, true), AWAY_MS); }
     },
     quit() { finish(); },
+    setPaused(value){clock.setPaused(value);},
     stop() { ended = true; clearTimeout(timer); },
   };
 }

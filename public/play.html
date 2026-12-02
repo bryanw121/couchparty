@@ -555,7 +555,7 @@ function kartSend(force) {
   if (!K.active) return;
   const steer = K.steerMode === 'tilt' ? (Date.now()-(K.lastMotionAt||0)<1000?K.steer:0) : K.stick;
   const m = { t: 'kin', s: Math.round(steer * 100) / 100, g: !K.brake && !!(K.autoGas || K.gas), b: K.brake, d: K.drift, i: K.item, a: K.aim };
-  if(K.background){m.s=0;m.g=m.b=m.d=m.i=false;}
+  if(K.background||S?.paused){m.s=0;m.g=m.b=m.d=m.i=false;}
   const key = JSON.stringify(m);
   const now = Date.now();
   if (!force && key !== K.lastSent && now - K.lastAt < 20) {
@@ -590,6 +590,8 @@ function bindKartPointer(el, down, move, up) {
   el.addEventListener('pointermove', (e) => { if(e.pointerId === pid) { e.preventDefault(); if(move) move(e); } });
   for (const type of ['pointerup','pointercancel']) window.addEventListener(type, release, true);
   el.addEventListener('lostpointercapture', release);
+  window.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.buttons===0)release(e);},true);
+  window.addEventListener('pointerdown',e=>{if(pid!==null&&e.pointerId!==pid&&e.isPrimary)release();},true);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 function clearKartFocus(background) {
@@ -608,6 +610,7 @@ window.addEventListener('pagehide',function(){clearKartFocus(true);});
 window.addEventListener('pageshow',function(){clearKartFocus(document.hidden);});
 window.addEventListener('orientationchange',function(){clearKartFocus(document.hidden);});
 document.addEventListener('visibilitychange',function(){clearKartFocus(document.hidden);});
+for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches?.length){clearKartFocus(document.hidden);clearVolleyFocus();}},true);
 function holdButton(id, field) {
   const el = $(id);
   bindKartPointer(el, () => { K[field]=true; el.classList.add('on'); buzz(8); kartSend(true); }, null,
@@ -629,19 +632,23 @@ holdButton('kBrake', 'brake');
 })();
 $('kMode').onclick = (e) => { const b=e.target.closest('button'); if(b && b.dataset.km!==K.steerMode) setSteerMode(b.dataset.km); };
 (function () {
-  const pad=$('kStick'),knob=$('kKnob'),base=$('kStickBase'),RANGE=70;
+  const pad=$('kStick'),knob=$('kKnob'),base=$('kStickBase'),origin={x:0,y:0};let range=70;
   const move=(e) => {
-    let dx=e.clientX-K.stickX;
-    let dy=e.clientY-K.stickY;const radius=Math.hypot(dx,dy);if(radius>RANGE){dx*=RANGE/radius;dy*=RANGE/radius;}
-    K.stick=-dx/RANGE;pad.setAttribute('aria-valuenow',String(Math.round(K.stick*100)));
+    const value=window.CPThumb.sample(e.clientX,e.clientY,origin,range),dx=value.dx,dy=value.dy;
+    const box=pad.getBoundingClientRect();base.style.left=(origin.x-box.left)+'px';base.style.top=(origin.y-box.top)+'px';
+    K.stick=-window.CPThumb.curve(dx/range);pad.setAttribute('aria-valuenow',String(Math.round(K.stick*100)));
     // Vertical thumb travel never brakes; only the dedicated strip can brake.
-    knob.style.transform=`translate(${dx}px, ${dy}px) rotate(${dx/RANGE*12}deg)`;
+    knob.style.transform=`translate(${dx}px, ${dy}px) rotate(${dx/range*12}deg)`;
     $('kArrL').classList.toggle('on',K.stick>.2); $('kArrR').classList.toggle('on',K.stick<-.2);
     kartSend();
   };
-  bindKartPointer(pad, (e) => { K.stickId=e.pointerId; K.stickX=e.clientX; K.stickY=e.clientY; K.stick=0; const box=pad.getBoundingClientRect();base.style.left=(e.clientX-box.left)+'px';base.style.top=(e.clientY-box.top)+'px';pad.classList.add('held'); buzz(6); kartSend(true); }, move,
+  bindKartPointer(pad, (e) => { K.stickId=e.pointerId;origin.x=e.clientX;origin.y=e.clientY;K.stick=0; const box=pad.getBoundingClientRect();range=Math.min(76,Math.max(48,box.width*.3));base.style.left=(e.clientX-box.left)+'px';base.style.top=(e.clientY-box.top)+'px';pad.classList.add('held'); buzz(6); kartSend(true); }, move,
     () => { K.stickId=null; K.stick=0;pad.setAttribute('aria-valuenow','0'); base.style.left='50%';base.style.top='50%';pad.classList.remove('held'); knob.style.transform=''; for(const id of ['kArrL','kArrR','kArrD']) $(id).classList.remove('on'); kartSend(true); });
 })();
+window.CPThumb.fillActionGaps($('kart').querySelector('.cp-cluster'),[$('kDrift'),$('kItem'),$('kBrake'),$('kGas')]);
+window.CPThumb.protect($('kart'),()=>clearKartFocus(document.hidden));
+window.CPThumb.protect($('poker'),()=>clearKartFocus(document.hidden));
+window.CPThumb.protect($('topbar'),()=>{clearKartFocus(document.hidden);clearVolleyFocus();});
 $('kStick').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();K.stick=e.key==='ArrowLeft'?1:-1;kartSend(true);}});
 $('kStick').addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){K.stick=0;kartSend(true);}});
 (function(){
@@ -653,6 +660,7 @@ $('kStick').addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowR
     $('kBrake').classList.toggle('on',K.brake);$('kGas').classList.toggle('on',K.gas);
     kartSend(true);
   }
+  kartPointerResets.push(()=>held.clear());
   window.addEventListener('keydown',e=>{
     if(!$('kart').classList.contains('on')||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.target&&e.target.closest&&e.target.closest('input,textarea,select'))return;
@@ -680,8 +688,11 @@ function updateRaise() {
   $('raiseBtn').textContent = raiseTo >= g.maxTo ? `All in ${money(g.maxTo)}` : `${g.currentBet ? 'Raise to' : 'Bet'} ${money(raiseTo)}`;
 }
 
+const gamePause=window.CPGamePause?.({container:$('topbar'),send,reset:()=>{clearKartFocus(document.hidden);clearVolleyFocus();}});
 function render(s, you) {
   S = s; YOU = you;
+  if(gamePause){const bar=s.g?.kind==='kart'?$('kart').querySelector('.cp-head'):$('topbar');if(bar&&gamePause.button.parentNode!==bar)bar.appendChild(gamePause.button);}
+  gamePause?.update(s,you);
   joinBusy(false);
   try{window.CPRoomRoster?.update(s,you);}catch{ $('roomRoster').hidden=true; }
   $('topbar').style.display = 'flex';
@@ -702,7 +713,7 @@ let volleyFrame=null;
 function renderVolley(){
   show('volley');
   if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Bolleyvall phone controls';volleyFrame.src='/volley?role=controller';volleyFrame.style.cssText='width:100%;height:100%;border:0;flex:1';$('volley').appendChild(volleyFrame);}
-  volleyFrame.contentWindow.postMessage({t:'volley:state',g:S.g,you:YOU},location.origin);
+  volleyFrame.contentWindow.postMessage({t:'volley:state',g:{...S.g,paused:!!S.paused},you:YOU},location.origin);
 }
 function clearVolleyFocus(){if(volleyFrame)volleyFrame.contentWindow.postMessage({t:'volley:reset'},location.origin);}
 function stopVolley(){if(volleyFrame){clearVolleyFocus();volleyFrame.remove();volleyFrame=null;}}
@@ -711,6 +722,7 @@ window.addEventListener('message',e=>{
   if(e.origin!==location.origin||!volleyFrame||e.source!==volleyFrame.contentWindow||S?.g?.kind!=='volley')return;
   if(e.data?.t==='volley:ready')renderVolley();
   if(e.data?.t==='volley:input')send({...e.data,t:'volley:input'});
+  if(e.data?.t==='game:pause'&&typeof e.data.paused==='boolean')send({t:'game:pause',paused:e.data.paused});
   if(e.data?.t==='volley:quit'&&YOU?.isHost)send({t:'quit'});
 });
 window.addEventListener('blur',clearVolleyFocus);
@@ -822,7 +834,7 @@ function renderPoker() {
   const clock=$('pkActionTimer');clock.hidden=!me.myTurn;
   if(me.myTurn){
     const ends=Date.now()+g.turnEndsIn;
-    const update=()=>{const seconds=Math.max(0,Math.ceil((ends-Date.now())/1000));clock.textContent=`${seconds}s · ${me.canCheck?'Checks':'Folds'} on timeout`;clock.classList.toggle('urgent',seconds<=5);};
+    const update=()=>{const seconds=Math.max(0,Math.ceil((S.paused?g.turnEndsIn:ends-Date.now())/1000));clock.textContent=S.paused?`${seconds}s · Paused`:`${seconds}s · ${me.canCheck?'Checks':'Folds'} on timeout`;clock.classList.toggle('urgent',seconds<=5);};
     update();pokerClock=setInterval(update,250);
   }
   const c = $('pkControls');

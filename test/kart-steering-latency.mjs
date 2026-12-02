@@ -4,7 +4,7 @@ import vm from 'node:vm';
 const html=fs.readFileSync('public/play.html','utf8'),code=html.slice(html.indexOf('function kartSend(force)'),html.indexOf('// Each control owns one pointer'));
 for(const direct of [false,true]){
  let now=1000,serial=0;const timers=new Map(),sent=[],cloud=[],K={active:true,steerMode:'stick',stick:0,gas:true,aim:'front',raceId:'race1'};
- const context=vm.createContext({K,Date:{now:()=>now},window:{CPKartDirectPhone:{send(m){if(direct)sent.push(m);return direct;}}},send(m){sent.push(m);cloud.push(m);},setTimeout(fn,ms){const id=++serial;timers.set(id,{at:now+ms,fn});return id;},clearTimeout(id){timers.delete(id);}});
+ const context=vm.createContext({K,S:{paused:false},Date:{now:()=>now},window:{CPKartDirectPhone:{send(m){if(direct)sent.push(m);return direct;}}},send(m){sent.push(m);cloud.push(m);},setTimeout(fn,ms){const id=++serial;timers.set(id,{at:now+ms,fn});return id;},clearTimeout(id){timers.delete(id);}});
  vm.runInContext(code,context);
  function advance(to){while(true){const pending=[...timers].sort((a,b)=>a[1].at-b[1].at)[0];if(!pending||pending[1].at>to)break;now=pending[1].at;timers.delete(pending[0]);pending[1].fn();}now=to;}
  context.kartSend(true);advance(1010);K.stick=.7;context.kartSend(false);assert.equal(sent.length,1,'movement remains throttled');assert.equal(timers.size,1);advance(1019);assert.equal(sent.length,1);advance(1020);assert.equal(sent.length,2);assert.equal(sent.at(-1).s,.7,'final adjustment flushes without another pointer event or heartbeat');

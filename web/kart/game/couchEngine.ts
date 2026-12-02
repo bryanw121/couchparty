@@ -108,7 +108,10 @@ export class CouchEngine {
   private voices=new DriverVoiceDirector();
   private wrongWayAudio = new WrongWayAudio();
   private voice(r:Racer,call:DriverCall){if(!this.disposed&&!this.paused&&(!this.opts.autopilot||this.opts.music))this.voices?.play(r.state.config.id,r.state.config.topper||'cap',call);}
-  public setPaused(value:boolean){this.paused=value;this.music?.setPaused?.(value);if(value){soundEngine.stopEngine();this.voices?.stop();}}
+  public setPaused(value:boolean){
+    if(this.paused!==value)for(const racer of this.humans){const h=racer.human;if(!h)continue;Object.assign(h.pad,{steer:0,gas:false,brake:false,drift:false,item:false});h.itemEdges=[];h.driftTap=false;h.itemWas=false;}
+    this.paused=value;this.music?.setPaused?.(value);if(value){soundEngine.stopEngine();this.voices?.stop();}
+  }
   private whenRunning(action:()=>void){if(this.disposed)return;if(this.paused){setTimeout(()=>this.whenRunning(action),250);return;}action();}
   private artLighting?: {dispose:()=>void};
   private finalLapMusic = false;
@@ -253,6 +256,7 @@ export class CouchEngine {
 
   // ---------- controls from phones ----------
   public setInput(id: string, pad: Partial<PadInput>) {
+    if(this.paused)return;
     const r = this.humans.find((h) => h.state.config.id === id);
     if (!r || !r.human) return;
     queuePadEdges(r.human,pad);
