@@ -250,9 +250,11 @@ function connect() {
     if(networkHealth)networkHealth.receive(m);
     if(m.t==='rtc:signal'&&window.CPKartDirectPhone)window.CPKartDirectPhone.receive(m);
     if (m.t === 'ping') return send({ t: 'pong' });
-    if (m.t === 'error') { clearJoinWait();joined = false; window.CPRoomRoster?.hide(); $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
-    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':'')); }
-    else if (m.t === 'state' && joined) {clearJoinWait();render(m.s, m.you);}
+    if (m.t === 'error') { joinFailure(m.msg); }
+    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); try{history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':''));}catch{} }
+    else if (m.t === 'state' && joined) {
+      try{render(m.s, m.you);clearJoinWait();}catch{joinFailure('Connected to the room, but the lobby could not open. Reload this page and try again.');}
+    }
     else if(m.t==='volley:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='volley'){S.g=m.g;renderVolley();}
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);
@@ -264,12 +266,12 @@ function connect() {
   ws.onclose = () => { if(ws!==socket)return;clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) {show('connecting');watchJoin();} reconnectTimer=setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
 }
 function clearJoinWait(){clearTimeout(joinTimer);joinTimer=null;}
+function joinBusy(on){$('joinBtn').disabled=on;$('joinBtn').textContent=on?'Joining…':'Join game';$('joinBtn').setAttribute('aria-busy',String(on));}
+function joinFailure(message){clearJoinWait();joined=false;window.CPRoomRoster?.hide();joinBusy(false);$('joinErr').textContent=message;show('join');$('topbar').style.display='none';}
 function watchJoin(){
   if(joinTimer!==null)return;
   joinTimer=setTimeout(()=>{
-    joinTimer=null;joined=false;window.CPRoomRoster?.hide();$('joinBtn').disabled=false;
-    $('joinErr').textContent='Connection timed out. Make sure the TV is online and the room code is current, then tap Join again.';
-    show('join');$('topbar').style.display='none';
+    joinFailure('Connection timed out. Make sure the TV is online and the room code is current, then tap Join again.');
     try{ws?.close();}catch{}
   },12000);
 }
@@ -279,7 +281,7 @@ $('join').addEventListener('submit', (e) => {
   e.preventDefault(); ac();
   $('joinErr').textContent = '';
   store.set('cp_name', $('name').value.trim()); store.set('cp_color', color);
-  $('joinBtn').disabled = true; joined = true;
+  joinBusy(true); joined = true;
   watchJoin();
   if(!ws||ws.readyState>1)connect();
   if (ws && ws.readyState === 1) doJoin();
@@ -677,8 +679,8 @@ function updateRaise() {
 
 function render(s, you) {
   S = s; YOU = you;
-  window.CPRoomRoster?.update(s,you);
-  $('joinBtn').disabled = false;
+  joinBusy(false);
+  try{window.CPRoomRoster?.update(s,you);}catch{ $('roomRoster').hidden=true; }
   $('topbar').style.display = 'flex';
   $('meDot').style.background = you.color;
   $('meDot').textContent = you.name.charAt(0).toUpperCase();

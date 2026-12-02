@@ -42,7 +42,7 @@
     "test:controllers": "node test/controller-fullscreen.mjs && node test/room-roster.mjs && node test/kart-controller.mjs && node test/kart-track-bounds.mjs && node test/kart-item-inventory.mjs",
     "test:steering-latency": "node test/kart-steering-latency.mjs",
     "test:kart-wrong-way": "node test/kart-wrong-way.mjs",
-    "test:join": "node test/join-recovery.mjs"
+    "test:join": "node test/join-recovery.mjs && node test/join-storage.mjs && node test/join-safari.mjs"
   },
   "keywords": [],
   "author": "",

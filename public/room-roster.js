@@ -14,7 +14,9 @@
       var players=state.players||[],key=JSON.stringify([players.map(function(p){return[p.id,p.name,p.color,p.connected,p.isHost];}),you.id]);
       if(key===signature)return;signature=key;
       count.textContent='Players · '+players.filter(function(p){return p.connected;}).length+' online';
-      list.replaceChildren();
+      // Older Safari can join successfully but lacks replaceChildren. The
+      // optional roster must not interrupt opening the player's lobby.
+      while(list.firstChild)list.removeChild(list.firstChild);
       players.forEach(function(p){
         var row=document.createElement('li'),avatar=document.createElement('span'),name=document.createElement('span'),tags=document.createElement('span');
         row.className='roster-player'+(p.connected?'':' roster-away');avatar.className='roster-avatar';avatar.textContent=(p.name||'?').charAt(0).toUpperCase();if(/^#[0-9a-f]{3,8}$/i.test(p.color||''))avatar.style.backgroundColor=p.color;
