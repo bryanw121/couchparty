@@ -1,6 +1,33 @@
 # Verified live controller release
 
-## Steering grips and three speed classes: current deployment 64
+## Phone join recovery: current deployment 65
+
+Deployed at 2026-12-02 00:45 UTC (December 1 in Chicago) as a focused repair
+after Bryan reported that Join did nothing. PAGES_REF is
+`32220b7ae0c9f8b6cc9bab449362f84702567404`. KART_REF and MENU_REF remain
+`ff881166778f400e52781b4285c7352227ca7ef8`; server/game logic is unchanged.
+
+Removed a global touchend cancellation that swallowed a second button's native
+click when taps were less than 350 ms apart, including color followed by Join.
+Audio initialization failures can no longer interrupt joining. A 12-second
+deadline releases a stalled Join button and explains retrying; cached-tab
+restoration replaces its socket, and old socket events cannot disturb a new join.
+
+Before release, nine fresh live joins and the published phone form succeeded,
+so this was not reproduced as a general server outage. Fixtures reproduced and
+checked touch cancellation, denied audio, stalled connections, retry, first-state
+confirmation and cached-tab recovery. After release the actual published phone
+script's touch handlers and denied-audio Join form reached a new live room.
+Exact deployed pages and all six unchanged movie bytes/ranges passed. Physical
+phone touch behavior remains unverified. Reload TV and phone to receive the fix.
+
+This isolated worktree is `dist/join-hotfix`, branch
+`codex/couchparty-join-recovery`; its commits also advance the remote
+`codex/couchparty-controller-release`. The other release checkout still holds
+uncommitted poker controls and volleyball music/results awaiting approval;
+reconcile this hotfix history before publishing them. Neither feature is live.
+
+## Steering grips and three speed classes: deployment 64
 
 Deployed with Bryan's explicit approval at 2026-12-01 18:18 UTC. PAGES_REF is
 `ef7738447d7e5c75d6dcfed01784acce361bd314`; KART_REF and MENU_REF are
