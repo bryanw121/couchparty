@@ -1,6 +1,39 @@
 # Verified live controller release
 
-## Safari join compatibility: current deployment 67
+## Poker setup and volleyball music/results: current deployment 68
+
+Deployed with Bryan's explicit approval at 2026-12-02 00:58 UTC (December 1 in
+Chicago). PAGES_REF is `142e67ebc57175e7e008041dfff75fb13a3f99cd`;
+KART_REF is `4271a89663eb00ef228fb70e8fedca12ae973cc7`; MENU_REF remains
+`ff881166778f400e52781b4285c7352227ca7ef8`.
+
+Poker setup on the TV now has native controls for computer players, buy-in,
+blinds, rebuys and rebuy limits, plus Deal and Back buttons. Changes synchronize
+with the host's phone. All computer counts 0–11 are available within the twelve
+seat capacity; summaries distinguish joined humans from computers. Native
+control key events no longer accidentally trigger the global Deal command.
+
+Bolleyvall includes original match and victory music, with TV-owned playback
+for network matches and separate solo playback, muted until interaction and
+paused in the background. End results show per-player points won, aces, spikes,
+blocks, passes, sets, saves and errors, plus duration, rallies and longest rally.
+Counters reflect actual contacts and scoring; partial games are marked as ended
+early. The TV, phone and solo share the results interface.
+
+The release merges all deployed join fixes. Build and targeted poker/volleyball/
+join/privacy/control regressions passed. Live exact page pins/hashes, both new
+music tracks, volleyball bundle, all six retained movie bytes/ranges, and the
+published Join form under simulated older Safari and denied storage/history
+passed. Disposable-room checks also passed interactive TV poker setting updates,
+private-card play and results, volleyball scoring counters in final results,
+and Kario Mart menu/steering/HUD/exit. Physical-device audio/playback remains
+unverified.
+
+The pending feature checkout is now reconciled and deployed; the isolated
+`dist/join-hotfix` checkout remains the older hotfix history and must not be
+deployed over this release.
+
+## Safari join compatibility: deployment 67
 
 Deployed at 2026-12-02 00:54 UTC (December 1 in Chicago). PAGES_REF is
 `1a09aefcded0acfe4c20cf0ede865fb19e7cfa96`; function source is
