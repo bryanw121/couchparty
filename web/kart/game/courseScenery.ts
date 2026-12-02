@@ -242,6 +242,8 @@ export function addCourseScenery(track: TrackSystem) {
   const inverse=root.matrixWorld.clone().invert(),batches=new Map<string,{material:THREE.MeshStandardMaterial;geometry:THREE.BufferGeometry[]}>(),original:THREE.Mesh[]=[];
   root.traverse(o=>{
     const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
+    // Keep per-object collision bounds before merging the visual meshes.
+    if(mesh.geometry.type==='BoxGeometry'||mesh.geometry.type==='CylinderGeometry')track.solids.add(mesh);
     const m=mesh.material as THREE.MeshStandardMaterial;
     const physical=m as THREE.MeshPhysicalMaterial;
     const key=[m.type,m.color.getHex(),m.emissive.getHex(),m.emissiveIntensity,m.roughness,m.metalness,physical.clearcoat,physical.clearcoatRoughness,m.side,m.map?.uuid,m.roughnessMap?.uuid,m.aoMap?.uuid,m.normalMap?.uuid,m.normalScale.x,m.normalScale.y].join(':');

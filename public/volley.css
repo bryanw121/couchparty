@@ -5,3 +5,4 @@
 .solo.showcase #controls{display:none}.solo.showcase #court{bottom:0}.solo.showcase #roster{bottom:14px}.solo.showcase #call{top:18%;left:15%;right:15%}
 @media(max-width:500px){#call{left:12%;right:12%;padding:8px 10px}.solo.showcase #call{left:8%;right:8%}}
 @media(prefers-reduced-motion:reduce){#call{transition:none}button{transition:none}}
+.actions button:disabled{opacity:.38;box-shadow:none;transform:none}.actions #hit.serve-ready{background:#ffd68b;color:#173b37;box-shadow:0 4px 0 #7b5d2c,0 0 0 3px #ffe7a83d}.control-head #matchHint{max-width:55%;text-align:right;line-height:1.4}

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {createCanvas} from '@napi-rs/canvas';
+await build({stdin:{contents:"export {CouchEngine} from './web/kart/game/couchEngine';export {createKartMesh} from './web/kart/game/kartModel';export {soundEngine} from './web/kart/game/audio';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',packages:'external',outfile:'dist/kart-finish-all-test.mjs'});
+const {CouchEngine,createKartMesh,soundEngine}=await import('../dist/kart-finish-all-test.mjs');
+const priorDocument=globalThis.document,priorFanfare=soundEngine.playFinishFanfare;globalThis.document={createElement:()=>Object.assign(createCanvas(128,128),{style:{}})};soundEngine.playFinishFanfare=()=>{};
+const idle={throttle:true,brake:false,steerLeft:false,steerRight:false,drift:false,respawn:false,cameraToggle:false};
+try{for(const count of [2,3,4]){
+ const racers=Array.from({length:count},(_,i)=>{
+  const config={id:'p'+i,name:'Player '+i,isPlayer:true,color:'#e22c30',accentColor:'#fff',helmetColor:'#f00',visorColor:'#222',number:i+1,topSpeed:43,acceleration:30,handling:3.4,driftMultiplier:1.35,topper:'cap'};
+  const done=i<count-1,state={config,isFinished:done,finishRank:done?i+1:0,currentLap:done?4:1,position:{x:0,y:0,z:0},rotation:{y:0},speed:20,spinOutTimer:0,totalDistance:100-i,totalRaceTime:done?50+i:60,currentLapTime:0,bestLapTime:16};
+  return {state,handles:createKartMesh(config),ai:{update:()=>idle},human:{pad:{steer:.4,gas:true,brake:false,drift:false,item:false},lastInputAt:performance.now(),cam:{update(){}},ink:{style:{opacity:'0'}},itemEdges:[],wrongWayTime:0}};
+ });
+ const calls=[];let finishes=0,order;
+ const engine=Object.assign(Object.create(CouchEngine.prototype),{opts:{inputTimeoutMs:0},phase:'racing',elapsed:0,countdown:4,laps:3,firstHumanFinishAt:1,racers,humans:racers,track:{features:{},update(){},getClosestTrackPoint:()=>({point:{tangentX:0,tangentZ:1},distanceToCenter:0})},physics:{updateRacer(s,input){calls.push({id:s.config.id,throttle:input.throttle});}},style:{update(){},pads:[]},shadows:new Map(),padCooldown:new Map(),particles:{update(){}},wrongWayAudio:{update(){}},overview:{update(){}},tickCountdown(){},detectMoments(){},record(){},drawHud(){},drawMaps(){},say(){},voice(){},finish(sorted){finishes++;order=sorted;this.phase='done';}});
+ const last=racers.at(-1),winnerTime=racers[0].state.totalRaceTime;
+ for(const elapsed of [26,60,180,600]){engine.elapsed=elapsed;engine.update(1/60);assert.equal(engine.phase,'racing',count+' players: trailing driver can continue long after first finish');assert.equal(finishes,0);}
+ assert.ok(calls.some(c=>c.id===last.state.config.id&&c.throttle),'remaining player retains gas input');assert.ok(last.state.totalRaceTime>60,'remaining player timing keeps advancing');assert.equal(racers[0].state.totalRaceTime,winnerTime,'finished times stay frozen');
+ last.state.currentLap=4;engine.update(1/60);assert.equal(last.state.isFinished,true);assert.equal(last.state.finishRank,count);assert.equal(finishes,1,'only final human finish starts results');assert.equal(order.at(-1),last);assert.equal(order[0],racers[0]);engine.update(1/60);assert.equal(finishes,1,'results cannot fire twice');
+}}
+finally{globalThis.document=priorDocument;soundEngine.playFinishFanfare=priorFanfare;}
+console.log('PASS actual race update for 2/3/4 humans: no post-winner cutoff, trailing input/time continue, finishing times/order stay stable, results only after last finish');

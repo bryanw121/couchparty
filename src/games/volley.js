@@ -28,8 +28,8 @@ export function start(ctx){
     pub:()=>snapshot(s),priv:p=>({playing:s.players.some(q=>q.id===p.id),team:s.players.find(q=>q.id===p.id)?.team}),
     input(p,m){if(m.t==='volley:input')setInput(s,p.id,m);},
     tvInput(m){if(m.a==='volley:ready'&&s.phase==='loading'){s.phase='countdown';s.phaseTime=3;last=performance.now();accumulator=0;ctx.broadcast();}},
-    leave(p){const q=s.players.find(q=>q.id===p.id);if(q){q.bot=true;q.previous={};}},
-    join(p){const q=s.players.find(q=>q.id===p.id);if(q){q.bot=false;q.lastInput=-100;q.input={};q.previous={};}},
+    leave(p){const q=s.players.find(q=>q.id===p.id);if(q){q.bot=true;q.previous={};if(s.phase==='serve'&&s.serverId===q.id){s.serveRound++;s.serveRequested=false;s.serveReadyAt=s.time+.9;}}},
+    join(p){const q=s.players.find(q=>q.id===p.id);if(q){q.bot=false;q.lastInput=-100;q.input={};q.previous={};if(s.phase==='serve'&&s.serverId===q.id){s.serveRound++;s.serveRequested=false;}}},
     quit(){stop();ctx.end(results());},stop,
   };
 }

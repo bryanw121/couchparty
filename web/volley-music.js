@@ -3,7 +3,7 @@
 export function createVolleyMusic(ref,AudioClass=globalThis.Audio){
  const tracks=new Map();let enabled=false,hidden=false,phase='menu',current=null,disposed=false;
  function sync(){
-  const name=['countdown','rally','point'].includes(phase)?'match':phase==='finished'?'victory':null;
+  const name=['countdown','serve','rally','point'].includes(phase)?'match':phase==='finished'?'victory':null;
   if(disposed||!enabled||hidden||!name){for(const el of tracks.values())el.pause();current=null;return;}
   if(!tracks.has(name)){const el=new AudioClass('/game-assets/audio/volley-'+name+'.mp3?ref='+encodeURIComponent(ref));el.loop=true;el.preload='none';tracks.set(name,el);}
   const el=tracks.get(name);for(const other of tracks.values())if(other!==el)other.pause();el.volume=phase==='point'?.15:.25;

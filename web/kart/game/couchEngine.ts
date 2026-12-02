@@ -102,7 +102,6 @@ export class CouchEngine {
   private countdown = 0;
   private step = -1;
   private laps: number;
-  private firstHumanFinishAt = -1;
   private elapsed = 0;
   private disposed = false;
   private paused=false;
@@ -409,7 +408,6 @@ export class CouchEngine {
           if (r.state.finishRank === 1) { this.winnerFrame = this.frames.length; this.winnerId = r.state.config.id; }
           if (r.human) {
             if (!r.ai) r.ai = new AIController(this.track, r.state);
-            if (this.firstHumanFinishAt < 0) this.firstHumanFinishAt = this.elapsed;
             this.opts.onEvent?.({ type: 'finish', racer: r.state.config.id, rank: r.state.finishRank });
             this.say(r, r.state.finishRank === 1 ? '1ST PLACE!' : 'FINISH!', r.state.finishRank === 1 ? '#ffc83d' : '#ffffff', 2200);
             this.voice(r,r.state.finishRank===1?'win':'finish');
@@ -486,10 +484,12 @@ export class CouchEngine {
     this.drawHud();
     this.drawMaps();
 
-    // End: every human finished, or 25 s after the first one did
+    // Every human gets to cross the line. Winning must not start a cutoff
+    // that takes control away from the remaining racers; the host can still
+    // explicitly end an abandoned race through the existing room controls.
     if (this.phase === 'racing') {
       const allDone = this.humans.every((h) => h.state.isFinished);
-      if (allDone || (this.firstHumanFinishAt >= 0 && this.elapsed - this.firstHumanFinishAt > 25)) this.finish(sorted);
+      if (allDone) this.finish(sorted);
     }
   }
 

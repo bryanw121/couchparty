@@ -7,7 +7,7 @@ const s=createMatch([{id:'human',name:'Bryan'}]);
 assert.equal(s.players.filter(p=>p.bot).length,3);assert.deepEqual(s.players.map(p=>p.team),[0,1,0,1]);
 const bad=cleanInput({x:Infinity,z:NaN,hit:'yes',jump:1,ax:100,az:null});assert.equal(bad.x,0);assert.equal(bad.z,0);assert.equal(bad.hit,false);assert.equal(bad.ax,1);
 const diag=cleanInput({x:1,z:1});assert.ok(Math.hypot(diag.x,diag.z)<=1.000001);
-advance(s,181);assert.equal(s.phase,'rally');assert.ok(s.ball.vx>0);assert.equal(s.call,'Serve');
+advance(s,181);assert.equal(s.phase,'serve');assert.equal(s.serverId,'human');setInput(s,'human',{serve:true,serveRound:s.serveRound});step(s);assert.equal(s.phase,'rally');assert.ok(s.ball.vx>0);assert.equal(s.call,'Serve');
 setInput(s,'human',{x:1,z:0});const old=s.players[0].x;advance(s,20);assert.ok(s.players[0].x>old);
 advance(s,50);assert.ok(Math.abs(s.players[0].vx)<.04,'stale touch stops movement');
 const setup=()=>{const m=createMatch([{id:'human'}]);m.phase='rally';m.lastPlayer=null;m.players[0].x=-4;m.players[0].z=0;Object.assign(m.ball,{x:-3.6,y:1.5,z:0,vx:0,vy:0,vz:0});return m;};

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {createMatch,setInput,step,snapshot,matchResults} from '../src/games/volley-sim.js';
 import {createVolleyMusic} from './volley-music.js';
+import {servingPrompt} from './volley-serving.js';
 import {installControls} from './volley-controls.js';
 import {createAthlete,animateAthlete,loadAthleteTemplates} from './volley-skinned-athlete.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -29,6 +30,7 @@ function tone(f,d=.12,delay=0,volume=.08){
   g.gain.setValueAtTime(volume,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+d+.01);
 }
 function sound(call){
+  if(/ to serve$/.test(call)){tone(520,.12,0,.04);tone(780,.15,.09,.04);return;}
   if(/point/.test(call)){[660,830,990].forEach((f,i)=>tone(f,.2,i*.1,.09));return;}
   if(/Net/.test(call)){tone(95,.15);return;}
   tone(/Spike/.test(call)?165:/Block/.test(call)?230:330,.1,0,.13);
@@ -180,8 +182,8 @@ function draw(now){
   if(c!==count){count=c;if(c&&started)tone(500,.12);}
   $('count').textContent=started?(c||''):'';
   $('scoreMint').textContent=latest.score[0];$('scoreCoral').textContent=latest.score[1];
-  $('call').textContent=embedded&&now-lastPacket>1600?'Connection paused · reconnecting…':latest.phase==='finished'?(latest.winner===0?'Mint':'Coral')+' wins!':latest.call;
-  $('call').style.opacity=showcase||latest.phase==='finished'||latest.phase==='point'||now-eventAt<1100||embedded&&now-lastPacket>1600?'1':'0';
+  $('call').textContent=embedded&&now-lastPacket>1600?'Connection paused · reconnecting…':latest.phase==='finished'?(latest.winner===0?'Mint':'Coral')+' wins!':servingPrompt(latest,embedded?null:'you').call;
+  $('call').style.opacity=showcase||latest.phase==='finished'||latest.phase==='point'||latest.phase==='serve'||now-eventAt<1100||embedded&&now-lastPacket>1600?'1':'0';
   if(latest.phase==='finished'&&!embedded&&started){started=false;controls?.reset();$('help').style.display='none';$('matchResults').hidden=false;$('resultTitle').textContent=(latest.winner===0?'Mint':'Coral')+' wins!';$('resultStats').innerHTML=CPVolleyResults.render(matchResults(match),'you');$('begin').textContent='Play again';}
   matchMusic?.setPhase(latest.phase==='finished'&&!$('matchResults').hidden?'finished':started?latest.phase:'menu');
   const rk=latest.players.map(p=>p.id+p.name+p.bot).join('|');
@@ -214,7 +216,7 @@ function draw(now){
   effects.update(dt,state,camera,reduced);
   ballShadow.position.set(state.ball.x,.05,state.ball.z);ballShadow.scale.setScalar(1+state.ball.y*.11);ballShadow.material.opacity=Math.max(.2,1-state.ball.y*.13);
   target.position.set(Math.max(-10,Math.min(10,latest.landing.x)),.055,Math.max(-5.4,Math.min(5.4,latest.landing.z)));target.visible=started&&latest.phase==='rally';
-  aimRing.position.set(4.7+input.ax*3.2,.065,input.az*3.7);
+  aimRing.position.set(latest.phase==='serve'?5+input.ax*2:4.7+input.ax*3.2,.065,input.az*3.7);
   renderer.render(scene,camera);requestAnimationFrame(draw);
 }
 document.addEventListener('visibilitychange',()=>{matchMusic?.setHidden(document.hidden);if(document.hidden)controls?.reset();else{lastFrame=performance.now();accumulator=0;}});

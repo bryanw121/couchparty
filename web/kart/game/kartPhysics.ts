@@ -55,7 +55,7 @@ export class KartPhysicsEngine {
         state.speed = Math.max(0, state.speed);
         state.rotation.roll = 0;
       }
-      state.position.y = closest.point.y + .1 + (state.airHeight || 0);
+      state.position.y = (this.track.getDrivingElevation?.(state.position.x,state.position.z)??closest.point.y) + .1 + (state.airHeight || 0);
       if(state.config.isPlayer&&state.config.audioLead!==false){soundEngine.updateEngine(state.speed/state.config.topSpeed,false,false);soundEngine.updateDriftScreech(false,0,0);soundEngine.updateRoadSound(0,'road');}
       this.syncMesh(state, meshHandles, delta);
       return;
@@ -279,6 +279,7 @@ export class KartPhysicsEngine {
       const difference = Math.atan2(Math.sin(roadHeading-state.rotation.y),Math.cos(roadHeading-state.rotation.y));
       state.rotation.y += difference * Math.min(1, delta * .7);
     }
+    const previousPosition={x:state.position.x,z:state.position.z};
     state.position.x += vx * delta;
     state.position.z += vz * delta;
     // Bump shove decays fast
@@ -291,7 +292,9 @@ export class KartPhysicsEngine {
     }
 
     // Follow terrain elevation smoothly
-    state.position.y = (state.airHeight || 0) > 0 ? closest.point.y + 0.1 + state.airHeight! : THREE.MathUtils.lerp(state.position.y, (onDirt ? scY! : closest.point.y) + 0.1, delta * 12);
+    const surface=this.track.getDrivingElevation?.(state.position.x,state.position.z)??(onDirt?scY!:closest.point.y);
+    const targetHeight=surface+.1+(state.airHeight||0);
+    state.position.y=Math.max(targetHeight,THREE.MathUtils.lerp(state.position.y,targetHeight,response(12,delta)));
 
     // 7. Let players explore the shoulder and take boost jumps freely. Only
     // grounded karts far outside it get a gradual return, not an invisible hit.
@@ -302,6 +305,10 @@ export class KartPhysicsEngine {
 
     // 8. Kart-to-Kart Collisions
     this.handleKartCollisions(state, allRacers);
+    if(this.track.solids?.resolve(state.position,previousPosition)){
+      state.speed*=Math.exp(-6*delta);
+      state.bumpX=state.bumpZ=0;
+    }
 
     // 9. Particle emissions for boost & exhaust
     if (state.boostTimer > 0) {

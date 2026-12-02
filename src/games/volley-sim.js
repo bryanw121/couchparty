@@ -6,7 +6,7 @@ const number = v => typeof v==='number' && Number.isFinite(v) ? clamp(v,-1,1) : 
 export function cleanInput(m={}) {
   let x=number(m.x),z=number(m.z),len=Math.hypot(x,z);
   if(len>1){x/=len;z/=len;}
-  return {x,z,ax:number(m.ax),az:number(m.az),hit:m.hit===true,jump:m.jump===true,dive:m.dive===true,set:m.set===true};
+  return {x,z,ax:number(m.ax),az:number(m.az),hit:m.hit===true,jump:m.jump===true,dive:m.dive===true,set:m.set===true,serve:m.serve===true};
 }
 export function createMatch(humans=[],target=7) {
   const players=Array.from({length:4},(_,i)=>({
@@ -19,7 +19,8 @@ export function createMatch(humans=[],target=7) {
   }));
   const s={kind:'volley',phase:'countdown',time:0,phaseTime:3,score:[0,0],target:[7,11,15].includes(target)?target:7,
     players,ball:{x:-5,y:2,z:-2,vx:0,vy:0,vz:0},serving:0,lastTeam:-1,lastPlayer:null,touches:0,
-    event:0,call:'Get ready',winner:null,rally:0,lastBlock:false,lastShot:null,rallyContacts:0,longestRally:0,finishedAt:null};
+    event:0,call:'Get ready',winner:null,rally:0,lastBlock:false,lastShot:null,rallyContacts:0,longestRally:0,finishedAt:null,
+    serverId:null,serveRound:0,serveRequested:false,serveReadyAt:0};
   resetServe(s);return s;
 }
 function event(s,call){s.event++;s.call=call;}
@@ -31,7 +32,20 @@ function resetServe(s){
   Object.assign(s.ball,{x:p.x,y:2,z:p.z,vx:0,vy:0,vz:0});
   s.lastTeam=-1;s.lastPlayer=null;s.touches=0;s.lastBlock=false;s.lastShot=null;s.rallyContacts=0;
 }
-export function setInput(s,id,m){const p=s.players.find(p=>p.id===id);if(p&&!p.bot){p.input=cleanInput(m);p.lastInput=s.time;}}
+export function setInput(s,id,m){
+  const p=s.players.find(p=>p.id===id);if(!p||p.bot)return;
+  const input=cleanInput(m);
+  // Only a new press by this rally's designated server can launch the ball.
+  // Old buffered/held inputs from countdown, the prior point or another player
+  // cannot accidentally start a serve after a state transition.
+  if(s.phase==='serve'&&id===s.serverId&&m.serveRound===s.serveRound&&input.serve&&!p.input.serve)s.serveRequested=true;
+  p.input=input;p.lastInput=s.time;
+}
+function prepareServe(s){
+  resetServe(s);const p=s.players.find(p=>p.team===s.serving);
+  s.phase='serve';s.phaseTime=0;s.serverId=p.id;s.serveRound++;s.serveRequested=false;s.serveReadyAt=s.time+.9;
+  event(s,p.name+' to serve');
+}
 export function point(s,team,reason){
   if(s.phase!=='rally')return;
   const last=s.players.find(p=>p.id===s.lastPlayer);
@@ -85,11 +99,22 @@ export function step(s,dt=1/60){
     for(const p of s.players){settle(p,dt,s.time);p.dive=Math.max(0,p.dive-dt);p.anim=Math.max(0,p.anim-dt);}
     s.phaseTime-=dt;
     if(s.phaseTime<=0){
-      if(s.phase==='point')resetServe(s);
-      s.phase='rally';s.rally++;
-      const p=s.players.find(p=>p.team===s.serving);
-      launch(s,p,p.team?-5:5,Math.sin(s.rally)*1.8,1.9,'Serve');
+      prepareServe(s);
     }return;
+  }
+  if(s.phase==='serve'){
+    const p=s.players.find(p=>p.id===s.serverId);
+    if(!p)return;
+    // The ball stays still until the human explicitly serves. A disconnected
+    // player's bot replacement can keep the match moving without a human timer.
+    if(p.bot?s.time>=s.serveReadyAt:s.serveRequested){
+      s.phase='rally';s.rally++;s.serveRequested=false;
+      for(const q of s.players)q.previous={...q.input};
+      const input=p.bot?{ax:0,az:Math.sin(s.rally)*1.8/3.7}:p.input;
+      launch(s,p,(p.team?-1:1)*(5+input.ax*2),input.az*3.7,1.9,'Serve');
+      p.cooldown=.35;
+    }
+    return;
   }
   for(const p of s.players){
     const i=p.bot?botInput(s,p):s.time-p.lastInput>.6?cleanInput():p.input;
@@ -140,7 +165,7 @@ export function step(s,dt=1/60){
 }
 export function snapshot(s){
   return {kind:'volley',phase:s.phase,time:s.time,phaseTime:s.phaseTime,score:[...s.score],target:s.target,
-    serving:s.serving,event:s.event,call:s.call,winner:s.winner,ball:{...s.ball},landing:landing(s.ball),
+    serving:s.serving,serverId:s.serverId,serveRound:s.serveRound,event:s.event,call:s.call,winner:s.winner,ball:{...s.ball},landing:landing(s.ball),
     players:s.players.map(({id,name,color,team,bot,x,y,z,vx,vz,vy,dive,anim,hits,action,actionAt,jumpAt,landAt,diveAt,windupAt,contact})=>({id,name,color,team,bot,x,y,z,vx,vz,vy,dive,anim,hits,action,actionAt,jumpAt,landAt,diveAt,windupAt,contact:contact?{...contact}:null}))};
 }
 // Detailed counters travel only with the final results, not every 30 Hz frame.

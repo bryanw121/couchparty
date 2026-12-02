@@ -50,7 +50,8 @@ features.step(state,{...idle,drift:true},1/60);
 assert.ok(state.airHeight>0);
 for(let i=0;i<90;i++)features.step(state,idle,1/60);
 assert.equal(state.airHeight,0);assert.ok(state.boostTimer>=1.3);
-const slow=racer();slow.speed=10;launch(features.ramps[0],slow);features.step(slow,idle,1/60);assert.equal(slow.isGliding,false);assert.equal(slow.airHeight,0);
+const slow=racer();slow.speed=10;launch(features.ramps[0],slow);features.step(slow,idle,1/60);assert.equal(slow.isGliding,false);assert.ok(slow.airHeight>1&&slow.airHeight<1.6,'slow kart rests on the wedge rather than passing through it');
+const restingHeight=slow.airHeight;for(let i=0;i<30;i++)features.step(slow,idle,1/60);assert.equal(slow.airHeight,restingHeight,'slow kart is supported without a ballistic launch');
 const reverse=racer();reverse.speed=30;launch(features.ramps[0],reverse);reverse.rotation.y+=Math.PI;features.step(reverse,idle,1/60);for(let i=0;i<30;i++)features.step(reverse,idle,1/60);assert.ok((reverse.airHeight||0)<2);
 
 // Hazards telegraph, leave clear lanes, protect airborne and invulnerable karts, and don't stun-lock.
