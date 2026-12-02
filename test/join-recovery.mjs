@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {page,lobby,players} from '../scripts/party-review-fixtures.mjs';
+const p=page('play');try{
+ const w=p.w,d=w.document,timers=new Map(),sent=[];let id=10;w.setTimeout=(fn,ms)=>{timers.set(++id,{fn,ms});return id;};w.clearTimeout=key=>timers.delete(key);w.AudioContext=class{constructor(){throw Error('Audio unavailable');}};
+ const colorTap=new w.Event('touchend',{bubbles:true,cancelable:true}),joinTap=new w.Event('touchend',{bubbles:true,cancelable:true});d.querySelector('#colors button').dispatchEvent(colorTap);d.getElementById('joinBtn').dispatchEvent(joinTap);assert.equal(joinTap.defaultPrevented,false,'a fast color-then-Join tap must retain its native click');
+ const first=p.sockets[0];first.readyState=0;first.send=text=>sent.push(JSON.parse(text));first.close=()=>{first.readyState=3;first.onclose?.();};
+ d.getElementById('room').value='PLAY';d.getElementById('name').value='Test';d.getElementById('joinBtn').click();assert.equal(d.getElementById('joinBtn').disabled,true);assert.equal(sent.length,0);assert.deepEqual(p.errors,[],'audio failure does not interrupt submit');
+ const timeout=[...timers.entries()].find(([,t])=>t.ms===12000);assert.ok(timeout);timers.delete(timeout[0]);timeout[1].fn();assert.equal(d.getElementById('joinBtn').disabled,false);assert.match(d.getElementById('joinErr').textContent,/timed out/);assert.ok(d.getElementById('join').classList.contains('on'));
+ d.getElementById('joinBtn').click();assert.equal(p.sockets.length,2,'retry replaces a closed socket immediately');const second=p.sockets[1],messages=[];second.send=text=>messages.push(JSON.parse(text));second.onopen();assert.equal(messages.at(-1).t,'join');assert.equal(messages.at(-1).room,'PLAY');
+ second.onmessage({data:JSON.stringify({t:'joined',pid:'p1',room:'PLAY'})});assert.ok([...timers.values()].some(t=>t.ms===12000),'joined ack still waits for first usable state');second.onmessage({data:JSON.stringify({t:'state',s:lobby,you:{...players[0],g:null}})});assert.equal([...timers.values()].some(t=>t.ms===12000),false);assert.ok(d.getElementById('lobby').classList.contains('on'));assert.equal(d.getElementById('joinBtn').disabled,false);
+ first.onclose();assert.ok(d.getElementById('lobby').classList.contains('on'),'late old-socket close cannot hide a successful new connection');
+ const event=new w.Event('pageshow');Object.defineProperty(event,'persisted',{value:true});w.dispatchEvent(event);assert.equal(p.sockets.length,3,'restoring a cached mobile tab replaces the old connection');
+ const third=p.sockets[2];third.onmessage({data:JSON.stringify({t:'error',msg:'Room not found. Check the code on the TV.'})});assert.equal([...timers.values()].some(t=>t.ms===12000),false);assert.equal(d.getElementById('joinBtn').disabled,false);assert.match(d.getElementById('joinErr').textContent,/Room not found/);assert.deepEqual(p.errors,[]);
+}finally{p.close();}
+console.log('PASS Join button with failed audio, stalled initial socket, bounded timeout, immediate retry, first-state confirmation, stale socket events and cached-tab recovery');

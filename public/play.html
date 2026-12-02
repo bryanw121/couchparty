@@ -200,7 +200,7 @@ const signed = (n) => (n > 0 ? '+' : '') + money(n);
 const params = new URLSearchParams(location.search), testing = params.get('test') === '1';
 const store = { get: (k) => { try { return testing ? sessionStorage.getItem('test_'+k) : localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if(testing)sessionStorage.setItem('test_'+k,v);else localStorage.setItem(k, v); } catch {} } };
 
-let ws, joined = false, pid = store.get('cp_pid'), color = store.get('cp_color') || COLORS[Math.floor(Math.random() * 5)];
+let ws, joined = false, joinTimer=null, reconnectTimer=null, pid = store.get('cp_pid'), color = store.get('cp_color') || COLORS[Math.floor(Math.random() * 5)];
 let S = null, YOU = null, retry = 500, hideCards = false, raiseTo = 0, wasMyTurn = false,pokerClock=null;
 
 $('room').value = (params.get('room') || store.get('cp_room') || '').toUpperCase();
@@ -215,17 +215,13 @@ function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // iPhones ignore user-scalable=no: block pinch and double-tap zoom ourselves
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
-let lastTouchEnd = 0;
-document.addEventListener('touchend', (e) => {
-  const now = Date.now();
-  if (now - lastTouchEnd < 350 && !e.target.closest('input, textarea')) e.preventDefault();
-  lastTouchEnd = now;
-}, { passive: false });
+// CSS touch-action handles double-tap zoom. Cancelling consecutive touchends
+// here also cancelled real button clicks (for example, color then Join).
 const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
 
 /* Sound (phone): tiny synth for your own events only. */
 let AC = null;
-function ac() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function ac() { try { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); } if (AC && AC.state === 'suspended') { const resumed=AC.resume();resumed?.catch(()=>{}); } return AC; } catch { return null; } }
 function tone(f, d, type = 'sine', vol = 0.12, delay = 0) {
   const a = AC; if (!a || a.state !== 'running') return;
   const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
@@ -244,17 +240,19 @@ $('colors').addEventListener('click', (e) => { const c = e.target.dataset.c; if 
 renderColors();
 
 function connect() {
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  clearTimeout(reconnectTimer);reconnectTimer=null;
+  const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');ws=socket;
   if(networkHealth)networkHealth.attach(ws);
-  ws.onopen = () => { clearKartFocus(document.hidden); retry = 500; if (joined) doJoin(); };
+  ws.onopen = () => { if(ws!==socket)return;clearKartFocus(document.hidden); retry = 500; if (joined) doJoin(); };
   ws.onmessage = (e) => {
+    if(ws!==socket)return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if(networkHealth)networkHealth.receive(m);
     if(m.t==='rtc:signal'&&window.CPKartDirectPhone)window.CPKartDirectPhone.receive(m);
     if (m.t === 'ping') return send({ t: 'pong' });
-    if (m.t === 'error') { joined = false; window.CPRoomRoster?.hide(); $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
+    if (m.t === 'error') { clearJoinWait();joined = false; window.CPRoomRoster?.hide(); $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
     else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':'')); }
-    else if (m.t === 'state' && joined) render(m.s, m.you);
+    else if (m.t === 'state' && joined) {clearJoinWait();render(m.s, m.you);}
     else if(m.t==='volley:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='volley'){S.g=m.g;renderVolley();}
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);
@@ -263,7 +261,17 @@ function connect() {
       if (m.pid === pid && PHONE_FX[m.n]) PHONE_FX[m.n]();
     }
   };
-  ws.onclose = () => { clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) show('connecting'); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+  ws.onclose = () => { if(ws!==socket)return;clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) {show('connecting');watchJoin();} reconnectTimer=setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+}
+function clearJoinWait(){clearTimeout(joinTimer);joinTimer=null;}
+function watchJoin(){
+  if(joinTimer!==null)return;
+  joinTimer=setTimeout(()=>{
+    joinTimer=null;joined=false;window.CPRoomRoster?.hide();$('joinBtn').disabled=false;
+    $('joinErr').textContent='Connection timed out. Make sure the TV is online and the room code is current, then tap Join again.';
+    show('join');$('topbar').style.display='none';
+    try{ws?.close();}catch{}
+  },12000);
 }
 function doJoin() { send({ t: 'join', room: $('room').value.trim().toUpperCase(), name: $('name').value.trim(), color, pid, frames:1 }); }
 
@@ -272,8 +280,11 @@ $('join').addEventListener('submit', (e) => {
   $('joinErr').textContent = '';
   store.set('cp_name', $('name').value.trim()); store.set('cp_color', color);
   $('joinBtn').disabled = true; joined = true;
+  watchJoin();
+  if(!ws||ws.readyState>1)connect();
   if (ws && ws.readyState === 1) doJoin();
 });
+window.addEventListener('pageshow',e=>{if(e.persisted){const old=ws;connect();try{old?.close();}catch{}if(joined)watchJoin();}});
 document.addEventListener('pointerdown', () => ac(), { passive: true });
 
 /* Lobby */
