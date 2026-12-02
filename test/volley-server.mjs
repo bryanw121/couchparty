@@ -25,7 +25,7 @@ try{
  for(let i=0;i<6;i++){phone.send({t:'volley:input',x:1,z:0});await sleep(100);}
  await wait(()=>tv.state.s.g.players.find(p=>p.id===id).x>before+1,'authoritative movement');
  await wait(()=>Math.abs(tv.state.s.g.players.find(p=>p.id===id).vx)<.05,'stale network input stops motion');
- phone.send({t:'quit'});await wait(()=>tv.state.s.phase==='final','results');assert.ok(tv.state.s.results.every(r=>r.unit==='points'));
+ phone.send({t:'quit'});await wait(()=>tv.state.s.phase==='final','results');assert.ok(tv.state.s.results.every(r=>r.unit==='points'&&r.stats&&Number.isInteger(r.stats.serves)&&r.match&&r.match.complete===false));assert.ok(tv.state.s.results.some(r=>r.stats.serves>0),'server preserves counted serves in end results');
  phone.send({t:'start'});await wait(()=>tv.state.s.phase==='lobby','return to picker');
  console.log('PASS real HTTP/WebSocket server: volleyball pages/assets, host setup, one human + three bots, countdown/serve, authoritative movement, stale input stop, results and lobby');
 }finally{for(const ws of sockets)ws.terminate();child.kill();await new Promise(r=>{if(child.exitCode!==null)r();else child.once('exit',r);});}

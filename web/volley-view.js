@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {createMatch,setInput,step,snapshot} from '../src/games/volley-sim.js';
+import {createMatch,setInput,step,snapshot,matchResults} from '../src/games/volley-sim.js';
+import {createVolleyMusic} from './volley-music.js';
 import {installControls} from './volley-controls.js';
 import {createAthlete,animateAthlete,loadAthleteTemplates} from './volley-skinned-athlete.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -12,14 +13,15 @@ async function startBeach(){
 const $=id=>document.getElementById(id);
 // Preview uses the same renderer/simulation without any network requests.
 const embedded=document.body.classList.contains('tv'),preview=!!window.BEACH_PREVIEW;
+const matchMusic=!embedded?createVolleyMusic(sourceRef):null;
 let match=createMatch([{id:'you',name:'You',color:'#8fe9d0'}]),state=snapshot(match),latest=state;
 let started=embedded,lastFrame=performance.now(),lastPacket=performance.now(),lastEvent=-1,eventAt=0,count=-1,showcase=false,showStart=0;
 let audio=null,audioOn=false;
 function unlock(){
-  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!audio)audio=new C();audio.resume();audioOn=true;$('sound').textContent='Sound on';$('sound').setAttribute('aria-pressed','true');}catch{}
+  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!audio)audio=new C();audio.resume();audioOn=true;matchMusic?.setEnabled(true);$('sound').textContent='Sound on';$('sound').setAttribute('aria-pressed','true');}catch{}
 }
 window.CPVolleySound=unlock;
-$('sound').onclick=()=>{if(audioOn){audioOn=false;$('sound').textContent='Sound off';$('sound').setAttribute('aria-pressed','false');}else unlock();};
+$('sound').onclick=()=>{if(audioOn){audioOn=false;matchMusic?.setEnabled(false);$('sound').textContent='Sound off';$('sound').setAttribute('aria-pressed','false');}else unlock();if(embedded)parent.postMessage({t:'volley:audio',enabled:audioOn},location.origin);};
 function tone(f,d=.12,delay=0,volume=.08){
   if(!audioOn||audio?.state!=='running')return;
   const t=audio.currentTime+delay,o=audio.createOscillator(),g=audio.createGain();
@@ -143,11 +145,13 @@ const target=mesh(new THREE.RingGeometry(.4,.46,40),new THREE.MeshBasicMaterial(
 const aimRing=mesh(new THREE.RingGeometry(.3,.36,32),new THREE.MeshBasicMaterial({color:'#a9ffdc',side:THREE.DoubleSide}),scene,0,.065,0);aimRing.rotation.x=-Math.PI/2;aimRing.visible=!embedded;aimRing.castShadow=false;
 const input={ax:0,az:0};
 const controls=!embedded?installControls(m=>{
-  if(m.t==='volley:quit'){started=false;showcase=false;document.body.classList.remove('showcase');match=createMatch([{id:'you',name:'You'}]);latest=snapshot(match);state=latest;$('help').style.display='flex';$('begin').textContent='Play again';$('exit').textContent='Menu';return;}
+  if(m.t==='volley:quit'){started=false;showcase=false;matchMusic?.setPhase('menu');$('matchResults').hidden=true;document.body.classList.remove('showcase');match=createMatch([{id:'you',name:'You'}]);latest=snapshot(match);state=latest;$('help').style.display='flex';$('begin').textContent='Play again';$('exit').textContent='Menu';return;}
   Object.assign(input,m);setInput(match,'you',m);
 }):null;
-$('begin').onclick=()=>{unlock();controls.reset();showcase=false;document.body.classList.remove('showcase');match=createMatch([{id:'you',name:'You'}]);latest=snapshot(match);state=latest;started=true;lastEvent=-1;$('help').style.display='none';};
-$('watchMoves').onclick=()=>{controls?.reset();showcase=true;showStart=performance.now();started=false;document.body.classList.add('showcase');$('help').style.display='none';$('exit').textContent='Play instead';};
+$('begin').onclick=()=>{controls?.reset();showcase=false;document.body.classList.remove('showcase');match=createMatch([{id:'you',name:'You'}]);latest=snapshot(match);state=latest;started=true;lastEvent=-1;$('matchResults').hidden=true;$('help').style.display='none';matchMusic?.setPhase('countdown');unlock();};
+$('rematch').onclick=()=>$('begin').click();
+$('resultsMenu').onclick=()=>{controls?.reset();started=false;matchMusic?.setPhase('menu');$('matchResults').hidden=true;$('help').style.display='flex';};
+$('watchMoves').onclick=()=>{controls?.reset();matchMusic?.setPhase('menu');showcase=true;showStart=performance.now();started=false;document.body.classList.add('showcase');$('help').style.display='none';$('exit').textContent='Play instead';};
 let rosterKey='';
 function accept(g){latest=g;lastPacket=performance.now();}
 if(embedded){
@@ -178,7 +182,8 @@ function draw(now){
   $('scoreMint').textContent=latest.score[0];$('scoreCoral').textContent=latest.score[1];
   $('call').textContent=embedded&&now-lastPacket>1600?'Connection paused · reconnecting…':latest.phase==='finished'?(latest.winner===0?'Mint':'Coral')+' wins!':latest.call;
   $('call').style.opacity=showcase||latest.phase==='finished'||latest.phase==='point'||now-eventAt<1100||embedded&&now-lastPacket>1600?'1':'0';
-  if(latest.phase==='finished'&&!embedded){started=false;$('help').style.display='flex';$('help').querySelector('strong').textContent=(latest.winner===0?'Mint':'Coral')+' wins · '+latest.score.join(' : ');$('begin').textContent='Play again';}
+  if(latest.phase==='finished'&&!embedded&&started){started=false;controls?.reset();$('help').style.display='none';$('matchResults').hidden=false;$('resultTitle').textContent=(latest.winner===0?'Mint':'Coral')+' wins!';$('resultStats').innerHTML=CPVolleyResults.render(matchResults(match),'you');$('begin').textContent='Play again';}
+  matchMusic?.setPhase(latest.phase==='finished'&&!$('matchResults').hidden?'finished':started?latest.phase:'menu');
   const rk=latest.players.map(p=>p.id+p.name+p.bot).join('|');
   if(rk!==rosterKey){rosterKey=rk;$('roster').replaceChildren(...[0,1].map(t=>{const group=document.createElement('div');for(const [i,p] of latest.players.entries())if(p.team===t){const span=document.createElement('span');span.textContent=(i+1)+' '+p.name+(p.bot?' · CPU':'');group.appendChild(span);}return group;}));}
   const wantedClock=latest.time+(embedded?Math.min(.08,(now-lastPacket)/1000):latest.phase==='finished'?(now-eventAt)/1000:0);
@@ -212,8 +217,8 @@ function draw(now){
   aimRing.position.set(4.7+input.ax*3.2,.065,input.az*3.7);
   renderer.render(scene,camera);requestAnimationFrame(draw);
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)controls?.reset();else{lastFrame=performance.now();accumulator=0;}});
-window.addEventListener('pagehide',()=>{controls?.stop();renderer.dispose();audio?.close();});
+document.addEventListener('visibilitychange',()=>{matchMusic?.setHidden(document.hidden);if(document.hidden)controls?.reset();else{lastFrame=performance.now();accumulator=0;}});
+window.addEventListener('pagehide',()=>{matchMusic?.dispose();controls?.stop();renderer.dispose();audio?.close();});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();controls?.reset();$('error').hidden=false;$('error').textContent='The 3D view was interrupted. Reload this page to return to the court.';});
 if(preview){$('exit').textContent='Restart';}
 if(renderer.compileAsync)await renderer.compileAsync(scene,camera);

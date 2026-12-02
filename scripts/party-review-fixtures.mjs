@@ -12,7 +12,7 @@ export const lobby={phase:'lobby',code:'PLAY',players,selected:'poker',notice:''
 export const poker={kind:'poker',phase:'hand',street:'flop',hands:4,sb:1,bb:2,buyIn:200,pot:86,board:['Ah','Tc','7s'],winners:[],turnEndsIn:23000,seats:players.map((p,i)=>({pid:p.id,name:p.name,color:p.color,chips:[164,208,142][i],net:[-36,8,-58][i],bet:[24,24,12][i],turn:i===0,dealer:i===2,dealt:true,cards:null,last:i===1?'Calls $24':'',bought:200,pending:0}))};
 export const privatePoker={seated:true,cards:['As','Ad'],chips:164,net:-36,dealt:true,folded:false,allIn:false,myTurn:true,toCall:12,canCheck:false,canRaise:true,minTo:48,maxTo:188,currentBet:24,bb:2,hand:'Three of a kind',buyIn:200,canRebuy:false,canCashOut:true};
 export const kartMenu={kind:'kart',phase:'menu',step:'mode',steps:['mode','speed','driver','course','rules'],cursor:0,mode:'race',speed:'fast',course:'meadow',laps:3,items:true,captain:'p1',captainName:'Bryan',spectators:[],racers:players.map((p,i)=>({...p,driver:DRIVERS[i].id})),picks:players.map((p,i)=>({id:p.id,driver:DRIVERS[i].id,ready:false})),lists:{drivers:DRIVERS,modes:MODES,speeds:SPEEDS,courses:COURSES,laps:[2,3,5]}};
-export function page(surface,search=''){
+export function page(surface,search='',prepare){
   const html=decoratePage(fs.readFileSync('public/'+surface+'.html','utf8'));
   const errors=[];const console=new VirtualConsole();console.on('jsdomError',error=>{if(error.type!=='css parsing')errors.push(error.message);});
   const dom=new JSDOM(html,{url:'https://review.invalid/'+(surface==='play'?'play':'tv')+search,runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:console});
@@ -22,6 +22,7 @@ export function page(surface,search=''){
   w.HTMLMediaElement.prototype.pause=function(){this._reviewPlaying=false;};
   const sockets=[];w.WebSocket=class{readyState=1;constructor(){sockets.push(this);}send(){}close(){}addEventListener(){}};
   w.KART_ITEMS={};w.KART_COURSES={};w.KART_PORTRAITS={};
+  prepare?.(w);
   let code=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   if(code){code=code.replace('/*KART_ART*/',()=>decoratePage(fs.readFileSync('public/kart-art.js','utf8')));if(surface==='tv')code=code.replace('  connect();','  window.reviewRender=render;window.reviewMenu=renderKartMenu;\n  connect();');w.eval(code);}
   return {dom,w,errors,html,sockets,snapshot(){const d=w.document.cloneNode(true);d.querySelectorAll('script').forEach(node=>node.remove());return '<!doctype html>'+d.documentElement.outerHTML;},close(){dom.window.close();}};

@@ -13,7 +13,7 @@ const kartArt = fs.readFileSync('public/kart-art.js', 'utf8').replace('/*KART_PO
 const inc = (html) => decoratePage(html.replace('/*KART_ART*/', () => kartArt)).replaceAll('__MENU_REF__',menuRef);
 const kartRef = (process.env.KART_REF || (fs.existsSync('web-dist/KART_REF') ? fs.readFileSync('web-dist/KART_REF', 'utf8') : 'main')).trim();
 const menuRef = (fs.existsSync('web-dist/MENU_REF') ? fs.readFileSync('web-dist/MENU_REF','utf8') : kartRef).trim();
-fs.writeFileSync('dist/tv.html', mini(inc(fs.readFileSync('public/tv.html', 'utf8')).replace('__KART_REF__', kartRef).replace('__MUSIC_REF__', kartRef), 'es5'));
+fs.writeFileSync('dist/tv.html', mini(inc(fs.readFileSync('public/tv.html', 'utf8')).replaceAll('__KART_REF__', kartRef).replace('__MUSIC_REF__', kartRef), 'es5'));
 fs.writeFileSync('dist/play.html', mini(inc(fs.readFileSync('public/play.html', 'utf8')), 'es2018'));
 fs.writeFileSync('dist/kart-art-review.html',mini(inc(fs.readFileSync('public/kart-art-review.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/kart-solo.html',mini(inc(fs.readFileSync('public/kart-solo.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));

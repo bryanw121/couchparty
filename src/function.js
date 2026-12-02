@@ -41,7 +41,7 @@ const handler = {
       return response;
     }
     const r = url.pathname.startsWith('/api/tv/') ? await tvApi(url, request.method) : await route(url, await getPages(),request.headers.get('user-agent')||'');
-    return new Response(r.body, { status: r.status, headers: r.headers });
+    return new Response(r.body, { status: r.status, headers: {...r.headers,'x-couchparty-pages':String(process.env.PAGES_REF||'bundled')} });
   },
 };
 

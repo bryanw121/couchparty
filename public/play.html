@@ -95,6 +95,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
 /*PARTY_THEME_CSS*/
 /*MENU_PREVIEWS_CSS*/
+/*VOLLEY_RESULTS_CSS*/
 /*ROOM_ROSTER_CSS*/
 </style>
 </head>
@@ -181,6 +182,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
   <div class="screen" id="final">
     <div class="center"><div class="party-art" aria-hidden="true"><!--PARTY_LOUNGE--></div><div class="title" id="finalTitle"></div><div class="muted" id="finalSub"></div></div>
+    <div id="finalStats"></div>
     <button class="primary" id="againBtn" style="display:none">Back to menu</button>
   </div>
 
@@ -189,6 +191,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
 <script>
 /*MENU_PREVIEWS_JS*/
+/*VOLLEY_RESULTS_JS*/
 /*KART_ART*/
 
 const COLORS = ['#FFC83D', '#5EE6C8', '#8FB4FF', '#FF9F6B', '#FF7AB6', '#B79CFF', '#9BE36B', '#F4F5FA'];
@@ -200,7 +203,7 @@ const signed = (n) => (n > 0 ? '+' : '') + money(n);
 const params = new URLSearchParams(location.search), testing = params.get('test') === '1';
 const store = { get: (k) => { try { return testing ? sessionStorage.getItem('test_'+k) : localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if(testing)sessionStorage.setItem('test_'+k,v);else localStorage.setItem(k, v); } catch {} } };
 
-let ws, joined = false, pid = store.get('cp_pid'), color = store.get('cp_color') || COLORS[Math.floor(Math.random() * 5)];
+let ws, joined = false, joinTimer=null, reconnectTimer=null, pid = store.get('cp_pid'), color = store.get('cp_color') || COLORS[Math.floor(Math.random() * 5)];
 let S = null, YOU = null, retry = 500, hideCards = false, raiseTo = 0, wasMyTurn = false,pokerClock=null;
 
 $('room').value = (params.get('room') || store.get('cp_room') || '').toUpperCase();
@@ -215,17 +218,13 @@ function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // iPhones ignore user-scalable=no: block pinch and double-tap zoom ourselves
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
-let lastTouchEnd = 0;
-document.addEventListener('touchend', (e) => {
-  const now = Date.now();
-  if (now - lastTouchEnd < 350 && !e.target.closest('input, textarea')) e.preventDefault();
-  lastTouchEnd = now;
-}, { passive: false });
+// CSS touch-action handles double-tap zoom. Cancelling consecutive touchends
+// here also cancelled real button clicks (for example, color then Join).
 const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
 
 /* Sound (phone): tiny synth for your own events only. */
 let AC = null;
-function ac() { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function ac() { try { if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); } if (AC && AC.state === 'suspended') { const resumed=AC.resume();resumed?.catch(()=>{}); } return AC; } catch { return null; } }
 function tone(f, d, type = 'sine', vol = 0.12, delay = 0) {
   const a = AC; if (!a || a.state !== 'running') return;
   const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
@@ -244,17 +243,21 @@ $('colors').addEventListener('click', (e) => { const c = e.target.dataset.c; if 
 renderColors();
 
 function connect() {
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  clearTimeout(reconnectTimer);reconnectTimer=null;
+  const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');ws=socket;
   if(networkHealth)networkHealth.attach(ws);
-  ws.onopen = () => { clearKartFocus(document.hidden); retry = 500; if (joined) doJoin(); };
+  ws.onopen = () => { if(ws!==socket)return;clearKartFocus(document.hidden); retry = 500; if (joined) doJoin(); };
   ws.onmessage = (e) => {
+    if(ws!==socket)return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if(networkHealth)networkHealth.receive(m);
     if(m.t==='rtc:signal'&&window.CPKartDirectPhone)window.CPKartDirectPhone.receive(m);
     if (m.t === 'ping') return send({ t: 'pong' });
-    if (m.t === 'error') { joined = false; window.CPRoomRoster?.hide(); $('joinBtn').disabled = false; $('joinErr').textContent = m.msg; show('join'); $('topbar').style.display = 'none'; }
-    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':'')); }
-    else if (m.t === 'state' && joined) render(m.s, m.you);
+    if (m.t === 'error') { joinFailure(m.msg); }
+    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); try{history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':''));}catch{} }
+    else if (m.t === 'state' && joined) {
+      try{render(m.s, m.you);clearJoinWait();}catch{joinFailure('Connected to the room, but the lobby could not open. Reload this page and try again.');}
+    }
     else if(m.t==='volley:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='volley'){S.g=m.g;renderVolley();}
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);
@@ -263,7 +266,17 @@ function connect() {
       if (m.pid === pid && PHONE_FX[m.n]) PHONE_FX[m.n]();
     }
   };
-  ws.onclose = () => { clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) show('connecting'); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+  ws.onclose = () => { if(ws!==socket)return;clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) {show('connecting');watchJoin();} reconnectTimer=setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+}
+function clearJoinWait(){clearTimeout(joinTimer);joinTimer=null;}
+function joinBusy(on){$('joinBtn').disabled=on;$('joinBtn').textContent=on?'Joining…':'Join game';$('joinBtn').setAttribute('aria-busy',String(on));}
+function joinFailure(message){clearJoinWait();joined=false;window.CPRoomRoster?.hide();joinBusy(false);$('joinErr').textContent=message;show('join');$('topbar').style.display='none';}
+function watchJoin(){
+  if(joinTimer!==null)return;
+  joinTimer=setTimeout(()=>{
+    joinFailure('Connection timed out. Make sure the TV is online and the room code is current, then tap Join again.');
+    try{ws?.close();}catch{}
+  },12000);
 }
 function doJoin() { send({ t: 'join', room: $('room').value.trim().toUpperCase(), name: $('name').value.trim(), color, pid, frames:1 }); }
 
@@ -271,9 +284,12 @@ $('join').addEventListener('submit', (e) => {
   e.preventDefault(); ac();
   $('joinErr').textContent = '';
   store.set('cp_name', $('name').value.trim()); store.set('cp_color', color);
-  $('joinBtn').disabled = true; joined = true;
+  joinBusy(true); joined = true;
+  watchJoin();
+  if(!ws||ws.readyState>1)connect();
   if (ws && ws.readyState === 1) doJoin();
 });
+window.addEventListener('pageshow',e=>{if(e.persisted){const old=ws;connect();try{old?.close();}catch{}if(joined)watchJoin();}});
 document.addEventListener('pointerdown', () => ac(), { passive: true });
 
 /* Lobby */
@@ -291,7 +307,7 @@ $('rebuyBtn').onclick = () => send({ t: 'rebuy' });
 $('rebuyRequestBtn').onclick = () => send({t:'rebuy:request'});
 $('rebuyApprovals').onclick=e=>{const b=e.target.closest('[data-rebuy-action]');if(b)send({t:'rebuy:'+b.dataset.rebuyAction,pid:b.dataset.pid});};
 $('cashBtn').onclick = () => { if (confirm('Cash out and watch the rest of the game?')) send({ t: 'cashout' }); };
-const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys',rebuyLimit:'Rebuys per player',bots:'Computer opponents (up to)', laps: 'Laps', items: 'Items',points:'First to (win by 2)' };
+const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys',rebuyLimit:'Rebuys per player',bots:'Computer players', laps: 'Laps', items: 'Items',points:'First to (win by 2)' };
 const pokerSetupMarkup=$('tableSetupIntro').innerHTML;
 const optText = (k, v) => k === 'bots' ? v?String(v)+' bots':'No bots' : k==='rebuyLimit'?String(v):k === 'laps'||k==='points' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
 const settingsLine = (g) => { const st = S.settings && S.settings[g.id]; return st ? Object.keys(g.options).map((k) => `${OPT_LABEL[k]} ${optText(k, st[k])}`).join(' · ') : ''; };
@@ -666,8 +682,8 @@ function updateRaise() {
 
 function render(s, you) {
   S = s; YOU = you;
-  window.CPRoomRoster?.update(s,you);
-  $('joinBtn').disabled = false;
+  joinBusy(false);
+  try{window.CPRoomRoster?.update(s,you);}catch{ $('roomRoster').hidden=true; }
   $('topbar').style.display = 'flex';
   $('meDot').style.background = you.color;
   $('meDot').textContent = you.name.charAt(0).toUpperCase();
@@ -719,10 +735,11 @@ function renderLobby() {
     CPMenuPreviews.render($('gameOpts'),S.games.map((g) => { const gi = KA.info(g.id); return `<button class="gameopt" data-g="${g.id}" data-preview-game="${g.id}"><span class="pic">${KA.game(g.id)}</span><span data-g="${g.id}"><b data-g="${g.id}">${g.name}</b><span class="muted" data-g="${g.id}">${gi.tag || g.blurb} · ${gi.players || `${g.min}–${g.max} players`}</span></span></button>`; }).join(''),S.selected,!setup);
     const st = S.settings && S.settings[game.id];
     $('tableOpts').hidden = !setup;
-    $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>
-      `<label>${OPT_LABEL[k]}</label><div class="opts">${vals.map((v) => `<button data-k="${k}" data-v="${v}" aria-pressed="${st[k] === v}">${optText(k, v)}</button>`).join('')}</div>`).join('') +
-      (game.id === 'poker' ? '<div class="muted">12 seats total · bots use empty seats · 30-second turns.<br>Play money only — no real money involved.</div>' : '') : '';
     const n = S.players.filter((p) => p.connected).length;
+    const bots=game.id==='poker'?Math.min(st?.bots||0,Math.max(0,12-n)):0;
+    $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>
+      `<label>${OPT_LABEL[k]}</label><div class="opts">${vals.filter(v=>k!=='bots'||v<=12-n).map((v) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${(k==='bots'?bots:st[k]) === v}">${optText(k, v)}</button>`).join('')}</div>`).join('') +
+      (game.id === 'poker' ? '<div class="muted" role="status">'+n+' joined + '+bots+' computer = '+(n+bots)+' at the table.<br>12 seats total · 30-second turns · Play money.</div>' : '') : '';
     $('startBtn').textContent = setup ? game.id==='volley'?'Take the court':'Deal the first hand' : `Start ${game.name}`;
     const opponents=game.id==='poker'?(st?.bots||0):0;
     const needsPlayers = n+opponents < game.min && (setup || game.id !== 'poker');
@@ -735,12 +752,14 @@ function renderLobby() {
 
 function renderFinal() {
   show('final');
+  $('final').classList.toggle('volley-final',S.selected==='volley');
+  $('finalStats').innerHTML=S.selected==='volley'?CPVolleyResults.render(S.results,YOU.id):'';
   const r = S.results || [];
   const rank = r.findIndex((x) => x.id === YOU.id) + 1;
   const me = r[rank - 1];
   if(S.selected==='volley'){
     const mint=r.find(p=>p.team===0)?.score||0,coral=r.find(p=>p.team===1)?.score||0;
-    $('finalTitle').textContent=mint===coral?'Match ended':`${mint>coral?'Mint':'Coral'} wins!`;
+    $('finalTitle').textContent=mint===coral||r[0]?.match?.complete===false?'Match ended':`${mint>coral?'Mint':'Coral'} wins!`;
     $('finalSub').textContent=`Mint ${mint} : ${coral} Coral${me?' · Your team: '+(me.team===0?'Mint':'Coral'):''}`;
   } else if (me && me.money) {
     $('finalTitle').textContent = me.score > 0 ? `You're up ${signed(me.score)}` : me.score < 0 ? `You're down ${money(-me.score)}` : 'You broke even';

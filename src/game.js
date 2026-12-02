@@ -255,6 +255,14 @@ export function handleSocket(ws) {
       return;
     }
     if (role === 'tv' && m.t === 'tv:key') { tvKey(room, String(m.k)); return; }
+    if(role==='tv'&&m.t==='tv:setting'){
+      // The room TV already controls game selection/start. Setup fields use
+      // the same authority, restricted to this room's pending poker table.
+      if(room.phase==='setup'&&room.selected==='poker'&&Array.isArray(poker.OPTIONS[m.key])&&poker.OPTIONS[m.key].includes(m.value)){
+        room.settings.poker[m.key]=m.value;room.notice='';broadcast(room);
+      }
+      return;
+    }
     if (role === 'tv' && m.t === 'tv:game') { if (room.phase === 'game' && room.game && room.game.tvInput) room.game.tvInput(m); return; }
 
     const me = pid ? room.players.get(pid) : null;

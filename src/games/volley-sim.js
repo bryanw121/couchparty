@@ -14,11 +14,12 @@ export function createMatch(humans=[],target=7) {
     color:humans[i]?.color||['#6ce3d4','#ff936f','#8bbcff','#ffd671'][i],
     team:i%2,bot:!humans[i],x:i%2?5:-5,z:i<2?-2:2,y:0,vy:0,vx:0,vz:0,
     input:cleanInput(),lastInput:-100,previous:{},cooldown:0,diveCooldown:0,buffer:0,dive:0,anim:0,hits:0,
+    stats:{pointsWon:0,aces:0,spikes:0,blocks:0,passes:0,sets:0,saves:0,errors:0,serves:0},
     action:'ready',actionAt:-10,jumpAt:-10,landAt:-10,diveAt:-10,windupAt:-10,contact:null,
   }));
   const s={kind:'volley',phase:'countdown',time:0,phaseTime:3,score:[0,0],target:[7,11,15].includes(target)?target:7,
     players,ball:{x:-5,y:2,z:-2,vx:0,vy:0,vz:0},serving:0,lastTeam:-1,lastPlayer:null,touches:0,
-    event:0,call:'Get ready',winner:null,rally:0,lastBlock:false};
+    event:0,call:'Get ready',winner:null,rally:0,lastBlock:false,lastShot:null,rallyContacts:0,longestRally:0,finishedAt:null};
   resetServe(s);return s;
 }
 function event(s,call){s.event++;s.call=call;}
@@ -28,22 +29,30 @@ function resetServe(s){
   }
   const p=s.players.find(p=>p.team===s.serving);
   Object.assign(s.ball,{x:p.x,y:2,z:p.z,vx:0,vy:0,vz:0});
-  s.lastTeam=-1;s.lastPlayer=null;s.touches=0;s.lastBlock=false;
+  s.lastTeam=-1;s.lastPlayer=null;s.touches=0;s.lastBlock=false;s.lastShot=null;s.rallyContacts=0;
 }
 export function setInput(s,id,m){const p=s.players.find(p=>p.id===id);if(p&&!p.bot){p.input=cleanInput(m);p.lastInput=s.time;}}
 export function point(s,team,reason){
   if(s.phase!=='rally')return;
+  const last=s.players.find(p=>p.id===s.lastPlayer);
+  if(last&&last.team===team&&reason==='Ball down'){
+    last.stats.pointsWon++;if(s.lastShot==='Serve')last.stats.aces++;
+  }
+  if(last&&last.team!==team&&(reason==='Out'||reason==='Four touches'))last.stats.errors++;
+  s.longestRally=Math.max(s.longestRally,s.rallyContacts);
   s.score[team]++;s.serving=team;
   for(const p of s.players){p.vx=0;p.vz=0;p.buffer=0;}
   event(s,(team===0?'Mint':'Coral')+' point · '+reason);
-  if(s.score[team]>=s.target && s.score[team]-s.score[1-team]>=2){s.phase='finished';s.winner=team;s.phaseTime=0;}
+  if(s.score[team]>=s.target && s.score[team]-s.score[1-team]>=2){s.phase='finished';s.winner=team;s.phaseTime=0;s.finishedAt=s.time;}
   else {s.phase='point';s.phaseTime=2.4;}
 }
 function launch(s,p,tx,tz,flight,kind){
   const b=s.ball;
   b.vx=(tx-b.x)/flight;b.vz=(tz-b.z)/flight;
   b.vy=(.22-b.y+.5*COURT.gravity*flight*flight)/flight;
-  s.lastTeam=p.team;s.lastPlayer=p.id;s.lastBlock=false;p.hits++;p.anim=.3;
+  s.lastTeam=p.team;s.lastPlayer=p.id;s.lastBlock=false;s.lastShot=kind;p.hits++;p.anim=.3;s.rallyContacts++;
+  const stat={Serve:'serves',Pass:'passes',Set:'sets','Spike!':'spikes','Diving save!':'saves'}[kind];
+  if(stat)p.stats[stat]++;
   action(s,p,kind);
   event(s,kind);
 }
@@ -101,11 +110,11 @@ export function step(s,dt=1/60){
     if((p.buffer>0||block||p.bot&&i.hit)&&inRange&&p.cooldown===0&&b.x*(p.team===0?-1:1)>-.2){
       if(s.lastPlayer===p.id && !s.lastBlock && !block){p.buffer=0;continue;}
       if(block){
-        b.vx=(p.team===0?1:-1)*7;b.vy=1;b.vz*=.5;s.lastPlayer=p.id;s.lastTeam=p.team;s.lastBlock=true;s.touches=0;event(s,'Block!');
+        b.vx=(p.team===0?1:-1)*7;b.vy=1;b.vz*=.5;s.lastPlayer=p.id;s.lastTeam=p.team;s.lastBlock=true;s.lastShot='Block!';s.touches=0;p.stats.blocks++;p.hits++;s.rallyContacts++;event(s,'Block!');
         action(s,p,'Block!');
       }else{
         s.touches=s.lastTeam===p.team?s.touches+1:1;
-        if(s.touches>3){point(s,1-p.team,'Four touches');return;}
+        if(s.touches>3){s.lastPlayer=p.id;s.lastTeam=p.team;point(s,1-p.team,'Four touches');return;}
         const airborne=p.y>.45&&b.y>p.y+1.7;
         // Grounded hit sends a safe high pass; jumping opens a quicker attack.
         const mate=s.players.find(q=>q.team===p.team&&q.id!==p.id);
@@ -133,4 +142,9 @@ export function snapshot(s){
   return {kind:'volley',phase:s.phase,time:s.time,phaseTime:s.phaseTime,score:[...s.score],target:s.target,
     serving:s.serving,event:s.event,call:s.call,winner:s.winner,ball:{...s.ball},landing:landing(s.ball),
     players:s.players.map(({id,name,color,team,bot,x,y,z,vx,vz,vy,dive,anim,hits,action,actionAt,jumpAt,landAt,diveAt,windupAt,contact})=>({id,name,color,team,bot,x,y,z,vx,vz,vy,dive,anim,hits,action,actionAt,jumpAt,landAt,diveAt,windupAt,contact:contact?{...contact}:null}))};
+}
+// Detailed counters travel only with the final results, not every 30 Hz frame.
+export function matchResults(s){
+  const match={score:[...s.score],rallies:s.score[0]+s.score[1],longestRally:Math.max(s.longestRally,s.rallyContacts),seconds:Math.round(s.finishedAt??s.time),complete:s.phase==='finished'};
+  return s.players.slice().sort((a,b)=>s.score[b.team]-s.score[a.team]).map(p=>({id:p.id,name:p.name,color:p.color,bot:p.bot,score:s.score[p.team],unit:'points',team:p.team,hits:p.hits,stats:{...p.stats},match:{...match,score:[...match.score]}}));
 }

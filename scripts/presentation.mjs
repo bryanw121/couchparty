@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 const root=new URL('../public/',import.meta.url);
 export function decoratePage(html){
+  html=html.replace('/*VOLLEY_RESULTS_JS*/',()=>fs.readFileSync(new URL('volley-results.js',root),'utf8')).replace('/*VOLLEY_RESULTS_CSS*/',()=>fs.readFileSync(new URL('volley-results.css',root),'utf8'));
   if(html.includes('/*MENU_PREVIEWS_JS*/'))html=html.replace('/*MENU_PREVIEWS_JS*/',()=>fs.readFileSync(new URL('menu-previews.js',root),'utf8')+fs.readFileSync(new URL('speed-preview.js',root),'utf8'));
   html=html.replace('/*MENU_PREVIEWS_CSS*/',()=>fs.readFileSync(new URL('menu-previews.css',root),'utf8'));
   if(html.includes('id="roomRoster"'))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('room-roster.js',root),'utf8'));

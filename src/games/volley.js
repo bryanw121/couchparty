@@ -1,4 +1,4 @@
-import {createMatch,setInput,step,snapshot} from './volley-sim.js';
+import {createMatch,setInput,step,snapshot,matchResults} from './volley-sim.js';
 export const meta={id:'volley',name:'Bolleyvall',min:1,max:4,blurb:'2v2 volleyball · bots fill the court'};
 export const OPTIONS={points:[7,11,15]};
 export const DEFAULTS={points:7};
@@ -6,7 +6,7 @@ export function start(ctx){
   const s=createMatch(ctx.players().slice(0,4),ctx.settings?.points);
   s.phase='loading';s.call='Loading detailed players';
   let stopped=false,last=performance.now(),nextBroadcast=last,accumulator=0,resultsAt=null;
-  const results=()=>s.players.slice().sort((a,b)=>s.score[b.team]-s.score[a.team]).map(p=>({id:p.id,name:p.name,color:p.color,score:s.score[p.team],unit:'points',team:p.team,hits:p.hits}));
+  const results=()=>matchResults(s);
   const timer=setInterval(()=>{
     if(stopped)return;
     const now=performance.now(),elapsed=(now-last)/1000;last=now;

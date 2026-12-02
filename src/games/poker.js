@@ -11,7 +11,7 @@ export const OPTIONS = {
   blinds: ['1/2', '2/5', '5/10'],
   rebuys: [true, false],
   rebuyLimit: [0, 1, 2, 3, 5],
-  bots: [0, 1, 2, 3, 5],
+  bots: Array.from({length:12},(_,i)=>i),
 };
 export const DEFAULTS = { buyIn: 200, blinds: '1/2', rebuys: true, rebuyLimit: 2, bots: 0 };
 
@@ -23,7 +23,7 @@ export function start(ctx) {
   const BUYIN = cfg.buyIn;
   const [SB, BB] = cfg.blinds.split('/').map(Number);
   const REBUYS = cfg.rebuys;
-  const initial=ctx.players().slice(0,12),bots=Array.from({length:Math.min(cfg.bots,12-initial.length)},(_,i)=>({id:'cpu-poker-'+i,name:['River','Clover','Ace','Sunny','Chip'][i],color:['#8FB4FF','#5EE6C8','#B79CFF','#FF9F6B','#FFC83D'][i],connected:true,bot:true}));
+  const initial=ctx.players().slice(0,12),bots=Array.from({length:Math.min(cfg.bots,12-initial.length)},(_,i)=>({id:'cpu-poker-'+i,name:['River','Clover','Ace','Sunny','Chip','Bluff','Maple','Scout','Jade','Finch','Skye'][i],color:['#8FB4FF','#5EE6C8','#B79CFF','#FF9F6B','#FFC83D'][i%5],connected:true,bot:true}));
   const seats = []; // { pid, name, color, chips, cards, bet, total, folded, allIn, acted, dealt, last }
   let dealer = -1, turn = -1, board = [], deck = [], street = 'preflop', currentBet = 0, minRaise = BB;
   let phase = 'hand', hands = 0, turnEnds = 0, timer = null, winners = [], ended = false, celebration = null, awardedPots = [];

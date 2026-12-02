@@ -9,7 +9,7 @@ const menu=fs.readFileSync('web-dist/MENU_REF','utf8').trim(),hash=x=>createHash
 for(const name of ['tv','play','kart-solo']){
  const r=await fetch(base+'/'+name+'?menu-check='+Date.now());assert.equal(r.status,200);
  const html=await r.text(),expected=execFileSync('git',['show',pages+':web-dist/pages/'+name+'.html'],{maxBuffer:20000000}).toString();
- assert.equal(html,expected);assert.ok(html.includes(menu));assert.ok(!html.includes('__MENU_REF__'));assert.match(html,/CPMenuPreviews/);
+ assert.equal(hash(Buffer.from(html)),hash(Buffer.from(expected)),'live '+name+' page hash must match its published commit');assert.ok(html.includes(menu));assert.ok(!html.includes('__MENU_REF__'));assert.match(html,/CPMenuPreviews/);
  if(name==='kart-solo')for(const label of ['50cc','100cc','150cc'])assert.ok(html.includes(label));
 }
 for(const game of ['poker','kart','kart-50','kart-100','kart-150','volley']){
