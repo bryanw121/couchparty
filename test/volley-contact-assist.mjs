@@ -36,4 +36,25 @@ const cue=markers.update({x:2,y:4,z:1,vx:3,vy:-1,vz:0},'rally');
 assert.equal(scene.children.length,4);assert.equal(markers.shadow.position.x,2);assert.equal(markers.shadow.scale.x,cue.shadowRadius);
 for(const mesh of [markers.ring,markers.outline,markers.fill]){assert.equal(mesh.position.x,cue.x);assert.equal(mesh.scale.x,cue.landingRadius);assert.equal(mesh.material.depthWrite,false);mesh.geometry.computeBoundingSphere();assert.ok(Number.isFinite(mesh.geometry.boundingSphere.radius));}
 markers.update({x:2,y:4,z:1,vx:3,vy:-1,vz:0},'point');assert.equal(markers.ring.visible,false);
-console.log('PASS quick/early/low-ball contacts for Hit/Set/Pass, bounded timing and reach, no cross-net catches; dynamic shadow/landing cues');
+// Third-touch Pass/Set safely returns the ball over the net instead of feeding a teammate.
+for(const action of ['pass','set']){
+ const third=setup(),p=third.players[0];third.lastTeam=0;third.lastPlayer='p2';third.touches=2;
+ Object.assign(third.ball,{x:-5,y:1.5,z:0,vx:0,vy:0,vz:0});
+ setInput(third,'p0',{[action]:true});step(third);
+ assert.ok(third.ball.vx>0,'third-touch '+action+' returns the ball across the net');
+ assert.equal(third.phase,'rally','third-touch '+action+' does not cause four touches');
+}
+// Jumping near the net does not block one's own team's set.
+{
+ const ownSet=setup(),p=ownSet.players[0];p.x=-.8;p.y=1;p.z=0;ownSet.lastTeam=0;ownSet.lastPlayer='p2';ownSet.touches=1;
+ Object.assign(ownSet.ball,{x:-.4,y:2.8,z:0,vx:1,vy:1,vz:0});
+ step(ownSet);assert.notEqual(ownSet.call,'Block!','own-team ball is never blocked');
+}
+// 160 ms jump buffer executes cleanly upon landing, and explicit reset cancels buffered inputs.
+{
+ const j=setup(),p=j.players[0];p.y=.25;p.vy=-4;setInput(j,'p0',{jump:true});setInput(j,'p0',{});
+ for(let i=0;i<8;i++)step(j);assert.ok(p.vy>4,'buffered jump fires immediately on landing');
+ const r=setup(),rp=r.players[0];rp.vx=4;setInput(r,'p0',{pass:true,jump:true});assert.ok(rp.buffer>0&&rp.jumpBuffer>0);
+ setInput(r,'p0',{reset:true});assert.equal(rp.buffer,0);assert.equal(rp.jumpBuffer,0);assert.equal(rp.vx,0);
+}
+console.log('PASS quick/early/low-ball contacts for Hit/Set/Pass, 3rd-touch returns, own-team block guard, jump buffer, reset, and dynamic shadow/landing cues');
