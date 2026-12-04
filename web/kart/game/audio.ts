@@ -209,33 +209,46 @@ class SoundEngine {
   }
 
   /**
-   * Boost / Mini-turbo sound
+   * Boost / Mini-turbo sound: layered sub-punch + jet whoosh + bright turbo chord
    */
   public playBoostSound() {
     if (!this.ctx || !this.masterGain || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const c = this.ctx;
+    const t = c.currentTime;
 
+    // 1. Punchy sub-bass launch kick
+    const sub = c.createOscillator(), subG = c.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(115, t);
+    sub.frequency.exponentialRampToValueAtTime(44, t + 0.18);
+    subG.gain.setValueAtTime(0.24, t);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    sub.connect(subG).connect(this.effectsGain!);
+    sub.start(t); sub.stop(t + 0.24);
+
+    // 2. Rising turbine harmonic rush
+    const osc = c.createOscillator(), gain = c.createGain(), filter = c.createBiquadFilter();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(250, t);
-    osc.frequency.exponentialRampToValueAtTime(950, t + 0.35);
-
-    const filter = this.ctx.createBiquadFilter();
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(880, t + 0.36);
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1200, t);
-    filter.frequency.exponentialRampToValueAtTime(4000, t + 0.35);
+    filter.frequency.setValueAtTime(950, t);
+    filter.frequency.exponentialRampToValueAtTime(3800, t + 0.36);
+    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
+    osc.connect(filter).connect(gain).connect(this.effectsGain!);
+    osc.start(t); osc.stop(t + 0.48);
 
-    gain.gain.setValueAtTime(0.1, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.effectsGain!);
-
-    osc.start(t);
-    osc.stop(t + 0.45);
+    // 3. Bright turbo shimmer fifth
+    const shimmer = c.createOscillator(), shimG = c.createGain();
+    shimmer.type = 'triangle';
+    shimmer.frequency.setValueAtTime(440, t);
+    shimmer.frequency.exponentialRampToValueAtTime(1320, t + 0.3);
+    shimG.gain.setValueAtTime(0.055, t);
+    shimG.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    shimmer.connect(shimG).connect(this.effectsGain!);
+    shimmer.start(t); shimmer.stop(t + 0.38);
   }
 
   /**
@@ -264,40 +277,56 @@ class SoundEngine {
   }
 
   /**
-   * Checkpoint / Lap bell
+   * Iconic bright two-tone metallic coin bell chime (B5 -> E6 with bell shimmer)
    */
   public playCoin() {
     if (!this.ctx || !this.masterGain || this.isMuted) return;
-    const t = this.ctx.currentTime;
-    [988, 1319].forEach((f, i) => {
-      const o = this.ctx!.createOscillator(), g = this.ctx!.createGain();
-      o.type = 'square'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t + i * 0.07);
-      g.gain.exponentialRampToValueAtTime(0.06, t + i * 0.07 + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.07 + 0.14);
-      o.connect(g).connect(this.effectsGain!); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.16);
+    const c = this.ctx, t = c.currentTime;
+    [987.77, 1318.51].forEach((f, i) => {
+      const start = t + i * 0.068;
+      const dur = i === 1 ? 0.28 : 0.11;
+      const o1 = c.createOscillator(), g1 = c.createGain();
+      o1.type = 'triangle'; o1.frequency.value = f;
+      g1.gain.setValueAtTime(0.0001, start);
+      g1.gain.exponentialRampToValueAtTime(0.11, start + 0.008);
+      g1.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      o1.connect(g1).connect(this.effectsGain!); o1.start(start); o1.stop(start + dur + 0.02);
+
+      const o2 = c.createOscillator(), g2 = c.createGain();
+      o2.type = 'sine'; o2.frequency.value = f * 2;
+      g2.gain.setValueAtTime(0.0001, start);
+      g2.gain.exponentialRampToValueAtTime(0.045, start + 0.006);
+      g2.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.85);
+      o2.connect(g2).connect(this.effectsGain!); o2.start(start); o2.stop(start + dur);
     });
   }
 
   public playLapChime(isFinalLap: boolean = false) {
     if (!this.ctx || !this.masterGain || this.isMuted) return;
 
-    const notes = isFinalLap ? [659.25, 880, 1174.66] : [587.33, 880];
+    const notes = isFinalLap
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+      : [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
-      const t = this.ctx.currentTime + idx * 0.08;
+      const t = this.ctx.currentTime + idx * (isFinalLap ? 0.065 : 0.075);
+      const len = idx === notes.length - 1 ? 0.55 : 0.24;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
-      osc.type = 'triangle';
+      osc.type = isFinalLap ? 'sawtooth' : 'triangle';
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.25, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = isFinalLap ? 2400 : 3200;
 
-      osc.connect(gain);
-      gain.connect(this.effectsGain!);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(isFinalLap ? 0.16 : 0.2, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + len);
+
+      osc.connect(filter).connect(gain).connect(this.effectsGain!);
       osc.start(t);
-      osc.stop(t + 0.55);
+      osc.stop(t + len + 0.04);
     });
   }
 

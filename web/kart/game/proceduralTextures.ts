@@ -72,10 +72,32 @@ export function createRoadTexture(course='meadow'): THREE.CanvasTexture {
     ctx.fillRect(256 - 4, i * dashH + 42, 8, dashH - 84);
   }
 
-  // Solid outer shoulder lines with subtle inner bevel
+  // Solid outer shoulder lines with biome-specific edge detailing
   ctx.fillStyle = course==='neon'?'#ff52d9':course==='sunset'?'#ffdf9e':'#f5ecd8';
   ctx.fillRect(10, 0, 7, 512);
   ctx.fillRect(512 - 17, 0, 7, 512);
+
+  // Biome road-edge accents: snow frost on frosty, wind-blown sand on sunset, glowing cyber-grid on neon
+  if (course === 'frosty') {
+    for (const side of [0, 512 - 28]) {
+      const fg = ctx.createLinearGradient(side, 0, side + 28, 0);
+      fg.addColorStop(side === 0 ? 0 : 1, 'rgba(236,246,255,0.45)');
+      fg.addColorStop(side === 0 ? 1 : 0, 'rgba(236,246,255,0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(side, 0, 28, 512);
+    }
+  } else if (course === 'sunset') {
+    for (const side of [0, 512 - 24]) {
+      const sg = ctx.createLinearGradient(side, 0, side + 24, 0);
+      sg.addColorStop(side === 0 ? 0 : 1, 'rgba(240,205,134,0.35)');
+      sg.addColorStop(side === 0 ? 1 : 0, 'rgba(240,205,134,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(side, 0, 24, 512);
+    }
+  } else if (course === 'neon') {
+    ctx.fillStyle = 'rgba(0,240,255,0.16)';
+    for (let y = 0; y < 512; y += 64) ctx.fillRect(24, y, 464, 2);
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;

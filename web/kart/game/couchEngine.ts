@@ -147,7 +147,8 @@ export class CouchEngine {
       const messages = { jump:'TAP DRIFT FOR A TRICK', glide:'GLIDER! STEER TO FLY', trick:'TRICK! LAND FOR BOOST', landing:'TRICK BOOST!', hazard:'WATCH THE OBSTACLES!' };
       this.say(r,messages[event],event==='hazard'?'#ff9c61':'#69f1ec',event==='glide'?2200:1300);
       if(event==='landing')soundEngine.playBoostSound();
-      if(event==='trick')this.voice(r,'trick');
+      if(event==='glide')sfx.gliderOpen();
+      if(event==='trick'){sfx.trick();this.voice(r,'trick');}
       if(event==='hazard')this.voice(r,'hit');
       if(event==='hazard')sfx.bump();
     };
@@ -380,7 +381,7 @@ export class CouchEngine {
           if ((r.state.inkTimer || 0) > 0) input = { ...input, steer: (input.steer || 0) + Math.sin(this.elapsed * 3 + r.state.position.x) * 0.5 };
         }
       }
-      if(r.human)r.human.wrongWayTime=this.phase==='racing'?wrongWay(r.state,this.track,r.human.wrongWayTime||0,delta):0;
+      if(r.human){r.human.wrongWayTime=this.phase==='racing'?wrongWay(r.state,this.track,r.human.wrongWayTime||0,delta):0;if(r.human.wrongWayTime>1.5&&r.state.config.audioLead!==false)sfx.wrongWay();}
       const lapBefore = r.state.currentLap;
       // Include the crossing frame in the lap being completed, then let physics reset its clock.
       if(this.phase==='racing'&&!r.state.isFinished){r.state.currentLapTime+=delta;r.state.totalRaceTime+=delta;}
@@ -739,6 +740,7 @@ export class CouchEngine {
     else if (e.type === 'block' && me) this.say(me, 'BLOCKED!', '#8fb4ff', 900);
     else if (e.type === 'bolt') { for (const r of this.humans) if (r !== me && !((r.state.starTimer || 0) > 0)) this.say(r, 'SHRUNK!', '#fff15a'); }
     else if (e.type === 'use' && me && e.item === 'star') { this.say(me, 'STAR POWER!', '#ffd34d'); sfx.star(); }
+    else if (e.type === 'use' && me && e.item === 'ride') { this.say(me, 'BULLET BILL!', '#94a3b8'); sfx.bulletBill(); }
     else if (e.type === 'use' && me && e.item === 'ride') this.say(me, 'ROCKET RIDE!', '#ff7a00');
     else if (e.type === 'use' && me && e.item === 'ghost') this.say(me, 'GHOST!', '#e8ecff');
     else if (e.type === 'use' && me && e.item === 'coin') this.say(me, '+2 COINS', '#ffc83d', 700);

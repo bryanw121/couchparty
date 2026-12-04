@@ -174,7 +174,7 @@ export class KartPhysicsEngine {
     state.driftHeld = input.drift;
     if (isGrounded && pressed && !state.isDrifting && (state.hopT || 0) <= 0 && Math.abs(state.speed) > 6) {
       state.hopT = 0.22;
-      if (state.config.isPlayer && state.config.audioLead !== false) soundEngine.playCollisionSound(0.15);
+      if (state.config.isPlayer && state.config.audioLead !== false) sfx.hop();
     }
     if ((state.hopT || 0) > 0) {
       state.hopT! -= delta;

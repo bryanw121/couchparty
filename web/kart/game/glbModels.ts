@@ -345,17 +345,74 @@ export function upgradeCourseWithBlenderGlbs(
     }
   }
 
-  // Distant atmospheric-perspective mountain horizon ring (eliminates flat empty horizon)
+  // Two-layer atmospheric-perspective mountain horizon ring (soft rolling hills + hazy far peaks)
   if (courseId !== 'neon') {
-    const mtnColor = courseId === 'sunset' ? 0xc28a8c : courseId === 'frosty' ? 0x9abbe0 : 0x72a8dc;
-    const mtnMat = new THREE.MeshBasicMaterial({ color: mtnColor, fog: true });
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2;
-      const r = 340 + (i % 3) * 35;
-      const h = 58 + (i % 4) * 24;
-      const mtn = new THREE.Mesh(new THREE.ConeGeometry(42 + (i % 3) * 14, h, 7), mtnMat);
-      mtn.position.set(Math.sin(a) * r, h * 0.36 - 12, Math.cos(a) * r);
-      sceneryGroup.add(mtn);
+    const nearColor = courseId === 'sunset' ? 0xd99b7c : courseId === 'frosty' ? 0xb8d4f0 : 0x5fb878;
+    const farColor = courseId === 'sunset' ? 0xa96f86 : courseId === 'frosty' ? 0x8fb0da : 0x6ea5dc;
+    const nearMat = new THREE.MeshBasicMaterial({ color: nearColor, fog: true });
+    const farMat = new THREE.MeshBasicMaterial({ color: farColor, fog: true });
+    const hillGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const nearInst = new THREE.InstancedMesh(hillGeo, nearMat, 18);
+    const farInst = new THREE.InstancedMesh(hillGeo, farMat, 22);
+    const d = new THREE.Object3D();
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + 0.1;
+      const r = 275 + (i % 3) * 24;
+      d.position.set(Math.sin(a) * r, -16, Math.cos(a) * r);
+      d.scale.set(58 + (i % 3) * 18, 28 + (i % 4) * 10, 46 + (i % 2) * 14);
+      d.rotation.set(0, a, 0);
+      d.updateMatrix();
+      nearInst.setMatrixAt(i, d.matrix);
+    }
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      const r = 365 + (i % 3) * 28;
+      d.position.set(Math.sin(a) * r, -18, Math.cos(a) * r);
+      d.scale.set(74 + (i % 3) * 20, 56 + (i % 4) * 22, 60 + (i % 2) * 16);
+      d.rotation.set(0, a, 0);
+      d.updateMatrix();
+      farInst.setMatrixAt(i, d.matrix);
+    }
+    sceneryGroup.add(nearInst, farInst);
+  }
+
+  // Festive overhead pennant banner strings spanning key circuit straights (MK8 atmosphere!)
+  if (trackPoints.length > 20 && courseId !== 'neon') {
+    const flagColors = courseId === 'frosty'
+      ? [0x38bdf8, 0xffffff, 0x818cf8]
+      : courseId === 'sunset'
+        ? [0xff6b6b, 0xffd166, 0x2ec4b6]
+        : [0xef4444, 0xfacc15, 0x3b82f6];
+    const flagGeo = new THREE.ConeGeometry(0.55, 1.15, 3);
+    flagGeo.rotateX(Math.PI);
+    const fracs = [0.12, 0.38, 0.64, 0.88];
+    const perSpan = 9;
+    const flagMats = flagColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45 }));
+    const instFlags = flagMats.map((m) => new THREE.InstancedMesh(flagGeo, m, Math.ceil((fracs.length * perSpan) / 3) + 2));
+    const idx = [0, 0, 0];
+    const d = new THREE.Object3D();
+    for (const frac of fracs) {
+      const p = trackPoints[Math.floor(frac * trackPoints.length) % trackPoints.length];
+      const yaw = Math.atan2(p.tangentX, p.tangentZ);
+      for (let k = 0; k < perSpan; k++) {
+        const u = (k / (perSpan - 1)) * 2 - 1; // -1 .. 1 across road
+        const sag = (1 - u * u) * 1.15;
+        d.position.set(
+          p.x + p.normalX * u * (roadWidth * 0.56),
+          p.y + 8.6 - sag,
+          p.z + p.normalZ * u * (roadWidth * 0.56),
+        );
+        d.rotation.set(0, yaw, 0);
+        d.scale.setScalar(1);
+        d.updateMatrix();
+        const ci = k % 3;
+        if (idx[ci] < instFlags[ci].count) instFlags[ci].setMatrixAt(idx[ci]++, d.matrix);
+      }
+    }
+    for (let ci = 0; ci < 3; ci++) {
+      instFlags[ci].count = idx[ci];
+      instFlags[ci].instanceMatrix.needsUpdate = true;
+      sceneryGroup.add(instFlags[ci]);
     }
   }
 

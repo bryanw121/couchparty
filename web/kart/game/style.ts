@@ -56,13 +56,13 @@ function skyDome(th: CourseTheme): THREE.Mesh {
 
 function cloud(color: number): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color, fog: false });
-  const puffs = 4 + Math.floor(Math.random() * 3);
+  const mat = new THREE.MeshBasicMaterial({ color, fog: false, transparent: true, opacity: 0.78 });
+  const puffs = 5 + Math.floor(Math.random() * 3);
   for (let i = 0; i < puffs; i++) {
-    const r = 6 + Math.random() * 6;
-    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
-    s.position.set((i - puffs / 2) * 8 + Math.random() * 4, Math.random() * 4, Math.random() * 6);
-    s.scale.y = 0.7;
+    const r = 7 + Math.random() * 7;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), mat);
+    s.position.set((i - puffs / 2) * 8.5 + Math.random() * 4, Math.random() * 3.5, Math.random() * 6);
+    s.scale.set(1.25, 0.52, 0.9);
     g.add(s);
   }
   return g;
@@ -126,12 +126,17 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
   applyBlenderSkybox(sky, track.course.id);
   scene.add(sky);
 
-  // Add glowing sun disc on daytime/sunset courses, or starry night dome on Rainbow Metro.
-  if (track.course.id === 'neon') {
+  // Add glowing sun + atmospheric halo on daytime/sunset, aurora + snow on frosty, or stars + moon on neon.
+  let auroraMesh: THREE.Mesh | null = null;
+  let oceanMesh: THREE.Mesh | null = null;
+  let weatherPoints: THREE.Points | null = null;
+  const courseId = track.course.id;
+
+  if (courseId === 'neon') {
     const starPos: number[] = [];
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 480; i++) {
       const theta = ((i * 73.13) % 360) * Math.PI / 180;
-      const phi = 0.15 + ((i * 37.91) % 100) / 100 * 1.25;
+      const phi = 0.14 + ((i * 37.91) % 100) / 100 * 1.28;
       const r = 470;
       starPos.push(Math.cos(phi) * Math.cos(theta) * r, Math.sin(phi) * r, Math.cos(phi) * Math.sin(theta) * r);
     }
@@ -139,15 +144,64 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
     const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe6f2ff, size: 2.8, fog: false }));
     scene.add(stars);
-  } else if (track.course.id === 'sunset' || track.course.id === 'meadow') {
-    const sunColor = track.course.id === 'sunset' ? 0xffd27a : 0xfff8d6;
-    const sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(track.course.id === 'sunset' ? 42 : 28, 32),
-      new THREE.MeshBasicMaterial({ color: sunColor, fog: false }),
-    );
-    sunDisc.position.set(-220, track.course.id === 'sunset' ? 95 : 220, 220);
+    // Glowing cyber-moon with magenta halo
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(34, 32), new THREE.MeshBasicMaterial({ color: 0xd8f3ff, fog: false }));
+    moon.position.set(-210, 175, -240);
+    moon.lookAt(0, 0, 0);
+    const moonHalo = new THREE.Mesh(new THREE.CircleGeometry(58, 32), new THREE.MeshBasicMaterial({ color: 0x9b5cff, transparent: true, opacity: 0.25, fog: false }));
+    moonHalo.position.set(-212, 175, -242);
+    moonHalo.lookAt(0, 0, 0);
+    scene.add(moonHalo, moon);
+  } else if (courseId === 'sunset' || courseId === 'meadow') {
+    const sunColor = courseId === 'sunset' ? 0xffd27a : 0xfff8d6;
+    const haloColor = courseId === 'sunset' ? 0xff8a4c : 0xffeeb0;
+    const sunPos = new THREE.Vector3(-220, courseId === 'sunset' ? 88 : 215, 220);
+    const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(courseId === 'sunset' ? 40 : 28, 32), new THREE.MeshBasicMaterial({ color: sunColor, fog: false }));
+    sunDisc.position.copy(sunPos);
     sunDisc.lookAt(0, 0, 0);
-    scene.add(sunDisc);
+    const sunHalo = new THREE.Mesh(new THREE.CircleGeometry(courseId === 'sunset' ? 86 : 56, 32), new THREE.MeshBasicMaterial({ color: haloColor, transparent: true, opacity: 0.26, fog: false }));
+    sunHalo.position.copy(sunPos).multiplyScalar(1.01);
+    sunHalo.lookAt(0, 0, 0);
+    scene.add(sunHalo, sunDisc);
+  } else if (courseId === 'frosty') {
+    // Shimmering Northern Lights aurora ribbon arcing across the alpine sky
+    const aurGeo = new THREE.CylinderGeometry(360, 360, 52, 48, 1, true, -Math.PI * 0.6, Math.PI * 1.15);
+    const aurMat = new THREE.MeshBasicMaterial({ color: 0x5effd6, transparent: true, opacity: 0.22, side: THREE.DoubleSide, fog: false, depthWrite: false });
+    auroraMesh = new THREE.Mesh(aurGeo, aurMat);
+    auroraMesh.position.set(0, 138, 0);
+    scene.add(auroraMesh);
+  }
+
+  // Sunshine Harbor: surrounding coastal turquoise ocean ring with shimmering sheen
+  if (courseId === 'sunset') {
+    const oceanGeo = new THREE.RingGeometry(155, 520, 48);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const oceanMat = new THREE.MeshStandardMaterial({ color: 0x189ab4, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.92 });
+    oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    oceanMesh.position.y = -3.6;
+    scene.add(oceanMesh);
+  }
+
+  // Ambient live weather particles: drifting snow on Snowbell Village, golden pollen on Mushroom Village
+  if (courseId === 'frosty' || courseId === 'meadow') {
+    const count = courseId === 'frosty' ? 320 : 140;
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = (((i * 73.7) % 380) - 190);
+      arr[i * 3 + 1] = ((i * 19.3) % 42) + 1;
+      arr[i * 3 + 2] = (((i * 131.1) % 380) - 190);
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const pMat = new THREE.PointsMaterial({
+      color: courseId === 'frosty' ? 0xffffff : 0xfff099,
+      size: courseId === 'frosty' ? 1.15 : 0.75,
+      transparent: true,
+      opacity: courseId === 'frosty' ? 0.85 : 0.65,
+      depthWrite: false,
+    });
+    weatherPoints = new THREE.Points(pGeo, pMat);
+    scene.add(weatherPoints);
   }
 
   const clouds: THREE.Group[] = [];
@@ -202,9 +256,11 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
     if (m.color.getHex() === 0x4d7c0f) { m.color.setHex(th.ground); m.flatShading = false; m.needsUpdate = true; }
   });
 
-  // Boost pads at a few straights
+  // Boost pads at a few straights (with scrolling animated chevrons!)
   const pads: BoostPad[] = [];
-  const padMat = new THREE.MeshBasicMaterial({ map: padTexture(th.padColor), transparent: true, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -3 });
+  const padTex = padTexture(th.padColor);
+  padTex.wrapS = padTex.wrapT = THREE.RepeatWrapping;
+  const padMat = new THREE.MeshBasicMaterial({ map: padTex, transparent: true, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -3 });
   const pts = track.trackPoints;
   for (const f of [0.06, 0.3, 0.55, 0.8]) {
     const i = Math.floor(f * pts.length) % pts.length;
@@ -238,7 +294,26 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
           child.rotation.y = t * 0.12 + (child.userData.phase || 0);
         }
       }
-      padMat.opacity = 0.75 + Math.sin(t * 8) * 0.2;
+      // Kinetic scrolling boost chevrons
+      padTex.offset.y = -(t * 1.45) % 1;
+      padMat.opacity = 0.8 + Math.sin(t * 8) * 0.16;
+      if (auroraMesh) {
+        auroraMesh.rotation.y = t * 0.03;
+        (auroraMesh.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(t * 0.9) * 0.07;
+      }
+      if (oceanMesh) {
+        oceanMesh.position.y = -3.6 + Math.sin(t * 1.1) * 0.25;
+      }
+      if (weatherPoints) {
+        const pos = weatherPoints.geometry.attributes.position as THREE.BufferAttribute;
+        const fallSpeed = courseId === 'frosty' ? 0.12 : 0.03;
+        for (let i = 0; i < pos.count; i++) {
+          let y = pos.getY(i) - fallSpeed;
+          if (y < 0.5) y = 42;
+          pos.setY(i, y);
+        }
+        pos.needsUpdate = true;
+      }
     },
   };
 }

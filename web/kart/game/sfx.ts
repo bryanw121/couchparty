@@ -3,6 +3,7 @@ import { soundEngine } from './audio';
 // Shared vehicle/item effects; driver calls live in driverVoice.ts.
 let noiseBuf: AudioBuffer | null = null;
 let lastBeep = 0;
+let lastWrongWay = 0;
 
 function out() {
   const o = soundEngine.output();
@@ -81,8 +82,54 @@ export const sfx = {
   horn() { tone('square', 233, 233, 0, 0.5, 0.12, 1600); tone('square', 294, 294, 0, 0.5, 0.1, 1600); },
   splat() { hiss(0, 0.25, 0.3, 'lowpass', 1400, 200); tone('sine', 300, 90, 0, 0.18, 0.2); },
   steal() { hiss(0, 0.3, 0.15, 'bandpass', 2400, 600, 3); tone('triangle', 900, 1600, 0.05, 0.15, 0.06); },
-  star() { [0, 4, 7, 11, 14, 19].forEach((s, i) => tone('triangle', 784 * Math.pow(2, s / 12), 784 * Math.pow(2, s / 12), i * 0.05, 0.2, 0.05)); },
-  driftLevel(level: number) { const f = [0, 880, 1175, 1568][level] || 1568; tone('triangle', f, f, 0, 0.12, 0.07); tone('triangle', f * 1.5, f * 1.5, 0.05, 0.12, 0.05); },
+  star() {
+    [0, 4, 7, 11, 14, 16, 19].forEach((s, i) => {
+      const f = 784 * Math.pow(2, s / 12);
+      tone('triangle', f, f, i * 0.045, 0.24, 0.065);
+      tone('sine', f * 2, f * 2, i * 0.045, 0.16, 0.03);
+    });
+  },
+  hop() {
+    // Crisp springy MK8 drift-hop pop
+    tone('triangle', 210, 460, 0, 0.085, 0.14);
+    tone('sine', 150, 290, 0, 0.07, 0.12);
+    hiss(0, 0.045, 0.07, 'bandpass', 1600, 2800, 2);
+  },
+  trick() {
+    // Joyful sparkling ramp-trick flip arpeggio
+    [659.25, 880, 1174.66, 1567.98].forEach((f, i) => {
+      tone('triangle', f, f * 1.03, i * 0.038, 0.16, 0.09);
+      tone('sine', f * 2, f * 2, i * 0.038, 0.12, 0.04);
+    });
+  },
+  gliderOpen() {
+    // Fabric sail snap + uplifting wind-current whoosh
+    hiss(0, 0.38, 0.22, 'bandpass', 500, 2400, 1.2);
+    tone('triangle', 320, 640, 0.02, 0.26, 0.09);
+    tone('sine', 480, 960, 0.06, 0.28, 0.06);
+  },
+  bulletBill() {
+    // Deep rocket ignition + metallic turbine rush
+    tone('sawtooth', 95, 240, 0, 0.55, 0.14, 900);
+    tone('sine', 110, 52, 0, 0.4, 0.35);
+    hiss(0, 0.65, 0.28, 'bandpass', 400, 2200, 1.0);
+  },
+  driftLevel(level: number) {
+    // Ascending electric spark crackle + bright harmonic chime (Blue -> Orange -> Purple)
+    const base = [0, 784, 1046.5, 1396.9][level] || 1396.9;
+    hiss(0, 0.09, 0.09 + level * 0.025, 'highpass', 3200 + level * 600, 5800, 1.5);
+    tone('triangle', base, base * 1.04, 0, 0.14, 0.09);
+    tone('sine', base * 1.5, base * 1.52, 0.035, 0.16, 0.075);
+    if (level >= 3) tone('triangle', base * 2, base * 2, 0.06, 0.2, 0.06);
+  },
+  wrongWay() {
+    const o = out(); if (!o) return;
+    const now = o.ctx.currentTime;
+    if (now - lastWrongWay < 0.78) return;
+    lastWrongWay = now;
+    tone('triangle', 620, 580, 0, 0.1, 0.09);
+    tone('triangle', 460, 440, 0.13, 0.12, 0.09);
+  },
   overtake() { tone('square', 784, 784, 0, 0.07, 0.04, 3000); tone('square', 1175, 1175, 0.07, 0.12, 0.04, 3000); },
   // Reversing: "beep... beep..." while backing up
   reverse() {
