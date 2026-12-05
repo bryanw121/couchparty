@@ -31,6 +31,9 @@ var CPMenuPreviews = (function () {
     }
     if(menu.html!==html){
       root.querySelectorAll('video').forEach(stop);menu.hover=null;root.innerHTML=html;menu.html=html;
+      // Cards fly in when a menu opens, not again when only the selection moves.
+      var ids=[].map.call(root.querySelectorAll('[data-preview-game]'),function(c){return c.getAttribute('data-preview-game');}).join();
+      root.classList.toggle('cp-settled',!!ids&&ids===menu.ids);menu.ids=ids;
       root.querySelectorAll('video').forEach(function(video){
         video.addEventListener('playing',function(){if(video._cpWanted)video.classList.add('is-playing');else stop(video);});
         video.addEventListener('error',function(){video._cpFailed=true;stop(video);});

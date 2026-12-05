@@ -434,7 +434,7 @@ function renderKartMenuP(g) {
     return;
   }
   // Tap to highlight (everyone sees it on the TV), then Confirm to move on
-  const list = (items, art) => items.map((x, i) => `<button class="kmcard${i === g.cursor ? ' sel' : ''}" data-khover="${i}" ${g.step==='speed'?`data-preview-game="${x.id}"`:''} ${cap ? '' : 'disabled'}><div class="art">${art(x)}</div><div><div class="n">${esc(x.name)}</div><div class="d">${esc(x.blurb || '')}</div></div></button>`).join('');
+  const list = (items, art) => items.map((x, i) => `<button class="kmcard${i === g.cursor ? ' sel' : ''}" data-khover="${i}" ${g.step==='speed'?`data-preview-game="${x.id}"`:''} ${cap ? '' : 'disabled'}><div class="art">${art(x)}</div><div><div class="n">${esc(x.name)}</div><div class="d">${esc(x.blurb || '')}</div></div>${g.step==='speed'?CPSpeedPreview.gauge(x.id):''}</button>`).join('');
   const confirm = (items) => { const x = items[g.cursor] || items[0]; return `<button class="kmbig" data-kchoose="${x.id}">Confirm ${esc(x.name)} ›</button>`; };
   const waitCap = (what) => `<div class="kmwait">${capName} is ${what}…</div>`;
   if (g.phase === 'standings') {

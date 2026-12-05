@@ -18,5 +18,5 @@ export function decoratePage(html){
       return content;
     });
   return html.replaceAll('__VOLLEY_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('volley-cover.jpg',root)).toString('base64')).replaceAll('__POKER_NIGHT_ART__',()=> 'data:image/svg+xml,'+encodeURIComponent(fs.readFileSync(new URL('poker-night.svg',root),'utf8')))
-    .replaceAll('__KART_COVER_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('kart-cover.jpg',root)).toString('base64'));
+    .replace(/__SPEED_POSTER_(50|100|150)__/g,(_,cc)=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('menu-previews/kart-'+cc+'.jpg',root)).toString('base64')).replaceAll('__KART_COVER_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('kart-cover.jpg',root)).toString('base64'));
 }
