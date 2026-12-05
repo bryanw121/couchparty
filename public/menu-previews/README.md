@@ -9,21 +9,22 @@ Original, silent H.264 menu films. Poker and volleyball are three seconds,
   overtaking, and a confetti finish. Wheels and steering are articulated and the
   particles live in the 3D scene. Generated using `export-menu-karts.mjs` and
   `render-racing-menu.py`. This remains the home-screen game preview.
-- `kart-50.mp4`, `kart-100.mp4`, `kart-150.mp4`: distinct four-second Blender
-  sequences, rather than one movie played at similar rates. 50cc follows gentle
-  ground-level cornering; 100cc shows a drift, pickup and shell battle; 150cc
-  accelerates through the shell battle into a boost-ramp trick and confetti finish.
-  Render with `render-racing-menu.py -- --class=50` (or `100`, `150`). These are
-  illustrative menu films; all item types remain available in all speed classes.
-  Mario passes in the left lane; Luigi and Peach remain staggered in the right
-  lane. Before rendering, the script checks all kart mesh bounds at quarter-frame
-  intervals, including full spin and jump poses, and rejects overlapping paths.
-  Use `--check-only` to run the path/camera checks without rendering. Pass Blender
-  `--python-exit-code 1` to propagate a failed assertion to automation.
+- `kart-50.mp4`, `kart-100.mp4`, `kart-150.mp4`: eight-second highlights of
+  real races at each class (50cc meadow, 100cc sunset, 150cc neon), 480×270 at
+  30 FPS. Each is three cuts of action from one race: item throws, hits, boost pads
+  and, at 150cc, a glide off a ramp. They are filmed in the game itself, with the
+  game's own karts, tracks and CPUs, through `/kart-art?view=film&speed=chill|fast|turbo&course=…`
+  (autopilot driver that also fires its items). To redo one: run the local server,
+  then `node scripts/speed-films/record.mjs <dir> fast sunset 60` (needs Playwright
+  and Chrome), `node scripts/speed-films/cut.mjs <dir> fast 2.8` (picks the shots
+  from the race log and saves their frames), and Blender
+  `-b --python scripts/speed-films/montage.py -- <dir>/fast-frames kart-100.mp4`.
+  Record the new hashes under `gameplay` in `model-provenance.json`; posters
+  (`kart-*.jpg`, 320×180) are frames from the same cuts.
 - `volley.mp4`: a posed jump, cross-net spike and ball bounce using the existing
   CC0 athlete adaptations. See `../volley-assets/CREDITS.md` for provenance.
 
-These are offline Blender menu films, not gameplay recordings. They use the
+Apart from the three speed films, these are offline Blender menu films, not gameplay recordings. They use the
 existing cover artwork as the fallback and introduce no new game models.
 `export-menu-karts.mjs` intercepts the runtime GLB attachment point when exporting
 under Node: it applies the actual hide list and records each current GLB path and
