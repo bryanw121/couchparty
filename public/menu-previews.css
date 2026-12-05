@@ -23,3 +23,33 @@
 .tv-surface .tile:hover,.tv-surface .tile:focus-visible{border-color:var(--party-mint);transform:translateY(-.15rem)}
 .tv-surface .tile:focus-visible{outline:.12rem solid var(--party-gold);outline-offset:.18rem}
 @media(prefers-reduced-motion:reduce){.cp-menu-art>video{display:none}.tv-surface .tile{transition:none;transform:none!important}}
+/* Speed classes: cards fly in, the picked class streaks and fills its bars. */
+.cp-speed-art{--streak:.9s}.cp-speed-art[data-tier=chill]{--streak:1.6s}.cp-speed-art[data-tier=turbo]{--streak:.45s}
+.cp-speed-streaks{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
+.cp-speed-streaks i{position:absolute;left:-40%;width:40%;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#fffffff0)}
+.cp-speed-streaks i:nth-child(1){top:20%}.cp-speed-streaks i:nth-child(2){top:48%}.cp-speed-streaks i:nth-child(3){top:74%}
+[data-preview-selected=true] .cp-speed-streaks{opacity:.85}
+[data-preview-selected=true] .cp-speed-streaks i{animation:cp-streak var(--streak) linear infinite}
+[data-preview-selected=true] .cp-speed-streaks i:nth-child(2){animation-delay:calc(var(--streak) * -.4)}
+[data-preview-selected=true] .cp-speed-streaks i:nth-child(3){animation-delay:calc(var(--streak) * -.75)}
+@keyframes cp-streak{to{left:110%}}
+[data-preview-selected=true] .cp-speed-bars .lit{animation:cp-fill .35s cubic-bezier(.3,1.6,.5,1) both;transform-origin:bottom}
+[data-preview-selected=true] .cp-speed-bars .lit:nth-child(2){animation-delay:.1s}[data-preview-selected=true] .cp-speed-bars .lit:nth-child(3){animation-delay:.2s}
+@keyframes cp-fill{from{transform:scaleY(0)}}
+.cp-speed-gauge{display:flex;justify-content:center;gap:.1em;margin-top:.35rem;font:900 1.4rem "Arial Black",Arial,sans-serif;line-height:1;color:#ffffff30;--speed-color:#ffc83d}
+.cp-speed-gauge[data-tier=chill]{--speed-color:#91efce}.cp-speed-gauge[data-tier=turbo]{--speed-color:#ff886f}
+.cp-speed-gauge .lit{color:var(--speed-color)}
+[data-preview-selected=true] .cp-speed-gauge .lit{animation:cp-glow .7s ease-in-out infinite alternate}
+@keyframes cp-glow{to{filter:brightness(1.5);text-shadow:0 0 .4em var(--speed-color)}}
+.phone-surface .kmcard .cp-speed-gauge{margin:0 0 0 auto;font-size:22px;flex:none}
+.speed-classes .kcard{animation:cp-card-in .5s cubic-bezier(.2,1.3,.4,1) both}
+.speed-classes .kcard:nth-child(2){animation-delay:.08s}.speed-classes .kcard:nth-child(3){animation-delay:.16s}
+@keyframes cp-card-in{from{opacity:0;translate:30rem 0}}
+.speed-classes .kcard.sel{animation:cp-card-in .5s cubic-bezier(.2,1.3,.4,1) both,cp-bob 1.6s .6s ease-in-out infinite}
+@keyframes cp-bob{50%{translate:0 -.35rem}}
+.phone-surface .kmcard[data-preview-game]{animation:cp-row-in .42s cubic-bezier(.2,1.3,.4,1) both}
+.phone-surface .kmcard[data-preview-game]:nth-child(2){animation-delay:.07s}.phone-surface .kmcard[data-preview-game]:nth-child(3){animation-delay:.14s}
+@keyframes cp-row-in{from{opacity:0;translate:110% 0}}
+.cp-settled .speed-classes .kcard,.cp-settled .kmcard[data-preview-game]{animation-name:none}
+.cp-settled .speed-classes .kcard.sel{animation:cp-bob 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.cp-speed-streaks{display:none}.cp-speed-bars .lit,.cp-speed-gauge .lit,.speed-classes .kcard,.phone-surface .kmcard[data-preview-game]{animation:none!important}}
