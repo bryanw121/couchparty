@@ -112,7 +112,7 @@ function broadcast(room,accept=()=>true) {
 function stream(room,frame){
   const now=performance.now(),g=wireFrame(frame),tvMessage=JSON.stringify({t:'volley:frame',g});
   for(const tv of room.tvs)if(tv.cpFrames)volatileSend(tv,tvMessage);
-  const signature=JSON.stringify([g.phase,g.event,g.players.map(p=>[p.bot,p.queuedShot])]);
+  const signature=JSON.stringify([g.phase,g.event,g.receiver,g.players.map(p=>[p.bot,p.queuedShot])]);
   if(!room.lastStreamAt||now-room.lastStreamAt>=100||signature!==room.streamSignature){
     room.lastStreamAt=now;room.streamSignature=signature;
     const message=JSON.stringify({t:'volley:frame',g:controllerFrame(g)});

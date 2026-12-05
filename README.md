@@ -44,11 +44,24 @@ then **Take the court**. The first four connected players occupy alternating
 Mint/Coral seats; missing seats use bots, extra players spectate. Win by two.
 Disconnected players get a bot until they reconnect using their saved identity.
 
-The phone has a floating movement stick, an aiming pad, and Jump / Hit / Set /
-Dive buttons. A grounded Hit passes over the net; Jump + Hit attacks faster;
-Set feeds your teammate; jumping beside the net attempts a block. Shots are
-timed, with a small input buffer rather than automatic contact. Aim is limited
-to the opponent court for the first prototype. Movement stops after 600 ms of
+The phone has a floating movement stick and Hit / Set / Pass / Jump buttons.
+A grounded Hit passes over the net; Jump + Hit attacks faster; Set feeds your
+teammate; jumping beside the net attempts a block. Shots are timed, with a
+small input buffer rather than automatic contact.
+
+- **Aim**: the direction you hold while hitting or serving picks the spot on the
+  far court (toward the net = short, away = deep, up/down = sideline). No
+  direction keeps the safe deep-middle shot. The TV draws your target in your
+  team colour while the hit is queued.
+- **Motion mode** (toggle on the phone, remembered per phone): tilt to aim on a
+  mini court, flick the phone to hit or serve, Recenter to reset the neutral
+  pose. iPhone asks for motion permission once via Allow motion.
+- **Perfect spike**: a jump hit pressed within 0.14 s of contact is faster and
+  counted in the results.
+- **Feedback**: the phone shows YOUR BALL (and buzzes) when the ball is landing
+  nearest you, your team's touch count, the score and match point. The TV shows
+  the serving team, touches, match point and whose ball it is.
+- Teammates alternate serves after each side-out, as in beach volleyball. Movement stops after 600 ms of
 missing input, and controllers clear captures on cancel, blur, resize or hiding.
 
 `/volley-solo` is standalone same-device practice with three bots, also usable
