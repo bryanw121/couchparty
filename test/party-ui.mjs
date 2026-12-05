@@ -9,7 +9,7 @@ try{
  assert.match(w.document.getElementById('meInfo').textContent,/Seat 1/);
  w.document.getElementById('hole').click();assert.ok([...w.document.querySelectorAll('#hole .pc')].every(card=>card.classList.contains('back')),'tap hides private cards');
  w.render({...lobby,phase:'game',g:{...kartMenu,phase:'race',raceId:'test'}},{...players[0],g:{racer:true,racing:true}});
- const labels=[...w.document.querySelectorAll('#kGrid .cp-key')].map(button=>button.textContent.replace(/\s+/g,''));assert.deepEqual(labels,['XDRIFTholdwhileturning','YITEMdrivethroughabox','ADRIVE','BBRAKEholdtoreverse']);
+ const labels=[...w.document.querySelectorAll('#kGrid .cp-key')].map(button=>button.textContent.replace(/\s+/g,''));assert.deepEqual(labels,['XDRIFT','YITEM','ADRIVE','BBRAKE']);
  assert.match(w.document.getElementById('kDriverLabel').textContent,/P1.*Luigi/);
  w.render({...lobby,phase:'game',g:poker},{...players[0],g:{...privatePoker,myTurn:false,folded:true}});assert.equal(w.document.getElementById('pkControls').style.display,'none','actions disappear when not your turn');
  const ids=[...w.document.querySelectorAll('[id]')].map(el=>el.id);assert.equal(new Set(ids).size,ids.length,'art definitions and controls have unique IDs');

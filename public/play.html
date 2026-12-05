@@ -170,10 +170,10 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
         <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div><div class="cp-wheel" aria-hidden="true"><svg id="kWheel" viewBox="0 0 240 240"><circle cx="120" cy="120" r="92" fill="none" stroke="currentColor" stroke-width="20"/><circle cx="120" cy="120" r="30" fill="currentColor"/><path d="M30 120h60M150 120h60M120 150v60" stroke="currentColor" stroke-width="18" stroke-linecap="round"/><rect x="112" y="20" width="16" height="22" rx="5" fill="#ffd34e"/></svg><span>TILT TO STEER</span></div></div>
         <button type="button" class="cp-recenter" id="kRecenterWheel">Recenter</button>
         <div class="cp-cluster">
-          <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span><span class="cp-hint">hold while turning</span></button>
-          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-art" id="kItemArt" aria-hidden="true"></span><span class="cp-text"><span class="cp-label" id="kItemLabel">ITEM</span><span class="cp-hint" id="kItemTip">drive through a box</span></span><span id="kItemCount" class="cp-count" hidden></span><span id="kReserve" class="cp-reserve" hidden></span></button>
+          <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span></button>
+          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-art" id="kItemArt" aria-hidden="true"></span><span class="cp-label" id="kItemLabel">ITEM</span><span id="kItemCount" class="cp-count" hidden></span><span id="kReserve" class="cp-reserve" hidden></span></button>
           <button type="button" class="cp-key cp-drive" id="kGas" aria-label="A: hold to drive"><span class="cp-letter">A</span><span class="cp-label">DRIVE</span></button>
-          <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span><span class="cp-hint">hold to reverse</span></button>
+          <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span></button>
         </div>
       </div>
     </div>
@@ -544,9 +544,8 @@ function kartItem(kind, n) {
   // The button itself shows what you're holding, so nobody has to look up at the TV.
   const held = kind && kind !== 'rolling';
   K.heldKind = held ? kind : kind === 'rolling' ? 'rolling' : null;
-  $('kItemTip').textContent = !kind ? 'drive through a box' : kind === 'rolling' ? 'choosing…' : TRAIL.includes(kind) ? (ITEM_BEHIND.includes(kind) ? 'tap = drop · stick ↑ = throw' : 'tap = fire · stick ↓ = back') : 'tap to use';
   $('kItemArt').innerHTML = held ? KA.item(kind) : '';
-  $('kItemLabel').textContent = held ? (ITEM_NAMES[kind] || kind).toUpperCase() : 'ITEM';
+  $('kItemLabel').textContent = held ? 'Y · ' + (ITEM_NAMES[kind] || kind).split(' ').pop().toUpperCase() : 'ITEM';
   $('kItemCount').hidden = !(held && n > 1);
   $('kItemCount').textContent = held && n > 1 ? '×' + n : '';
 }
