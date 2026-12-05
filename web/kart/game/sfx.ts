@@ -103,6 +103,10 @@ export const sfx = {
     if (typeof c.createStereoPanner === 'function') { const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); last = p; }
     s.connect(f).connect(g); last.connect(o.out); s.start(t, Math.random() * 0.5); s.stop(t + 0.55);
   },
+  // Items that used to be silent when used
+  coin() { tone('square', 988, 988, 0, 0.08, 0.06, 4000); tone('square', 1319, 1319, 0.07, 0.3, 0.06, 4000); },
+  ghost() { tone('sine', 520, 300, 0, 0.7, 0.07); tone('sine', 780, 450, 0.05, 0.65, 0.04); hiss(0, 0.6, 0.06, 'bandpass', 1800, 600, 4); },
+  squirt() { hiss(0, 0.3, 0.2, 'bandpass', 700, 2400, 2); tone('sine', 200, 520, 0, 0.18, 0.12); },
   boom() { tone('sine', 90, 30, 0, 0.7, 0.6); hiss(0, 0.9, 0.45, 'lowpass', 2500, 120); },
   zap() { for (let i = 0; i < 5; i++) hiss(i * 0.05, 0.08, 0.2, 'bandpass', 3000 - i * 300, 1200, 6); tone('sawtooth', 1200, 80, 0, 0.6, 0.08, 3000); },
   horn() { tone('square', 233, 233, 0, 0.5, 0.12, 1600); tone('square', 294, 294, 0, 0.5, 0.1, 1600); },

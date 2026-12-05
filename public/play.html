@@ -170,10 +170,10 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
         <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div><div class="cp-wheel" aria-hidden="true"><svg id="kWheel" viewBox="0 0 240 240"><circle cx="120" cy="120" r="92" fill="none" stroke="currentColor" stroke-width="20"/><circle cx="120" cy="120" r="30" fill="currentColor"/><path d="M30 120h60M150 120h60M120 150v60" stroke="currentColor" stroke-width="18" stroke-linecap="round"/><rect x="112" y="20" width="16" height="22" rx="5" fill="#ffd34e"/></svg><span>TILT TO STEER</span></div></div>
         <button type="button" class="cp-recenter" id="kRecenterWheel">Recenter</button>
         <div class="cp-cluster">
-          <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span></button>
-          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-art" id="kItemArt" aria-hidden="true"></span><span class="cp-label" id="kItemLabel">ITEM</span><span id="kItemCount" class="cp-count" hidden></span><span id="kReserve" class="cp-reserve" hidden></span></button>
+          <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span><span class="cp-hint">hold while turning</span></button>
+          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-art" id="kItemArt" aria-hidden="true"></span><span class="cp-text"><span class="cp-label" id="kItemLabel">ITEM</span><span class="cp-hint" id="kItemTip">drive through a box</span></span><span id="kItemCount" class="cp-count" hidden></span><span id="kReserve" class="cp-reserve" hidden></span></button>
           <button type="button" class="cp-key cp-drive" id="kGas" aria-label="A: hold to drive"><span class="cp-letter">A</span><span class="cp-label">DRIVE</span></button>
-          <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span></button>
+          <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span><span class="cp-hint">hold to reverse</span></button>
         </div>
       </div>
     </div>
@@ -221,7 +221,25 @@ function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 // CSS touch-action handles double-tap zoom. Cancelling consecutive touchends
 // here also cancelled real button clicks (for example, color then Join).
-const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+// Haptics: Android uses vibration patterns. iPhone Safari has no vibrate(), but iOS 18+ gives a light
+// tick when a switch control is toggled, so each pulse of the pattern becomes one tick there.
+const tick = (() => {
+  if (typeof navigator.vibrate === 'function') return null;
+  let label = null;
+  return () => {
+    try {
+      if (!label) { label = document.createElement('label'); label.setAttribute('aria-hidden', 'true'); label.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none'; const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1; label.appendChild(input); document.body.appendChild(label); }
+      label.click();
+    } catch {}
+  };
+})();
+const buzz = (p) => {
+  try {
+    if (!tick) { navigator.vibrate(p); return; }
+    const pulses = Array.isArray(p) ? p : [p]; let at = 0;
+    for (let i = 0; i < pulses.length && i < 7; i += 2) { if (at === 0) tick(); else setTimeout(tick, at); at += (pulses[i] || 0) + (pulses[i + 1] || 0); }
+  } catch {}
+};
 
 /* Sound (phone): tiny synth for your own events only. */
 let AC = null;
@@ -321,7 +339,7 @@ const K = {
   stick: 0, stickId: null, stickX: 0,
   autoGas: store.get('cp_autogas') !== 'off',
   raceId: null, active: false, steer: 0, ref: null, raw: null,
-  gas: false, brake: false, drift: false, item: false, aim: 'front', left: false, right: false,
+  gas: false, brake: false, drift: false, item: false, aim: 'front', left: false, right: false, stickY: 0, heldKind: null,
   lastSent: '', lastAt: 0, timer: null, motionOn: false,
 };
 const ITEM_NAMES = { banana: 'Banana', green: 'Green Shell', red: 'Red Shell', blue: 'Spiny Shell', boost: 'Mushroom', star: 'Super Star', bolt: 'Lightning', fake: 'Fake Item Box', coin: 'Coin', horn: 'Super Horn', bomb: 'Bob-omb', ink: 'Blooper', golden: 'Golden Mushroom', ride: 'Bullet Bill', ghost: 'Boo', rolling: '…' };
@@ -377,7 +395,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-steer],[data-gas],[data-enable]');
   if (!b || !b.closest('#kMenuP')) return;
   if (b.dataset.steer) { setSteerMode(b.dataset.steer); }
-  if (b.dataset.gas) { K.autoGas = b.dataset.gas === 'on'; store.set('cp_autogas', K.autoGas ? 'on' : 'off'); }
+  if (b.dataset.gas) { K.autoGas = b.dataset.gas === 'on'; store.set('cp_autogas', K.autoGas ? 'on' : 'off'); kartLayout(); }
   if (b.dataset.enable) enableTilt();
   renderKartPrefs();
 });
@@ -390,6 +408,7 @@ function setSteerMode(mode) {
 function kartLayout() {
   const tilt = K.steerMode === 'tilt';
   $('kGrid').classList.toggle('tiltmode', tilt);
+  $('kGrid').classList.toggle('manual-gas', !K.autoGas);
   // Tilt mode keeps the joystick controller's look: the stick becomes a wheel that turns with the phone.
   $('kStick').setAttribute('aria-label', tilt ? 'Steering by tilting the phone' : 'Steer left or right');
   if (!tilt) $('kWheel').style.transform = '';
@@ -524,8 +543,10 @@ function kartItem(kind, n) {
   $('kItemName').textContent = kind && kind !== 'rolling' ? (n > 1 ? `×${n}` : 'ITEM') : kind === 'rolling' ? '…' : 'ITEM';
   // The button itself shows what you're holding, so nobody has to look up at the TV.
   const held = kind && kind !== 'rolling';
+  K.heldKind = held ? kind : kind === 'rolling' ? 'rolling' : null;
+  $('kItemTip').textContent = !kind ? 'drive through a box' : kind === 'rolling' ? 'choosing…' : TRAIL.includes(kind) ? (ITEM_BEHIND.includes(kind) ? 'tap = drop · stick ↑ = throw' : 'tap = fire · stick ↓ = back') : 'tap to use';
   $('kItemArt').innerHTML = held ? KA.item(kind) : '';
-  $('kItemLabel').textContent = held ? 'Y · ' + (ITEM_NAMES[kind] || kind).split(' ').pop().toUpperCase() : 'ITEM';
+  $('kItemLabel').textContent = held ? (ITEM_NAMES[kind] || kind).toUpperCase() : 'ITEM';
   $('kItemCount').hidden = !(held && n > 1);
   $('kItemCount').textContent = held && n > 1 ? '×' + n : '';
 }
@@ -564,7 +585,7 @@ function kartEvent(m) {
   else if (m.e === 'mtboost') buzz(m.level >= 3 ? [30, 25, 30, 25, 30, 25, 120] : m.level === 2 ? [30, 25, 30, 25, 90] : [30, 25, 60]);
   else if (m.e === 'overtake') buzz([20, 30, 50]);
   else if (m.e === 'pickup') buzz(25);
-  else if (m.e === 'use') buzz(18);
+  else if (m.e === 'use') buzz([14, 40, 30]);  // it fired: firm double
   else if (m.e === 'lap') buzz(m.fin ? [60, 40, 60, 40, 200] : [40, 40, 40]);
   else if (m.e === 'finish') buzz([100, 50, 100, 50, 300]);
 }
@@ -614,7 +635,7 @@ function bindKartPointer(el, down, move, up) {
 function clearKartFocus(background) {
   K.background=background;
   for(const reset of kartPointerResets) reset();
-  K.stickId=null; K.steer=K.stick=0; K.gas=K.brake=K.drift=K.item=false;
+  K.stickId=null; K.steer=K.stick=K.stickY=0; K.gas=K.brake=K.drift=K.item=false;
   K.left=K.right=false; K.aim='front'; K.ref=null; K.lastMotionAt=0;
   document.querySelectorAll('#kart .on, #kart .held, #kart .rev-on, #kart .aim-front, #kart .aim-back').forEach(function(button){button.classList.remove('on','held','rev-on','aim-front','aim-back');});
   $('kKnob').style.transform=''; $('kTiltDot').style.transform='';
@@ -628,9 +649,17 @@ window.addEventListener('pageshow',function(){clearKartFocus(document.hidden);})
 window.addEventListener('orientationchange',function(){clearKartFocus(document.hidden);});
 document.addEventListener('visibilitychange',function(){clearKartFocus(document.hidden);});
 for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{if(!e.touches?.length){clearKartFocus(document.hidden);clearVolleyFocus();}},true);
+// Peels and decoys drop behind by default; everything else goes ahead. Holding the stick up or down overrides.
+const ITEM_BEHIND = ['banana', 'fake'];
+function kartAim() {
+  K.aim = K.stickY < -.5 ? 'front' : K.stickY > .5 ? 'back' : ITEM_BEHIND.includes(K.heldKind) ? 'back' : 'front';
+  const el = $('kItem'); el.classList.toggle('aim-front', K.aim === 'front'); el.classList.toggle('aim-back', K.aim === 'back');
+}
+// Each pad has its own feel so a thumb can tell them apart without looking.
+const PAD_BUZZ = { drift: 12, brake: 35, gas: 8 };
 function holdButton(id, field) {
   const el = $(id);
-  bindKartPointer(el, () => { K[field]=true; el.classList.add('on'); buzz(8); kartSend(true); }, null,
+  bindKartPointer(el, () => { K[field]=true; el.classList.add('on'); buzz(PAD_BUZZ[field]); kartSend(true); }, null,
     () => { K[field]=false; el.classList.remove('on'); kartSend(true); });
 }
 holdButton('kDrift', 'drift');
@@ -638,13 +667,13 @@ holdButton('kBrake', 'brake');
 // Tilt mode keeps its optional hold-to-drive pad; Brake owns its own state.
 (function () {
   const el=$('kGas');
-  bindKartPointer(el,()=>{K.gas=true;el.classList.add('on');buzz(8);kartSend(true);},null,
+  bindKartPointer(el,()=>{K.gas=true;el.classList.add('on');buzz(PAD_BUZZ.gas);kartSend(true);},null,
     ()=>{K.gas=false;el.classList.remove('on');kartSend(true);});
 })();
 (function () {
   const el=$('kItem');
-  const aimAt=(e) => { const r=el.getBoundingClientRect(); K.aim=e.clientY > r.top+r.height/2?'back':'front'; el.classList.toggle('aim-front',K.aim==='front'); el.classList.toggle('aim-back',K.aim==='back'); kartSend(true); };
-  bindKartPointer(el, (e) => { aimAt(e); K.item=true; el.classList.add('on'); buzz(8); kartSend(true); }, aimAt,
+  // Direction never depends on where the thumb lands on the pad (see kartAim).
+  bindKartPointer(el, () => { kartAim(); K.item=true; el.classList.add('on'); buzz(K.heldKind&&K.heldKind!=='rolling'?[10,30,10]:60); kartSend(true); }, null,
     () => { K.item=false; el.classList.remove('on','aim-front','aim-back'); kartSend(true); });
 })();
 $('kMode').onclick = (e) => { const b=e.target.closest('button'); if(b && b.dataset.km!==K.steerMode) setSteerMode(b.dataset.km); };
@@ -653,14 +682,15 @@ $('kMode').onclick = (e) => { const b=e.target.closest('button'); if(b && b.data
   const move=(e) => {
     const value=window.CPThumb.sample(e.clientX,e.clientY,origin,range),dx=value.dx,dy=value.dy;
     const box=pad.getBoundingClientRect();base.style.left=(origin.x-box.left)+'px';base.style.top=(origin.y-box.top)+'px';
-    K.stick=-window.CPThumb.curve(dx/range);pad.setAttribute('aria-valuenow',String(Math.round(K.stick*100)));
+    K.stick=-window.CPThumb.curve(dx/range);K.stickY=dy/range;if(K.item){const was=K.aim;kartAim();if(was!==K.aim)buzz(6);}pad.setAttribute('aria-valuenow',String(Math.round(K.stick*100)));
     // Vertical thumb travel never brakes; only the dedicated strip can brake.
     knob.style.transform=`translate(${dx}px, ${dy}px) rotate(${dx/range*12}deg)`;
+    const lock=Math.abs(K.stick)>.95;if(lock&&!K.lockBuzz)buzz(6);K.lockBuzz=lock;
     $('kArrL').classList.toggle('on',K.stick>.2); $('kArrR').classList.toggle('on',K.stick<-.2);
     kartSend();
   };
   bindKartPointer(pad, (e) => { K.stickId=e.pointerId;origin.x=e.clientX;origin.y=e.clientY;K.stick=0; const box=pad.getBoundingClientRect();range=Math.min(76,Math.max(48,box.width*.3));base.style.left=(e.clientX-box.left)+'px';base.style.top=(e.clientY-box.top)+'px';pad.classList.add('held'); buzz(6); kartSend(true); }, move,
-    () => { K.stickId=null; K.stick=0;pad.setAttribute('aria-valuenow','0'); base.style.left='50%';base.style.top='50%';pad.classList.remove('held'); knob.style.transform=''; for(const id of ['kArrL','kArrR','kArrD']) $(id).classList.remove('on'); kartSend(true); });
+    () => { K.stickId=null; K.stick=0;K.stickY=0;pad.setAttribute('aria-valuenow','0'); base.style.left='50%';base.style.top='50%';pad.classList.remove('held'); knob.style.transform=''; for(const id of ['kArrL','kArrR','kArrD']) $(id).classList.remove('on'); kartSend(true); });
 })();
 window.CPThumb.fillActionGaps($('kart').querySelector('.cp-cluster'),[$('kDrift'),$('kItem'),$('kBrake'),$('kGas')]);
 window.CPThumb.protect($('kart'),()=>clearKartFocus(document.hidden));
