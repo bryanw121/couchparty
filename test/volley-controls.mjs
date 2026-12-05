@@ -14,7 +14,7 @@ pointer('hit','pointerdown',2);assert.equal(sent.at(-1).hit,true);assert.equal(s
 pointer('hit','pointerdown',3);pointer('hit','pointerup',3);assert.equal(sent.at(-1).hit,true,'unrelated finger cannot release another finger’s action');
 pointer('hit','pointercancel',2);assert.equal(sent.at(-1).hit,false);assert.equal(sent.at(-1).x,1);
 pointer('move','lostpointercapture',1);assert.equal(sent.at(-1).x,0);
-assert.equal(doc.getElementById('aim'),null,'aiming is intentionally removed from the controller');
+assert.equal(doc.getElementById('aim').hidden,true,'the tilt aim card only shows in Motion mode');assert.equal(doc.querySelector('[data-mode=buttons]').getAttribute('aria-pressed'),'true','Buttons mode is the default');
 assert.deepEqual([...doc.querySelectorAll('[data-action]')].map(el=>el.dataset.action),['hit','set','pass','jump']);assert.equal(doc.getElementById('dive'),null);
 pointer('jump','pointerdown',5);pointer('pass','pointerdown',6);assert.equal(sent.at(-1).pass,true);assert.equal(sent.at(-1).jump,true);w.dispatchEvent(new w.Event('blur'));assert.equal(sent.at(-1).jump,false);assert.equal(sent.at(-1).pass,false);assert.equal(doc.querySelectorAll('.held').length,0);
 w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'l'}));assert.equal(sent.at(-1).pass,true);assert.equal(sent.at(-1).dive,undefined);w.dispatchEvent(new w.KeyboardEvent('keyup',{key:'l'}));assert.equal(sent.at(-1).pass,false);
