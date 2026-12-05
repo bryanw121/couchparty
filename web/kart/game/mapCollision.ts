@@ -2,34 +2,78 @@ import * as THREE from 'three';
 
 // Cache solid scenery before its visual geometry is batched. Overhead objects
 // retain their height, so arches and roofs never become invisible road walls.
-type Solid={bounds:THREE.Box3;local:THREE.Box3;inverse:THREE.Matrix4;world:THREE.Matrix4;scale:THREE.Vector3};
+type Solid={bounds:THREE.Box3;local:THREE.Box3;inverse:THREE.Matrix4;world:THREE.Matrix4;scale:THREE.Vector3;cells:string[]};
+export type SolidHit={normalX:number;normalZ:number};
+
+// Karts roll over anything lower than this above their wheels (flower beds, kerbs).
+export const STEP_HEIGHT=.45;
+// Compact shapes are solid by default. Torus, ring, tube, plane and shape meshes
+// are trim (arches, signs painted on things, ribbons) and never block.
+const SOLID_SHAPES=new Set(['BoxGeometry','RoundedBoxGeometry','CylinderGeometry','SphereGeometry','ConeGeometry','DodecahedronGeometry','IcosahedronGeometry','OctahedronGeometry','CapsuleGeometry']);
+const ROUND_SHAPES=new Set(['CylinderGeometry','SphereGeometry','ConeGeometry','DodecahedronGeometry','IcosahedronGeometry','OctahedronGeometry','CapsuleGeometry']);
+
+/** Whether a scenery mesh should stop karts: compact shapes, not tiny ground trim. */
+export function isSolidScenery(mesh:THREE.Object3D){
+  const m=mesh as THREE.Mesh;
+  if(!m.isMesh||m.userData.noCollide)return false;
+  if(m.userData.solid)return true;
+  if(!SOLID_SHAPES.has(m.geometry.type))return false;
+  m.updateWorldMatrix(true,false);
+  const size=new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+  return !(Math.max(size.x,size.z)<.35&&size.y<1.2);
+}
+
 export class MapCollision {
   private cells = new Map<string, Solid[]>();
+  private byObject = new Map<THREE.Object3D, Solid>();
+  /** Last thing hit, so the physics can bounce off its face. */
+  public lastHit:SolidHit|null=null;
+
   add(mesh: THREE.Object3D) {
     mesh.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(mesh);
     if (box.isEmpty()) return;
     const geometry=(mesh as THREE.Mesh).geometry;
     geometry.computeBoundingBox();
-    const solid:Solid={bounds:box,local:geometry.boundingBox!.clone(),inverse:mesh.matrixWorld.clone().invert(),world:mesh.matrixWorld.clone(),scale:new THREE.Vector3().setFromMatrixScale(mesh.matrixWorld)};
-    for (let x=Math.floor(box.min.x/12);x<=Math.floor(box.max.x/12);x++)
-      for(let z=Math.floor(box.min.z/12);z<=Math.floor(box.max.z/12);z++) {
+    const local=geometry.boundingBox!.clone();
+    // A cylinder or sphere fills about 80% of its square: shrink so karts
+    // touch the visible curve, not an invisible corner.
+    if(ROUND_SHAPES.has(geometry.type)){const c=local.getCenter(new THREE.Vector3());local.min.x=c.x+(local.min.x-c.x)*.8;local.max.x=c.x+(local.max.x-c.x)*.8;local.min.z=c.z+(local.min.z-c.z)*.8;local.max.z=c.z+(local.max.z-c.z)*.8;}
+    this.byObject.set(mesh,this.insert(local,mesh.matrixWorld,box));
+  }
+  /** A collider that isn't a mesh of its own: 3D model props use simple boxes. */
+  addBox(local:THREE.Box3,world:THREE.Matrix4){
+    this.insert(local.clone(),world,local.clone().applyMatrix4(world));
+  }
+  /** Drop a mesh's collider when the mesh leaves the course (tree swaps). */
+  remove(mesh:THREE.Object3D){
+    const solid=this.byObject.get(mesh);if(!solid)return;
+    this.byObject.delete(mesh);
+    for(const key of solid.cells){const list=this.cells.get(key);if(list)list.splice(list.indexOf(solid),1);}
+  }
+  removeTree(root:THREE.Object3D){root.traverse(o=>this.remove(o));}
+  count(){return new Set([...this.cells.values()].flat()).size;}
+  private insert(local:THREE.Box3,world:THREE.Matrix4,bounds:THREE.Box3){
+    const solid:Solid={bounds,local,inverse:world.clone().invert(),world:world.clone(),scale:new THREE.Vector3().setFromMatrixScale(world),cells:[]};
+    for (let x=Math.floor(bounds.min.x/12);x<=Math.floor(bounds.max.x/12);x++)
+      for(let z=Math.floor(bounds.min.z/12);z<=Math.floor(bounds.max.z/12);z++) {
         const key=x+','+z;
         if(!this.cells.has(key))this.cells.set(key,[]);
-        this.cells.get(key)!.push(solid);
+        this.cells.get(key)!.push(solid);solid.cells.push(key);
       }
+    return solid;
   }
   resolve(position:{x:number;y:number;z:number}, previous:{x:number;z:number}, radius=1.35) {
     const candidates=new Set<Solid>();
     for(let x=Math.floor((Math.min(previous.x,position.x)-radius)/12);x<=Math.floor((Math.max(previous.x,position.x)+radius)/12);x++)
       for(let z=Math.floor((Math.min(previous.z,position.z)-radius)/12);z<=Math.floor((Math.max(previous.z,position.z)+radius)/12);z++)
         for(const b of this.cells.get(x+','+z)||[])candidates.add(b);
-    let hit=false;
+    let hit=false;this.lastHit=null;
     // Sweep instead of testing only the endpoint: boosted karts cannot tunnel
     // through a thin sponsor panel between frames.
     for(const solid of candidates){
       const b=solid.bounds;
-      if(position.y+1.8<b.min.y||position.y>b.max.y)continue;
+      if(position.y+1.8<b.min.y||position.y+STEP_HEIGHT>b.max.y)continue;
       const localStart=new THREE.Vector3(previous.x,position.y,previous.z).applyMatrix4(solid.inverse);
       const localEnd=new THREE.Vector3(position.x,position.y,position.z).applyMatrix4(solid.inverse);
       const lo=[solid.local.min.x-radius/solid.scale.x,solid.local.min.z-radius/solid.scale.z],hi=[solid.local.max.x+radius/solid.scale.x,solid.local.max.z+radius/solid.scale.z];
@@ -53,6 +97,9 @@ export class MapCollision {
       }else end[axis]=start[axis]+(end[axis]-start[axis])*entry+normal*.002;
       localEnd.set(end[0],localEnd.y,end[1]).applyMatrix4(solid.world);
       position.x=localEnd.x;position.z=localEnd.z;hit=true;
+      // Face normal in world space, for the bounce.
+      const n=new THREE.Vector3(axis===0?normal:0,0,axis===1?normal:0).transformDirection(solid.world);
+      this.lastHit={normalX:n.x,normalZ:n.z};
     }
     return hit;
   }

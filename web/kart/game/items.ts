@@ -150,7 +150,7 @@ export class ItemSystem {
         const dx = r.position.x - c.x, dz = r.position.z - c.z;
         if (dx * dx + dz * dz < 4.5) {
           c.mesh.visible = false; c.respawn = 10;
-          if ((r.coins || 0) < 10) { r.coins = (r.coins || 0) + 1; if (r.config.isPlayer && r.config.audioLead !== false) soundEngine.playCoin(); }
+          if ((r.coins || 0) < 10) { r.coins = (r.coins || 0) + 1; if (r.config.isPlayer) soundEngine.playCoin(); }
           this.onEvent?.({ type: 'coin', racer: r.config.id });
           break;
         }
@@ -515,6 +515,6 @@ export class ItemSystem {
     r.boostMultiplier = 1;
     r.isDrifting = false;
     this.onEvent?.({ type: 'hit', racer: r.config.id, by, item: kind });
-    if (r.config.isPlayer) soundEngine.playCollisionSound(1);
+    if (r.config.isPlayer) { soundEngine.playCollisionSound(1); soundEngine.duckMusic(0.35, 0.5); }
   }
 }

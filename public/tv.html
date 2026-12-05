@@ -36,6 +36,9 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 #soundHint { position: absolute; bottom: 1.2rem; left: 3.4rem; font-size: 0.9rem; color: #A9AEC8; }
 #credits { position: absolute; bottom: 0.4rem; left: 3.4rem; font-size: 0.65rem; }
 #kart.on { z-index: 20; }
+/* During a race the TV's own buttons and credits sit over the players' HUD: fade them out 3 s after the mouse stops. */
+body.kart-race .tv-fullscreen, body.kart-race .cp-tv-pause, body.kart-race #musicCredit, body.kart-race #menuMusicCredit { transition: opacity .35s; }
+body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart-idle .cp-tv-pause:not(:focus-visible), body.kart-race.kart-idle #musicCredit, body.kart-race.kart-idle #menuMusicCredit { opacity: 0; pointer-events: none; }
 
 /*POKER_CELEBRATION_CSS*/
 
@@ -442,7 +445,11 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   var KART = { engine: null, raceId: null, loading: false, hud: null };
   function gameMsg(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   function kartMsg(html) { $('kartMsg').innerHTML = html; $('kartMsg').style.display = html ? 'flex' : 'none'; }
+  var kartIdleTimer = 0;
+  function kartPoke() { document.body.classList.remove('kart-idle'); clearTimeout(kartIdleTimer); kartIdleTimer = setTimeout(function () { document.body.classList.add('kart-idle'); }, 3000); }
+  ['mousemove', 'pointerdown', 'keydown'].forEach(function (type) { window.addEventListener(type, kartPoke, { passive: true }); });
   function stopKart() {
+    document.body.classList.remove('kart-race', 'kart-idle');
     if(kartDirect)kartDirect.stop();
     if (KART.hud) { clearInterval(KART.hud); KART.hud = null; }
     $('kSound').style.display = 'none';
@@ -584,6 +591,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       }
       music(false);
       var raceId = g.raceId;
+      document.body.classList.add('kart-race'); kartPoke();
       KART.engine = window.CouchKart.start($('kartView'), {
         players: g.racers, laps: g.laps, items: g.items, course: g.course, speed: g.speed, cpus: g.cpus, audioContext: ac() || undefined,
         onEvent: function (e) {

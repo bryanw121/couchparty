@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {DriverGrip,configureDriverWheel} from './driverGrip';
+import type {MapCollision} from './mapCollision';
+import {addPropColliders} from './propColliders';
 
 // Sculpted 3D GLB models available under public/models/ (TRELLIS.2 + Blender 5.3.0).
 export const DRIVER_GLBS = new Set<string>(['mario', 'luigi', 'peach', 'daisy', 'yoshi']);
@@ -331,6 +333,7 @@ export function upgradeCourseWithBlenderGlbs(
   treePositions: Array<{ pos: THREE.Vector3; scale: number; rotY: number; fallback: THREE.Object3D }>,
   trackPoints: Array<{ x: number; y: number; z: number; tangentX: number; tangentZ: number; normalX: number; normalZ: number }> = [],
   roadWidth = 18,
+  solids?: MapCollision,
 ) {
   if (typeof window === 'undefined') return;
   // Sweeping Mario Kart 8 Start/Finish Archway
@@ -339,6 +342,7 @@ export function upgradeCourseWithBlenderGlbs(
       arch.name = 'blender-start-arch';
       arch.position.set(0, 0, 0);
       sceneryGroup.add(arch);
+      arch.updateMatrixWorld(true);addPropColliders(solids, 'start_arch', [arch.matrixWorld]);
     })
     .catch(() => {});
 
@@ -414,7 +418,7 @@ export function upgradeCourseWithBlenderGlbs(
             });
           }
         }
-        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-barriers');
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-barriers'); addPropColliders(solids, 'track_barrier', transforms);
       })
       .catch(() => {});
 
@@ -436,7 +440,7 @@ export function upgradeCourseWithBlenderGlbs(
             rotY: Math.atan2(-curr.tangentX, -curr.tangentZ),
           });
         }
-        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-chevrons');
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-chevrons'); addPropColliders(solids, 'chevron_sign', transforms);
       })
       .catch(() => {});
   }
@@ -478,6 +482,7 @@ export function upgradeCourseWithBlenderGlbs(
         mill.scale.setScalar(1.4);
         mill.rotation.y = 0.5;
         sceneryGroup.add(mill);
+        mill.updateMatrixWorld(true);addPropColliders(solids, 'windmill', [mill.matrixWorld]);
       })
       .catch(() => {});
 
@@ -527,7 +532,7 @@ export function upgradeCourseWithBlenderGlbs(
               rotY: yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2),
             });
           }
-          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-grandstands');
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-grandstands'); addPropColliders(solids, 'grandstand', transforms);
         })
         .catch(() => {});
     }
@@ -541,6 +546,7 @@ export function upgradeCourseWithBlenderGlbs(
         lh.position.set(118, 2.0, -112);
         lh.scale.setScalar(1.35);
         sceneryGroup.add(lh);
+        lh.updateMatrixWorld(true);addPropColliders(solids, 'lighthouse', [lh.matrixWorld]);
       })
       .catch(() => {});
     loadRawCachedGlb('public/models/courses/sailboat.glb')
@@ -566,7 +572,7 @@ export function upgradeCourseWithBlenderGlbs(
               rotY: i * 1.1,
             });
           }
-          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-umbrellas');
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-umbrellas'); addPropColliders(solids, 'beach_umbrella', transforms);
         })
         .catch(() => {});
     }
@@ -581,7 +587,7 @@ export function upgradeCourseWithBlenderGlbs(
           { pos: new THREE.Vector3(96, 2.0, -76), scale: 1.35, rotY: -1.1 },
           { pos: new THREE.Vector3(82, 2.0, 105), scale: 1.4, rotY: 2.4 },
         ];
-        addInstancedGlb(sceneryGroup, template, chalets, 'instanced-chalets');
+        addInstancedGlb(sceneryGroup, template, chalets, 'instanced-chalets'); addPropColliders(solids, 'ski_chalet', chalets);
       })
       .catch(() => {});
     if (trackPoints.length > 20) {
@@ -597,7 +603,7 @@ export function upgradeCourseWithBlenderGlbs(
               rotY: Math.atan2(-p.normalX * side, -p.normalZ * side),
             });
           }
-          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-snowmen');
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-snowmen'); addPropColliders(solids, 'snowman', transforms);
         })
         .catch(() => {});
       loadRawCachedGlb('public/models/courses/ice_crystal.glb')
@@ -612,7 +618,7 @@ export function upgradeCourseWithBlenderGlbs(
               rotY: i * 0.9,
             });
           }
-          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-ice-crystals');
+          addInstancedGlb(sceneryGroup, template, transforms, 'instanced-ice-crystals'); addPropColliders(solids, 'ice_crystal', transforms);
         })
         .catch(() => {});
     }
@@ -631,7 +637,7 @@ export function upgradeCourseWithBlenderGlbs(
             rotY: Math.atan2(p.tangentX, p.tangentZ),
           });
         }
-        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-neon-arches');
+        addInstancedGlb(sceneryGroup, template, transforms, 'instanced-neon-arches'); addPropColliders(solids, 'neon_arch', transforms);
       })
       .catch(() => {});
   }

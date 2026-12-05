@@ -130,6 +130,7 @@ export class GameEngine {
     this.particles = new ParticleSystem();
     this.scene.add(this.particles.group);
     this.physics = new KartPhysicsEngine(this.track, this.particles);
+    soundEngine.setVoiceCount(1);
 
     // 5. Initialize Racers
     this.initRacers();

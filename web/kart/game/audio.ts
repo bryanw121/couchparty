@@ -4,6 +4,20 @@ import { playCountdownCue } from './countdownAudio';
  * Recorded victory/menu playback is owned by the host page.
  */
 
+type KartVoice = { pan: AudioNode & { pan?: AudioParam }; level: GainNode; engineGain: GainNode; engineFilter: BiquadFilterNode; engineOsc1: OscillatorNode; engineOsc2: OscillatorNode; engineOsc3: OscillatorNode; screechGain: GainNode; screechFilter: BiquadFilterNode; rollingGain: GainNode; rollingFilter: BiquadFilterNode };
+/** Left/right position for human `index` of `count`: 2 players split left/right, 3-4 follow the screen quadrants. */
+export function voicePan(index: number, count: number) {
+  if (count <= 1) return 0;
+  if (count === 2) return index === 0 ? -0.45 : 0.45;
+  return index % 2 === 0 ? -0.6 : 0.6;
+}
+/** 0..4 through five short gears: pitch rises within a gear and drops a little at each shift. */
+export function gearPosition(speed: number) {
+  const s = Math.max(0, Math.min(1.5, speed)) / 1.5 * 5;
+  const gear = Math.min(4, Math.floor(s)), within = s - gear;
+  return gear * 0.3 + within * 0.4;
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
@@ -86,85 +100,89 @@ class SoundEngine {
     }
   }
 
-  private setupEngineSynth() {
-    if (!this.ctx || !this.masterGain) return;
-
-    // Rounded low motor pulse plus a quiet harmonic layer.
-    this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.setValueAtTime(0.0, this.ctx.currentTime);
-
-    this.engineFilter = this.ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.setValueAtTime(600, this.ctx.currentTime);
-    this.engineFilter.Q.setValueAtTime(0.55, this.ctx.currentTime);
-
-    this.engineOsc1 = this.ctx.createOscillator();
-    this.engineOsc1.type = 'sine';
-    this.engineOsc1.frequency.setValueAtTime(55, this.ctx.currentTime);
-
-    this.engineOsc2 = this.ctx.createOscillator();
-    this.engineOsc2.type = 'triangle';
-    this.engineOsc2.frequency.setValueAtTime(110, this.ctx.currentTime);
-
-    this.engineOsc1.connect(this.engineFilter);
-    this.engineOsc2.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.effectsGain!);
-
-    this.engineOsc1.start();
-    this.engineOsc2.start();
+  // One motor/tyre voice per human kart, panned toward their side of the TV.
+  // Voice 0 keeps the old field names (engineGain, engineOsc1...) for callers and tests.
+  private voices: KartVoice[] = [];
+  private voiceLayout = { count: 1 };
+  private makeVoice(): KartVoice | null {
+    if (!this.ctx || !this.effectsGain) return null;
+    const c = this.ctx, t = c.currentTime;
+    const pan: AudioNode & { pan?: AudioParam } = typeof c.createStereoPanner === 'function' ? c.createStereoPanner() : c.createGain();
+    const level = c.createGain(); level.gain.setValueAtTime(1, t);
+    level.connect(pan); pan.connect(this.effectsGain);
+    // Low rounded motor pulse (no high buzz) plus a soft overtone layer around
+    // 150-400 Hz, which is the part small TV speakers can actually play.
+    const engineGain = c.createGain(); engineGain.gain.setValueAtTime(0, t);
+    const engineFilter = c.createBiquadFilter(); engineFilter.type = 'lowpass';
+    engineFilter.frequency.setValueAtTime(600, t); engineFilter.Q.setValueAtTime(0.55, t);
+    const engineOsc1 = c.createOscillator(); engineOsc1.type = 'sine'; engineOsc1.frequency.setValueAtTime(55, t);
+    const engineOsc2 = c.createOscillator(); engineOsc2.type = 'triangle'; engineOsc2.frequency.setValueAtTime(110, t);
+    const engineOsc3 = c.createOscillator(); engineOsc3.type = 'triangle'; engineOsc3.frequency.setValueAtTime(165, t);
+    const overtone = c.createGain(); overtone.gain.setValueAtTime(0.55, t);
+    engineOsc1.connect(engineFilter); engineOsc2.connect(engineFilter); engineOsc3.connect(overtone).connect(engineFilter);
+    engineFilter.connect(engineGain); engineGain.connect(level);
+    engineOsc1.start(); engineOsc2.start(); engineOsc3.start();
+    // Tyre noise: one looping white-noise source feeds screech and rolling.
+    const n = c.sampleRate * 2, buffer = c.createBuffer(1, n, c.sampleRate), data = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+    const source = c.createBufferSource(); source.buffer = buffer; source.loop = true;
+    const screechFilter = c.createBiquadFilter(); screechFilter.type = 'bandpass';
+    screechFilter.frequency.setValueAtTime(1400, t); screechFilter.Q.setValueAtTime(1.2, t);
+    const screechGain = c.createGain(); screechGain.gain.setValueAtTime(0, t);
+    source.connect(screechFilter); screechFilter.connect(screechGain); screechGain.connect(level);
+    const rollingFilter = c.createBiquadFilter(); rollingFilter.type = 'lowpass'; rollingFilter.frequency.value = 700;
+    const rollingGain = c.createGain(); rollingGain.gain.value = 0;
+    source.connect(rollingFilter).connect(rollingGain).connect(level);
+    source.start(Math.random() * 0.5);
+    return { pan, level, engineGain, engineFilter, engineOsc1, engineOsc2, engineOsc3, screechGain, screechFilter, rollingGain, rollingFilter };
   }
-
-  private setupScreechSynth() {
-    if (!this.ctx || !this.masterGain) return;
-
-    // White noise buffer for tire friction
-    const bufferSize = this.ctx.sampleRate * 2;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-
-    this.screechSource = this.ctx.createBufferSource();
-    this.screechSource.buffer = noiseBuffer;
-    this.screechSource.loop = true;
-
-    this.screechFilter = this.ctx.createBiquadFilter();
-    this.screechFilter.type = 'bandpass';
-    this.screechFilter.frequency.setValueAtTime(1400, this.ctx.currentTime);
-    this.screechFilter.Q.setValueAtTime(1.2, this.ctx.currentTime);
-
-    this.screechGain = this.ctx.createGain();
-    this.screechGain.gain.setValueAtTime(0.0, this.ctx.currentTime);
-
-    this.screechSource.connect(this.screechFilter);
-    this.screechFilter.connect(this.screechGain);
-    this.screechGain.connect(this.effectsGain!);
-
-    this.rollingFilter=this.ctx.createBiquadFilter();this.rollingFilter.type='lowpass';this.rollingFilter.frequency.value=700;
-    this.rollingGain=this.ctx.createGain();this.rollingGain.gain.value=0;
-    this.screechSource.connect(this.rollingFilter).connect(this.rollingGain).connect(this.effectsGain!);
-    this.screechSource.start();
+  private setupEngineSynth() {
+    const v = this.makeVoice(); if (!v) return;
+    this.voices = [v];
+    this.engineGain = v.engineGain; this.engineOsc1 = v.engineOsc1; this.engineOsc2 = v.engineOsc2; this.engineFilter = v.engineFilter;
+    this.screechGain = v.screechGain; this.screechFilter = v.screechFilter; this.rollingGain = v.rollingGain; this.rollingFilter = v.rollingFilter;
+  }
+  private setupScreechSynth() { /* part of each voice since per-kart audio */ }
+  /** Couch races: one voice per human, spread left/right like the split screen. */
+  public setVoiceCount(count: number) {
+    this.voiceLayout.count = Math.max(1, Math.min(4, Math.floor(count) || 1));
+    this.applyVoiceLayout();
+  }
+  private applyVoiceLayout() {
+    if (!this.ctx) return;
+    const n = this.voiceLayout.count, t = this.ctx.currentTime;
+    this.voices.forEach((v, i) => {
+      v.pan.pan?.setTargetAtTime(voicePan(i, n), t, 0.05);
+      // Four motors at full level turn to mud; keep the sum about one motor and a half.
+      v.level.gain.setTargetAtTime(n === 1 ? 1 : 1.5 / Math.sqrt(n * 1.6), t, 0.05);
+    });
+  }
+  private voice(index = 0): KartVoice | null {
+    if (!this.ctx) return null;
+    while (this.voices.length <= index) { const v = this.makeVoice(); if (!v) return null; this.voices.push(v); this.applyVoiceLayout(); }
+    return this.voices[index];
   }
 
   /**
    * Updates continuous engine pitch and volume based on kart speed and throttle.
+   * The pitch climbs through gears so speed reads by ear, not just by eye.
    */
-  public updateEngine(speedNormalized: number, throttle: boolean, isBoosted: boolean) {
-    if (!this.ctx || !this.engineGain || !this.engineOsc1 || !this.engineOsc2 || !this.engineFilter) return;
-    const t=this.ctx.currentTime,speed=Math.min(1.5,Math.abs(speedNormalized));
-    const frequency=48+speed*62+(throttle?7:0)+(isBoosted?12:0);
-    this.engineOsc1.frequency.setTargetAtTime(frequency,t,.12);
-    this.engineOsc2.frequency.setTargetAtTime(frequency*2.005,t,.15);
-    this.engineFilter.frequency.setTargetAtTime(220+speed*420,t,.14);
-    this.engineGain.gain.setTargetAtTime(speed<.01&&!throttle?0:.012+speed*.016+(throttle?.006:0),t,.12);
+  public updateEngine(speedNormalized: number, throttle: boolean, isBoosted: boolean, voice = 0) {
+    const v = this.voice(voice); if (!this.ctx || !v) return;
+    const t = this.ctx.currentTime, speed = Math.min(1.5, Math.abs(speedNormalized));
+    const gear = gearPosition(speed);
+    const frequency = 48 + gear * 40 + speed * 14 + (throttle ? 7 : 0) + (isBoosted ? 12 : 0);
+    v.engineOsc1.frequency.setTargetAtTime(frequency, t, .12);
+    v.engineOsc2.frequency.setTargetAtTime(frequency * 2.005, t, .15);
+    v.engineOsc3.frequency.setTargetAtTime(frequency * 3.01, t, .15);
+    v.engineFilter.frequency.setTargetAtTime(320 + speed * 520 + (isBoosted ? 160 : 0), t, .14);
+    v.engineGain.gain.setTargetAtTime(speed < .01 && !throttle ? 0 : .014 + speed * .016 + (throttle ? .006 : 0), t, .12);
   }
-  public updateRoadSound(speed:number,surface:'road'|'rough'|'air'){
-    if(!this.ctx||!this.rollingGain||!this.rollingFilter)return;
+  public updateRoadSound(speed:number,surface:'road'|'rough'|'air',voice=0){
+    const v=this.voice(voice);if(!this.ctx||!v)return;
     const ratio=Math.min(1.5,Math.abs(speed)/43),t=this.ctx.currentTime;
-    this.rollingGain.gain.setTargetAtTime(surface==='air'?ratio*.006:ratio*(surface==='rough'?.025:.009),t,.1);
-    this.rollingFilter.frequency.setTargetAtTime(surface==='air'?1800:surface==='rough'?550:950,t,.12);
+    v.rollingGain.gain.setTargetAtTime(surface==='air'?ratio*.006:ratio*(surface==='rough'?.025:.009),t,.1);
+    v.rollingFilter.frequency.setTargetAtTime(surface==='air'?1800:surface==='rough'?550:950,t,.12);
   }
   public playLanding(intensity=1){
     if(!this.ctx||!this.masterGain||this.isMuted)return;
@@ -177,27 +195,36 @@ class SoundEngine {
   /**
    * Updates tire screech noise based on drift intensity.
    */
-  public updateDriftScreech(isDrifting: boolean, driftLevel: number, speed: number) {
-    if (!this.ctx || !this.screechGain || !this.screechFilter) return;
-
+  public updateDriftScreech(isDrifting: boolean, driftLevel: number, speed: number, voice = 0) {
+    const v = this.voice(voice); if (!this.ctx || !v) return;
     const t = this.ctx.currentTime;
     if (isDrifting && Math.abs(speed) > 5) {
-      const targetGain = 0.012 + driftLevel * 0.009;
-      const targetFreq = 850 + driftLevel * 250;
-      this.screechGain.gain.setTargetAtTime(targetGain, t, 0.05);
-      this.screechFilter.frequency.setTargetAtTime(targetFreq, t, 0.05);
+      v.screechGain.gain.setTargetAtTime(0.012 + driftLevel * 0.009, t, 0.05);
+      v.screechFilter.frequency.setTargetAtTime(850 + driftLevel * 250, t, 0.05);
     } else {
-      this.screechGain.gain.setTargetAtTime(0.0, t, 0.05);
+      v.screechGain.gain.setTargetAtTime(0.0, t, 0.05);
     }
   }
 
-  public stopEngine() {
-    if (!this.ctx || !this.engineGain) return;
-    this.engineGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.1);
-    this.rollingGain?.gain.setTargetAtTime(0,this.ctx.currentTime,.1);
-    if (this.screechGain) {
-      this.screechGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.1);
+  /** Stops one kart's motor and tyres, or every kart's when no voice is given. */
+  public stopEngine(voice?: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const [i, v] of this.voices.entries()) {
+      if (voice !== undefined && i !== voice) continue;
+      v.engineGain.gain.setTargetAtTime(0.0, t, 0.1);
+      v.rollingGain.gain.setTargetAtTime(0, t, .1);
+      v.screechGain.gain.setTargetAtTime(0.0, t, 0.1);
     }
+  }
+
+  /** Music steps back briefly under a big moment (item hit, final lap, finish). */
+  public duckMusic(depth = 0.45, seconds = 0.6) {
+    if (!this.ctx || !this.musicGain) return;
+    const t = this.ctx.currentTime, low = this.mix.music * (1 - Math.max(0, Math.min(.9, depth)));
+    this.musicGain.gain.cancelScheduledValues?.(t);
+    this.musicGain.gain.setTargetAtTime(low, t, 0.03);
+    this.musicGain.gain.setTargetAtTime(this.mix.music, t + seconds, 0.25);
   }
 
   /**

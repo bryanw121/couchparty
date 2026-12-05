@@ -43,3 +43,25 @@
 .round-controller .cp-stick{border-radius:0}
 .round-controller .cp-key{width:max(48px,calc(var(--pad-size)*.42))}
 .round-controller .cp-head{flex-wrap:wrap;gap:6px}
+/* In a race: place and lap replace the title, Y shows the item you hold, wrong way turns the bar amber. */
+.round-controller .cp-standing{display:flex;align-items:baseline;gap:12px;font-style:italic;font-weight:900;line-height:1}.round-controller .cp-standing[hidden]{display:none}
+.round-controller .cp-standing b{font-size:30px;color:#ffd34e;letter-spacing:-.5px}.round-controller .cp-standing span{font-size:16px}
+.round-controller .cp-head.wrong{background:#ffc23d;border-radius:12px;margin:-4px -8px 0;padding:2px 8px}
+.round-controller .cp-head.wrong .cp-brand,.round-controller .cp-head.wrong .cp-standing{display:none}.round-controller .cp-head.wrong .cp-player{visibility:hidden}
+.round-controller .cp-head .cp-wrong-way:not([hidden]){position:static;display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;color:#702623;font:italic 900 20px/1 Arial,sans-serif}
+.round-controller .cp-wrong-way svg{width:26px;height:26px}
+.round-controller .cp-art{display:none;width:46%;aspect-ratio:1}.round-controller .cp-art svg,.round-controller .cp-art img{width:100%;height:100%;display:block}
+.round-controller .cp-item.has{--key-fill:#ffe9a3;--key-light:#fff8dc;--key-edge:#b08a2a;outline:3px solid #ffd34e}
+.round-controller .cp-item.has .cp-letter{display:none}.round-controller .cp-item.has .cp-art{display:block}
+.round-controller .cp-count{position:absolute;right:-4px;top:2px;padding:2px 7px;border-radius:9px;background:#272341;border:2px solid #ffd34e;color:#fff;font:800 14px Arial,sans-serif}.round-controller .cp-count[hidden]{display:none}
+body.kart-racing #roomRoster{display:none!important}
+@media(orientation:portrait){.round-controller .cp-standing b{font-size:24px}.round-controller .cp-standing span{font-size:13px}}
+/* Tilt mode: same controller, the stick turns into a wheel that follows the phone. */
+.round-controller .cp-controls{position:relative}
+.round-controller .cp-wheel{display:none;position:absolute;left:50%;top:50%;width:min(92%,230px);transform:translate(-50%,-50%);flex-direction:column;align-items:center;gap:8px;color:#dcdbe6;pointer-events:none}
+.round-controller .cp-wheel svg{width:100%;aspect-ratio:1;transition:transform 60ms linear}
+.round-controller .cp-wheel span{font:800 12px Arial,sans-serif;letter-spacing:.1em;color:#cfc9ea}
+.round-controller.tiltmode .cp-base{display:none}.round-controller.tiltmode .cp-wheel{display:flex}.round-controller.tiltmode .cp-stick{pointer-events:none}
+.round-controller .cp-recenter{display:none;position:absolute;left:0;bottom:0;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#261f43;color:#f3d9a0;font:800 14px Arial,sans-serif}
+.round-controller.tiltmode .cp-recenter{display:block}
+@media(prefers-reduced-motion:reduce){.round-controller .cp-wheel svg{transition:none}}

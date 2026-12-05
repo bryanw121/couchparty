@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {applySurfaceDetails} from './surfaceDetails';
-import {MapCollision,triangleHeight} from './mapCollision';
+import {MapCollision,triangleHeight,isSolidScenery} from './mapCollision';
 import {applyBlenderPbrRoad, applyBlenderPbrTerrain} from './glbModels';
 import { Course, courseById } from './tracks';
 import { TrackPoint } from '../types';
@@ -584,7 +584,7 @@ export class TrackSystem {
     stand.add(p2);
 
     this.sceneryGroup.add(stand);
-    for(const child of stand.children)if((child as THREE.Mesh).isMesh&&(child as THREE.Mesh).geometry.type==='BoxGeometry')this.solids.add(child);
+    for(const child of stand.children)if((child as THREE.Mesh).isMesh&&isSolidScenery(child))this.solids.add(child);
   }
 
   private buildHotAirBalloon(x: number, y: number, z: number, col1: number, col2: number) {

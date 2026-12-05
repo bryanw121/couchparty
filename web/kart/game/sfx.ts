@@ -87,7 +87,21 @@ export const sfx = {
   },
   block() { tone('square', 1400, 1100, 0, 0.12, 0.08, 4000); tone('triangle', 2100, 2100, 0.02, 0.2, 0.06); hiss(0, 0.1, 0.1, 'highpass', 3000, 3000, 1); },
   bump() { tone('sine', 220, 70, 0, 0.16, 0.35); tone('square', 180, 120, 0, 0.08, 0.06, 900); },
-  wall() { tone('sine', 120, 45, 0, 0.2, 0.45); hiss(0, 0.18, 0.18, 'bandpass', 700, 300, 1.5); tone('triangle', 900, 860, 0, 0.18, 0.05); },
+  // Scenery impact: a thud with enough 150-400 Hz body to come through TV speakers, plus a crunch; louder the harder you hit.
+  wall(power = 1) { const v = 0.25 + 0.75 * Math.max(0, Math.min(1, power)); tone('sine', 190, 60, 0, 0.22, 0.5 * v); tone('square', 320, 140, 0, 0.12, 0.09 * v, 1200); hiss(0, 0.16 + 0.1 * v, 0.22 * v, 'bandpass', 1400, 380, 1.4); },
+  // Light grind while sliding along a wall (called at most every ~120 ms).
+  scrape(power = 0.5) { hiss(0, 0.13, 0.05 + 0.07 * Math.max(0, Math.min(1, power)), 'bandpass', 2200, 1500, 2.5); },
+  // A kart rushing past: filtered noise sweeping down, panned to the listener's side of the TV.
+  whoosh(pan = 0) {
+    const o = out(); if (!o) return;
+    const c = o.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noise(c); f.type = 'bandpass'; f.Q.value = 1.8;
+    f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.45);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    let last: AudioNode = g;
+    if (typeof c.createStereoPanner === 'function') { const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); last = p; }
+    s.connect(f).connect(g); last.connect(o.out); s.start(t, Math.random() * 0.5); s.stop(t + 0.55);
+  },
   boom() { tone('sine', 90, 30, 0, 0.7, 0.6); hiss(0, 0.9, 0.45, 'lowpass', 2500, 120); },
   zap() { for (let i = 0; i < 5; i++) hiss(i * 0.05, 0.08, 0.2, 'bandpass', 3000 - i * 300, 1200, 6); tone('sawtooth', 1200, 80, 0, 0.6, 0.08, 3000); },
   horn() { tone('square', 233, 233, 0, 0.5, 0.12, 1600); tone('square', 294, 294, 0, 0.5, 0.1, 1600); },

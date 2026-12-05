@@ -164,13 +164,14 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
 
   <div class="screen" id="kart">
     <div class="round-controller" id="kGrid">
-      <div class="cp-head"><span class="cp-brand">KARIO MART</span><span id="kWrongWay" class="cp-wrong-way" role="status" hidden>↶ WRONG WAY!</span><span class="cp-player" id="kDriverLabel">P1</span><button data-controller-fullscreen aria-label="Enter fullscreen" aria-pressed="false">⛶</button></div>
+      <div class="cp-head" id="kHead"><span class="cp-brand" id="kBrand">KARIO MART</span><span class="cp-standing" id="kStanding" hidden><b id="kRank"></b><span id="kLapTop"></span></span><span id="kWrongWay" class="cp-wrong-way" role="status" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M37 40V20a13 13 0 0 0-26 0v9" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M3 22l8 12 9-12" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>TURN AROUND</span><span class="cp-player" id="kDriverLabel">P1</span><button data-controller-fullscreen aria-label="Enter fullscreen" aria-pressed="false">⛶</button></div>
       <div class="controller-meta" aria-hidden="true"><span id="kPlace"></span><span id="kLap"></span><span id="kTiltMeter"><i id="kTiltDot"></i></span><button id="kRecenter">Recenter</button><button id="kTiltBtn">Allow motion</button><div id="kMode"><button data-km="tilt">Tilt</button><button data-km="stick">Joystick</button></div><span id="kItemIcon"></span><span id="kItemName"></span><span id="kItemHint"></span><i id="kArrL"></i><i id="kArrR"></i><i id="kArrD"></i></div>
       <div class="cp-controls">
-        <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div></div>
+        <div class="cp-stick" id="kStick" role="slider" tabindex="0" aria-label="Steer left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><div class="cp-base" id="kStickBase"><div class="cp-knob" id="kKnob"></div></div><div class="cp-wheel" aria-hidden="true"><svg id="kWheel" viewBox="0 0 240 240"><circle cx="120" cy="120" r="92" fill="none" stroke="currentColor" stroke-width="20"/><circle cx="120" cy="120" r="30" fill="currentColor"/><path d="M30 120h60M150 120h60M120 150v60" stroke="currentColor" stroke-width="18" stroke-linecap="round"/><rect x="112" y="20" width="16" height="22" rx="5" fill="#ffd34e"/></svg><span>TILT TO STEER</span></div></div>
+        <button type="button" class="cp-recenter" id="kRecenterWheel">Recenter</button>
         <div class="cp-cluster">
           <button type="button" class="cp-key cp-drift" id="kDrift" aria-label="X: hold to drift; tap in air for a trick"><span class="cp-letter">X</span><span class="cp-label">DRIFT</span></button>
-          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-label">ITEM</span><span id="kReserve" class="cp-reserve" hidden></span></button>
+          <button type="button" class="cp-key cp-item" id="kItem" aria-label="Y: use item"><span class="cp-letter">Y</span><span class="cp-art" id="kItemArt" aria-hidden="true"></span><span class="cp-label" id="kItemLabel">ITEM</span><span id="kItemCount" class="cp-count" hidden></span><span id="kReserve" class="cp-reserve" hidden></span></button>
           <button type="button" class="cp-key cp-drive" id="kGas" aria-label="A: hold to drive"><span class="cp-letter">A</span><span class="cp-label">DRIVE</span></button>
           <button type="button" class="cp-key cp-brake" id="kBrake" aria-label="B: hold to brake or reverse"><span class="cp-letter">B</span><span class="cp-label">BRAKE</span></button>
         </div>
@@ -349,7 +350,7 @@ function onMotion(e) {
   while (d < -180) d += 360;
   const t = Math.max(-1, Math.min(1, d / 35)); // 35 degrees of wheel turn = full lock
   K.steer += (t - K.steer) * 0.55; // light filter: removes hand shake
-  if (K.steerMode === 'tilt') { $('kTiltDot').style.transform = `translateX(${(-K.steer * 40).toFixed(1)}px)`; kartSend(); }
+  if (K.steerMode === 'tilt') { $('kTiltDot').style.transform = `translateX(${(-K.steer * 40).toFixed(1)}px)`; $('kWheel').style.transform = `rotate(${(-K.steer * 90).toFixed(1)}deg)`; kartSend(); }
 }
 async function enableTilt() {
   try {
@@ -389,6 +390,9 @@ function setSteerMode(mode) {
 function kartLayout() {
   const tilt = K.steerMode === 'tilt';
   $('kGrid').classList.toggle('tiltmode', tilt);
+  // Tilt mode keeps the joystick controller's look: the stick becomes a wheel that turns with the phone.
+  $('kStick').setAttribute('aria-label', tilt ? 'Steering by tilting the phone' : 'Steer left or right');
+  if (!tilt) $('kWheel').style.transform = '';
   $('kMode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.km === K.steerMode)));
   // Stick: joystick on the left thumb, Item + Drift on the right.
   // Tilt: both hands hold the phone like a wheel, so Drift goes to the left thumb, Item to the right.
@@ -484,6 +488,7 @@ function renderKart() {
   if (inMenu) { $('kGrid').style.display = 'none'; $('kWatch').style.display = 'none'; kartStop(); renderKartMenuP(g); return; }
   CPMenuPreviews.stop();
   const racing = YOU.g && YOU.g.racing;
+  document.body.classList.toggle('kart-racing', !!racing);
   $('kGrid').style.display = racing ? 'flex' : 'none';
   $('kWatch').style.display = racing ? 'none' : 'flex';
   if (!racing) { $('kWatchSub').textContent = `Racing: ${g.racers.map((r) => r.name).join(', ')}`; return; }
@@ -506,7 +511,7 @@ function renderKart() {
   kartLayout();
   if (YOU.g.hud) kartHud(YOU.g.hud);
 }
-function kartStop() { if (K.active) { clearKartFocus(document.hidden);window.CPKartDirectPhone?.stop(); K.active = false; clearInterval(K.timer); K.raceId = null; } }
+function kartStop() { document.body.classList.remove('kart-racing'); if (K.active) { clearKartFocus(document.hidden);window.CPKartDirectPhone?.stop(); K.active = false; clearInterval(K.timer); K.raceId = null; } }
 const TRAIL = ['banana', 'green', 'red', 'fake', 'bomb'];
 function kartItem(kind, n) {
   const el = $('kItem');
@@ -517,10 +522,21 @@ function kartItem(kind, n) {
   $('kItemHint').textContent = !kind ? '' : kind === 'rolling' ? '' : (ITEM_NAMES[kind] || kind) + (TRAIL.includes(kind) ? ' · hold = shield · top = ahead, bottom = behind' : ' · tap to use');
   $('kItemIcon').innerHTML = kind && kind !== 'rolling' ? '<span style="display:block;width:64px;height:64px">' + KA.item(kind) + '</span>' : '';
   $('kItemName').textContent = kind && kind !== 'rolling' ? (n > 1 ? `×${n}` : 'ITEM') : kind === 'rolling' ? '…' : 'ITEM';
+  // The button itself shows what you're holding, so nobody has to look up at the TV.
+  const held = kind && kind !== 'rolling';
+  $('kItemArt').innerHTML = held ? KA.item(kind) : '';
+  $('kItemLabel').textContent = held ? 'Y · ' + (ITEM_NAMES[kind] || kind).split(' ').pop().toUpperCase() : 'ITEM';
+  $('kItemCount').hidden = !(held && n > 1);
+  $('kItemCount').textContent = held && n > 1 ? '×' + n : '';
 }
 function kartHud(h) {
   if (!h) return;
   $('kWrongWay').hidden=!h.wrongWay||h.done;
+  $('kHead').classList.toggle('wrong', !!h.wrongWay && !h.done);
+  $('kBrand').hidden = !!h.rank;
+  $('kStanding').hidden = !h.rank;
+  $('kRank').textContent = h.rank ? ordinal(h.rank) : '';
+  $('kLapTop').textContent = h.done ? 'FINISHED' : h.laps ? 'LAP ' + Math.min(h.lap, h.laps) + '/' + h.laps : '';
   if(K.active)window.CPKartDirectPhone?.start(K.raceId,YOU?.controlSession);
   $('kPlace').textContent = h.rank ? ordinal(h.rank) : '–';
   $('kLap').textContent = h.done ? 'Finished!' : `Lap ${h.lap}/${h.laps}`;
@@ -544,6 +560,7 @@ function kartEvent(m) {
   else if (m.e === 'landed') buzz([15, 40, 15]);                 // you hit someone: quick double tick
   else if (m.e === 'block') buzz([70, 30, 25]);                  // shield took it
   else if (m.e === 'bump') buzz(35);
+  else if (m.e === 'wall') buzz(m.level >= 3 ? 90 : m.level === 2 ? 55 : 30); // hit scenery: harder hit, longer buzz
   else if (m.e === 'mtboost') buzz(m.level >= 3 ? [30, 25, 30, 25, 30, 25, 120] : m.level === 2 ? [30, 25, 30, 25, 90] : [30, 25, 60]);
   else if (m.e === 'overtake') buzz([20, 30, 50]);
   else if (m.e === 'pickup') buzz(25);
@@ -673,7 +690,7 @@ $('kStick').addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowR
   });
   window.addEventListener('blur',()=>{if(held.size){held.clear();syncKeys();}});
 })();
-$('kRecenter').onclick = () => { K.ref = K.raw; buzz(15); };
+$('kRecenter').onclick = $('kRecenterWheel').onclick = () => { K.ref = K.raw; K.steer = 0; $('kWheel').style.transform = ''; buzz(15); };
 $('kTiltBtn').onclick = () => enableTilt();
 
 /* Poker controls */
