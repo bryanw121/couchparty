@@ -469,7 +469,7 @@ export class GameEngine {
 
     // 6. Update Camera
     const player = this.racers[this.playerRacerIdx];
-    this.cameraCtrl.update(player.state, delta);
+    this.cameraCtrl.solids ??= this.track.solids; this.cameraCtrl.update(player.state, delta);
 
     // 7. Emit HUD data to React
     this.emitHUD();

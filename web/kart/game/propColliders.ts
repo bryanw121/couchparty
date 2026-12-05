@@ -18,6 +18,7 @@ export const PROP_COLLIDERS:Record<string,Box[]>={
   start_arch:[[-12.7,0,-1.3,-10.5,3.2,1.3],[10.5,0,-1.3,12.7,3.2,1.3]],
   lighthouse:[[-3.4,0,-3.4,3.4,21.5,3.4]],
   windmill:[[-2.6,0,-2.6,2.6,10,2.6]],
+  sailboat:[[-1.7,-.25,-4.4,1.7,9.5,4.4]],
 };
 export type PropPlacement={pos:THREE.Vector3;scale:THREE.Vector3|number;rotY:number};
 

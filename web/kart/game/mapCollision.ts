@@ -63,6 +63,25 @@ export class MapCollision {
       }
     return solid;
   }
+  /** Fraction (0..1) along from→to where the line first enters solid scenery, or 1 if clear. */
+  firstHit(from:THREE.Vector3,to:THREE.Vector3,pad=.3){
+    let best=1;const a=new THREE.Vector3(),b=new THREE.Vector3(),seen=new Set<Solid>();
+    for(let x=Math.floor((Math.min(from.x,to.x)-pad)/12);x<=Math.floor((Math.max(from.x,to.x)+pad)/12);x++)
+      for(let z=Math.floor((Math.min(from.z,to.z)-pad)/12);z<=Math.floor((Math.max(from.z,to.z)+pad)/12);z++)
+        for(const solid of this.cells.get(x+','+z)||[]){
+          if(seen.has(solid))continue;seen.add(solid);
+          a.copy(from).applyMatrix4(solid.inverse);b.copy(to).applyMatrix4(solid.inverse);
+          const lo=solid.local.min,hi=solid.local.max,p=[pad/solid.scale.x,pad/solid.scale.y,pad/solid.scale.z];
+          let enter=0,exit=1;
+          for(let i=0;i<3&&enter<=exit;i++){
+            const s=a.getComponent(i),d=b.getComponent(i)-s,l=lo.getComponent(i)-p[i],h=hi.getComponent(i)+p[i];
+            if(Math.abs(d)<1e-9){if(s<l||s>h)enter=2;continue;}
+            const t1=(l-s)/d,t2=(h-s)/d;enter=Math.max(enter,Math.min(t1,t2));exit=Math.min(exit,Math.max(t1,t2));
+          }
+          if(enter<=exit&&enter<best)best=enter;
+        }
+    return best;
+  }
   resolve(position:{x:number;y:number;z:number}, previous:{x:number;z:number}, radius=1.35) {
     const candidates=new Set<Solid>();
     for(let x=Math.floor((Math.min(previous.x,position.x)-radius)/12);x<=Math.floor((Math.max(previous.x,position.x)+radius)/12);x++)
