@@ -765,12 +765,13 @@ export class CouchEngine {
     else if (e.type === 'roll' && human(me)) sfx.rouletteTick(e.step || 0);
     else if (e.type === 'ready' && human(me)) sfx.itemReady(e.item);
     else if (e.type === 'block' && me) this.say(me, 'BLOCKED!', '#8fb4ff', 900);
-    else if (e.type === 'bolt') { for (const r of this.humans) if (r !== me && !((r.state.starTimer || 0) > 0)) this.say(r, 'SHRUNK!', '#fff15a'); }
+    else if (e.type === 'bolt') { sfx.zap(); for (const r of this.humans) if (r !== me && !((r.state.starTimer || 0) > 0)) this.say(r, 'SHRUNK!', '#fff15a'); }
     else if (e.type === 'use' && me && e.item === 'star') { this.say(me, 'STAR POWER!', '#ffd34d'); sfx.star(); }
     else if (e.type === 'use' && me && e.item === 'ride') { this.say(me, 'BULLET BILL!', '#94a3b8'); sfx.bulletBill(); }
     else if (e.type === 'use' && me && e.item === 'ride') this.say(me, 'ROCKET RIDE!', '#ff7a00');
-    else if (e.type === 'use' && me && e.item === 'ghost') this.say(me, 'GHOST!', '#e8ecff');
-    else if (e.type === 'use' && me && e.item === 'coin') this.say(me, '+2 COINS', '#ffc83d', 700);
+    else if (e.type === 'use' && me && e.item === 'ghost') { this.say(me, 'GHOST!', '#e8ecff'); sfx.ghost(); }
+    else if (e.type === 'use' && me && e.item === 'coin') { this.say(me, '+2 COINS', '#ffc83d', 700); sfx.coin(); }
+    else if (e.type === 'use' && me && e.item === 'ink') sfx.squirt();
     else if (e.type === 'use' && me && e.item === 'golden') this.say(me, 'GOLDEN TURBO!', '#ffc83d', 700);
     else if (e.type === 'ink' && me) { this.say(me, 'SPLAT!', '#c9a8ff'); sfx.splat(); }
     else if (e.type === 'steal') { if (me || by) sfx.steal(); if (me) this.say(me, 'STOLEN!', '#ff5d5d'); if (by && by !== me) this.say(by, 'GOT IT!', '#5ee6c8'); }

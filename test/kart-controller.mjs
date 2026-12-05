@@ -63,3 +63,14 @@ context.onMotion({accelerationIncludingGravity:{x:6,y:8}});assert.ok(K.steer>0);
 K.lastMotionAt=Date.now()-2000;context.kartSend(true);assert.equal(sent.at(-1).s,0,'sensor interruption neutralizes steering despite heartbeats');
 context.clearKartFocus(true);context.onMotion({accelerationIncludingGravity:{x:6,y:8}});assert.equal(K.steer,0,'background sensor cannot revive steering');
 console.log('PASS phone controller: lost capture, capture failure, second finger, multi-control release, focus/page lifecycle and fresh gestures');
+// Item direction comes from the item and the stick, never from where the thumb lands on the pad.
+context.clearKartFocus(false);K.steerMode='stick';const item=$('kItem');
+for(const [kind,stickY,want] of [['banana',0,'back'],['fake',0,'back'],['green',0,'front'],['red',0,'front'],['banana',-.8,'front'],['green',.8,'back']]){
+ K.heldKind=kind;K.stickY=stickY;item.emit('pointerdown',{pointerId:40,clientY:stickY?50:99});assert.equal(sent.at(-1).i,true);assert.equal(sent.at(-1).a,want,kind+' with stick '+stickY+' goes '+want);
+ win.emit('pointerup',{pointerId:40});assert.equal(sent.at(-1).i,false);assert.equal(sent.at(-1).a,want,'release keeps the same direction');
+}
+K.heldKind='banana';K.stickY=0;item.emit('pointerdown',{pointerId:41});assert.equal(K.aim,'back');
+stick.emit('pointerdown',{pointerId:42,clientX:100,clientY:100});stick.emit('pointermove',{pointerId:42,clientX:100,clientY:20});
+assert.equal(K.aim,'front','pushing the stick up while holding a banana shield throws it ahead');
+win.emit('pointerup',{pointerId:41});assert.equal(sent.at(-1).a,'front');win.emit('pointerup',{pointerId:42});
+console.log('PASS item direction: natural default per item, stick up/down overrides, tap position ignored');

@@ -65,3 +65,27 @@ body.kart-racing #roomRoster{display:none!important}
 .round-controller .cp-recenter{display:none;position:absolute;left:0;bottom:0;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#261f43;color:#f3d9a0;font:800 14px Arial,sans-serif}
 .round-controller.tiltmode .cp-recenter{display:block}
 @media(prefers-reduced-motion:reduce){.round-controller .cp-wheel svg{transition:none}}
+/* Play-by-feel pads (Dec 2026): the right half is three big pads with no gaps, so a thumb always lands on one.
+   Item on top, Brake and Drift below; a fourth Drive pad appears only when automatic acceleration is off. */
+#kGrid.round-controller .cp-controls{gap:10px}
+#kGrid.round-controller .cp-stick{border-radius:20px;background:#ffffff08;border:2px dashed #ffffff1f}
+#kGrid.round-controller .cp-base{width:min(70%,150px)}
+#kGrid.round-controller .cp-cluster{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;container-type:normal}
+#kGrid.round-controller .cp-key{position:relative;left:auto!important;top:auto!important;transform:none;width:auto;height:auto;min-width:0;min-height:0;aspect-ratio:auto;border-radius:18px;flex-direction:column;gap:4px;box-shadow:0 5px 0 var(--key-edge),0 8px 14px #18112b55,inset 0 2px 1px #ffffff80;transition:filter 60ms,translate 60ms,box-shadow 60ms}
+/* Letters only: nobody reads while racing. Words stay in aria-labels for screen readers. */
+#kGrid.round-controller .cp-letter{font:900 clamp(34px,14vh,64px)/1 Arial,sans-serif}
+#kGrid.round-controller .cp-label,#kGrid.round-controller .cp-hint{display:none}
+#kGrid.round-controller .cp-item{grid-column:1/-1;grid-row:1;flex-direction:row;gap:12px}
+#kGrid.round-controller .cp-brake{grid-column:1;grid-row:2}
+#kGrid.round-controller .cp-drift{grid-column:2;grid-row:2;--key-fill:#71efff;--key-light:#d4f9ff;--key-edge:#2a7f99;--key-ink:#08384a}
+#kGrid.round-controller .cp-drive{display:none}
+#kGrid.round-controller.manual-gas .cp-cluster{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#kGrid.round-controller.manual-gas .cp-item{grid-column:1;grid-row:1;flex-direction:column;gap:4px}
+#kGrid.round-controller.manual-gas .cp-drift{grid-column:2;grid-row:1}
+#kGrid.round-controller.manual-gas .cp-drive{display:flex;grid-column:2;grid-row:2}
+#kGrid.round-controller .cp-item .cp-art{width:auto;height:78%;aspect-ratio:1;flex:none}
+#kGrid.round-controller .cp-item.rolling .cp-letter{opacity:.4}
+#kGrid.round-controller .cp-key.on,#kGrid.round-controller .cp-key[data-held=true]{translate:0 4px;filter:brightness(1.18) saturate(1.1);box-shadow:0 1px 0 var(--key-edge),0 0 0 4px #ffffffd0,inset 0 4px 8px #0002}
+#kGrid.round-controller .cp-count{right:8px;top:8px}#kGrid.round-controller .cp-reserve{right:8px;bottom:8px}
+@media(prefers-reduced-motion:reduce){#kGrid.round-controller .cp-key{transition:none}}
+#kGrid.round-controller .cp-item.has{outline-offset:-5px}
