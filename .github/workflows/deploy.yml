@@ -1,0 +1,93 @@
+# Deploys every push to main to the live Neon function.
+# 1. Rebuilds the kart bundle and commits it if it changed.
+# 2. Pins web-dist/KART_REF to that commit, rebuilds the pages and commits them.
+# 3. Runs the core tests, deploys with PAGES_REF set to the pinned commit, then smoke-tests live.
+# Needs the repository secret NEON_API_KEY; without it the run stops with a notice.
+# Commits pushed here use GITHUB_TOKEN, so they don't start another run.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+permissions:
+  contents: write
+env:
+  NEON_PROJECT_ID: morning-block-94773746
+  NEON_BRANCH: br-raspy-feather-bdoyz6f3
+  LIVE_URL: https://br-raspy-feather-bdoyz6f3-couchparty.compute.c-8.us-east-2.aws.neon.tech
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check for the Neon key
+        id: key
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          if [ -z "$NEON_API_KEY" ]; then
+            echo "::notice::NEON_API_KEY is not set, so nothing was deployed."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install
+        if: steps.key.outputs.ok == 'true'
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci
+      - name: Build and pin
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node build-kart.mjs
+          if ! git diff --quiet -- web-dist; then
+            git add web-dist
+            git commit -m "Rebuild kart bundle for deploy"
+          fi
+          git rev-parse HEAD | tr -d '\n' > web-dist/KART_REF
+          npm run build
+          if ! git diff --quiet -- web-dist; then
+            git add web-dist
+            git commit -m "Pin KART_REF and pages for deploy"
+          fi
+      - name: Test
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          for t in kart-scenery-collision kart-race-features kart-controller kart-item-inventory kart-wrong-way kart-signaling; do
+            node "test/$t.mjs"
+          done
+      - name: Push pins
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          git push origin HEAD:main
+          echo "PAGES_REF=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Deploy
+        if: steps.key.outputs.ok == 'true'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          npx -y neonctl@9 functions deploy couchparty --project-id "$NEON_PROJECT_ID" --branch "$NEON_BRANCH" \
+            --src dist/index.mjs --no-bundle --env "PAGES_REF=$PAGES_REF"
+      - name: Check live
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          served=$(curl -s -D - -o /dev/null "$LIVE_URL/tv" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-couchparty-pages"{print $2}')
+          echo "Live serves pages at $served"
+          [ "$served" = "$PAGES_REF" ]
+          node scripts/verify-release.mjs "$LIVE_URL"
+          echo "Deployed $PAGES_REF to $LIVE_URL" >> "$GITHUB_STEP_SUMMARY"
