@@ -34,3 +34,22 @@
 @media(orientation:portrait){.control-bar{flex-direction:column}.mode-toggle button{min-height:44px}.your-ball{min-height:48px}}
 @media(orientation:landscape) and (max-height:550px){.control-bar{margin-bottom:6px}.mode-toggle button{min-height:36px}#controls #aim:not([hidden]){flex:0 0 40%}}
 @media(prefers-reduced-motion:reduce){#aim #reticle,.your-ball{transition:none}}
+/* Horizontal controller: letter pads in Kario Mart's diamond (X top, Y left, A right, B bottom). */
+#controls .actions{position:relative;display:block;flex:1;min-height:150px;container-type:size}
+#controls .actions button{position:absolute;left:50%;top:50%;--pad:min(100cqw,100cqh);width:max(52px,calc(var(--pad)*.33));height:auto;aspect-ratio:1;min-height:0;transform:translate(-50%,-50%);border-radius:50%;padding:0;border:0;font:900 clamp(24px,calc(var(--pad)*.17),46px)/1 Arial,Helvetica,sans-serif;letter-spacing:0;box-shadow:0 5px 0 var(--edge),0 8px 14px #0c253766;background:radial-gradient(circle at 35% 25%,#ffffffaa,var(--fill) 55%);color:var(--ink)}
+#controls .actions #set{--fill:#ffd68b;--edge:#a7802f;--ink:#5a3d07;top:calc(50% - var(--pad)*.335)}
+#controls .actions #pass{--fill:#f9a78d;--edge:#a4563f;--ink:#5b2414;left:calc(50% - var(--pad)*.335)}
+#controls .actions #hit{--fill:#a9f0cc;--edge:#3d8f72;--ink:#0e4a39;left:calc(50% + var(--pad)*.335)}
+#controls .actions #jump{--fill:#7d91d0;--edge:#3e4f8a;--ink:#16244f;top:calc(50% + var(--pad)*.335)}
+#controls .actions button:active,#controls .actions button.held{transform:translate(-50%,calc(-50% + 3px));box-shadow:0 2px 0 var(--edge),0 4px 8px #0c253766;filter:brightness(1.12)}
+#controls .actions button.queued{box-shadow:0 5px 0 var(--edge),0 0 0 4px #fff5ca}
+#controls .actions #hit.serve-ready{--fill:#ffd68b;--edge:#7b5d2c;box-shadow:0 5px 0 var(--edge),0 0 0 5px #ffe7a85c}
+#controls .actions button:disabled{opacity:.38;box-shadow:none}
+#controls .stick-area{border-radius:20px;background:#ffffff08;border:2px dashed #ffffff1f}
+/* Always horizontal: in a phone held upright, draw the controller sideways (turned 90° clockwise). */
+@media(orientation:portrait){
+.controller #controls{position:fixed;top:0;left:100vw;width:100vh;width:100dvh;height:100vw;transform-origin:top left;transform:rotate(90deg)}
+.controller .control-bar{flex-direction:row}.controller .mode-toggle button{min-height:38px}.controller .your-ball{min-height:0}
+.controller .right-controls{flex-direction:row}.controller #controls #aim:not([hidden]){flex:0 0 40%}
+}
+.controller .right-controls{flex-direction:row}.controller .control-body{grid-template-columns:1fr 1.25fr}
