@@ -48,7 +48,7 @@ export function createKartMesh(config: RacerConfig): KartMeshHandles {
   tireMat.userData.preserveShading=treadMat.userData.preserveShading=whitewallMat.userData.preserveShading=true;
   const spokeMat=royal||appearance.character==='bowser'?appearance.trim:appearance.chrome;
   function wheel(radius:number,width:number):THREE.Group {
-    if(appearance.character==='blocky')return createBlockyWheel(radius,width);
+    if(appearance.character==='blocky'||appearance.character==='trader')return createBlockyWheel(radius,width);
     const group=new THREE.Group(),rotor=new THREE.Group();group.add(rotor);
     // Child zero is the entire rotating assembly, including rim, tread and spokes.
     const profile=[[radius*.58,-width/2-.006],[radius*.86,-width/2],[radius,-width*.28],[radius,width*.28],[radius*.86,width/2],[radius*.58,width/2+.006]].map(([x,y])=>new THREE.Vector2(x,y));

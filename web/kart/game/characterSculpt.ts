@@ -7,7 +7,7 @@ import {hasHeroAsset,createHeroDriver} from './heroAssets';
 import {attachDriverGlb} from './glbModels';
 import {createBlockyDriver} from './blockyModel';
 
-export const CHARACTER_FOR_TOPPER: Record<string, string> = { cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy', horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong', block: 'blocky' };
+export const CHARACTER_FOR_TOPPER: Record<string, string> = { cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy', horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong', block: 'blocky', trader: 'trader' };
 
 // Shared by the race and offline portrait renderer. Stable toppers preserve existing rooms.
 export function createDriver(body: THREE.Group, config: RacerConfig, quality: 'race' | 'portrait' = 'race', sculpted=true): THREE.Group {
@@ -21,6 +21,7 @@ export function createDriver(body: THREE.Group, config: RacerConfig, quality: 'r
     return head;
   }
   if(who==='blocky')return createBlockyDriver(body,quality);
+  if(who==='trader')return createBlockyDriver(body,quality,'trader');
   const mat = (color: THREE.ColorRepresentation, roughness = .44, metalness = 0, clearcoat?: number) => {
     const cc=clearcoat!==undefined?clearcoat:(metalness>.3?.55:.14);
     const key=[color,roughness,metalness,cc].join(':');if(materials.has(key))return materials.get(key)!;
