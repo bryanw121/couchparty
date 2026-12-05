@@ -492,7 +492,7 @@ export class CouchEngine {
     }
     if(this.trial && this.phase === 'racing')this.trial.updateGhost(this.humans[0]?.state.totalRaceTime || 0);
     this.particles.update(delta);
-    for (const r of this.humans) r.human!.cam.update(r.state, delta);
+    for (const r of this.humans) { r.human!.cam.solids ??= this.track.solids; r.human!.cam.update(r.state, delta); }
     if (this.humans.length === 3) this.overview.update(sorted[0].state, delta);
     this.drawHud();
     this.drawMaps();
