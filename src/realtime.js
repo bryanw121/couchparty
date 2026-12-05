@@ -5,7 +5,7 @@ export function wireFrame(value){
   if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,wireFrame(v)]));
   return value;
 }
-export function controllerFrame(g){return {kind:g.kind,phase:g.phase,paused:!!g.paused,serverId:g.serverId,serveRound:g.serveRound,time:g.time,score:g.score,target:g.target,players:g.players.map(({id,name,team,bot,queuedShot})=>({id,name,team,bot,queuedShot}))};}
+export function controllerFrame(g){return {kind:g.kind,phase:g.phase,paused:!!g.paused,serverId:g.serverId,serveRound:g.serveRound,time:g.time,score:g.score,target:g.target,event:g.event,call:g.call,winner:g.winner,touches:g.touches,touchTeam:g.touchTeam,matchPoint:g.matchPoint,receiver:g.receiver,perfect:g.perfect,players:g.players.map(({id,name,team,bot,queuedShot,hits})=>({id,name,team,bot,queuedShot,hits}))};}
 export function volatileSend(ws,data){if(ws?.readyState!==1||(ws.bufferedAmount||0)>65536)return false;try{ws.send(data);return true;}catch{return false;}}
 export class RelayOutbox{
   constructor(){this.items=[];this.slots=new Map();}

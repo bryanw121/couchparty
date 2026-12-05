@@ -1,6 +1,6 @@
 (function(root){
   function esc(v){return String(v??'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  var columns=[['pointsWon','Pts won'],['aces','Aces'],['spikes','Spikes'],['blocks','Blocks'],['passes','Passes'],['sets','Sets'],['saves','Saves'],['errors','Errors']];
+  var columns=[['pointsWon','Pts won'],['aces','Aces'],['spikes','Spikes'],['perfects','Perfect'],['blocks','Blocks'],['passes','Passes'],['sets','Sets'],['saves','Saves'],['errors','Errors']];
   function render(rows,playerId){
     rows=rows||[];var meta=rows[0]?.match,score=meta?.score||[rows.find(function(p){return p.team===0;})?.score||0,rows.find(function(p){return p.team===1;})?.score||0];
     var seconds=meta?.seconds||0,time=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
