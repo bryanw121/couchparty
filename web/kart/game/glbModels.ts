@@ -613,7 +613,8 @@ export function upgradeCourseWithBlenderGlbs(
         const boats: InstanceTransform[] = [
           { pos: new THREE.Vector3(165, -0.5, -55), scale: 1.8, rotY: 0.7 },
           { pos: new THREE.Vector3(178, -0.5, 42), scale: 1.5, rotY: 2.1 },
-          { pos: new THREE.Vector3(-155, -0.5, -95), scale: 1.7, rotY: -0.9 },
+          // Out in the bay, clear of the road (it used to sit on the shoulder and karts drove through it).
+          { pos: new THREE.Vector3(-207, -0.5, -106), scale: 1.7, rotY: -0.9 },
         ];
         addInstancedGlb(sceneryGroup, template, boats, 'instanced-sailboats');
       })

@@ -56,7 +56,7 @@ const CPU = DRIVERS.map(d => ({ ...d, accent: '#ffffff' }));
 function tune(spd: number, acc: number, hnd: number, mult: number) {
   return { weight: spd >= 5 ? 3 : acc >= 5 ? 1 : 2, topSpeed: (41.5 + (spd - 3) * 1.1) * mult, acceleration: (30 + (acc - 3) * 2.6) * mult, handling: (3.2 + (hnd - 3) * 0.18) * (mult > 1 ? 1.08 : 1) };
 }
-const TOPPERS = ['cap', 'cat', 'bunny', 'crown', 'horns', 'bow', 'antenna'];
+const TOPPERS = ['cap', 'cat', 'bunny', 'crown', 'horns', 'bow', 'antenna', 'block'];
 const GRID = 8;
 
 const ICONS = Object.fromEntries(Object.entries(ITEM_IMAGES).map(([id, src]) => [id, '<img src="' + src + '" alt="' + (ITEM_NAMES[id as ItemKind] || 'Item') + '" style="display:block;width:100%;height:100%;object-fit:contain"/>'])) as Record<ItemKind, string>;

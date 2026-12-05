@@ -47,6 +47,7 @@ const PROFILES: Record<string, CharacterVoiceProfile> = {
   crown: { f0: 96, f1: 420, f2: 920, vibHz: 26.0, vibDepth: 0.08, grit: 0.55, chirp: 0.0, tempo: 0.84 },     // Bowser: deep gravelly boss roar
   horns: { f0: 540, f1: 980, f2: 2450, vibHz: 9.5, vibDepth: 0.04, grit: 0.0, chirp: 0.55, tempo: 1.18 },    // Yoshi: bouncy two-tone chirpy dino
   antenna: { f0: 610, f1: 1050, f2: 2650, vibHz: 10.5, vibDepth: 0.035, grit: 0.02, chirp: 0.45, tempo: 1.24 }, // Toad: high excitable falsetto
+  block: { f0: 210, f1: 620, f2: 1180, vibHz: 3.5, vibDepth: 0.01, grit: 0.16, chirp: 0.04, tempo: 1.15 },  // Blocky: short flat 'hrm!' grunts
   bear: { f0: 132, f1: 520, f2: 1080, vibHz: 18.0, vibDepth: 0.055, grit: 0.38, chirp: 0.05, tempo: 0.9 },   // Donkey Kong: booming chesty jungle whoop
 };
 

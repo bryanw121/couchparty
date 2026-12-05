@@ -55,6 +55,8 @@ export class KartPhysicsEngine {
         state.speed = Math.max(0, state.speed);
         state.rotation.roll = 0;
       }
+      // A spinning kart is still solid: the sliding delivery cart pushes it aside.
+      this.track.features?.blockHazards(state);
       state.position.y = (this.track.getDrivingElevation?.(state.position.x,state.position.z)??closest.point.y) + .1 + (state.airHeight || 0);
       if(state.config.isPlayer){const v=state.config.audioVoice??0;soundEngine.updateEngine(state.speed/state.config.topSpeed,false,false,v);soundEngine.updateDriftScreech(false,0,0,v);soundEngine.updateRoadSound(0,'road',v);}
       this.syncMesh(state, meshHandles, delta);
@@ -308,6 +310,7 @@ export class KartPhysicsEngine {
     if(this.track.solids?.resolve(state.position,previousPosition)){
       this.bounceOffScenery(state,heading);
     }
+    this.track.features?.blockHazards(state);
 
     // 9. Particle emissions for boost & exhaust
     if (state.boostTimer > 0) {
@@ -396,19 +399,21 @@ export class KartPhysicsEngine {
   }
 
   private handleKartCollisions(state: RacerState, allRacers: RacerState[]) {
-    const kartRadius = 1.35;
 
     for (const other of allRacers) {
       if (other.config.id === state.config.id || Math.abs((state.airHeight || 0) - (other.airHeight || 0)) > 2) continue;
       if ((state.ghostTimer || 0) > 0 || (other.ghostTimer || 0) > 0) continue;
 
-      const dx = state.position.x - other.position.x;
-      const dz = state.position.z - other.position.z;
-      const dist = Math.sqrt(dx * dx + dz * dz);
+      // Karts are long, not round: test two capsules (body length along the
+      // heading) so noses and tails no longer sink into each other.
+      if (Math.abs(state.position.x - other.position.x) > 4 || Math.abs(state.position.z - other.position.z) > 4) continue;
+      const contact = capsuleContact(state, other);
+      if (!contact) continue;
+      const {dx, dz, dist} = contact;
 
-      if (dist < kartRadius * 2 && dist > 0.001) {
+      if (dist < KART_RADIUS * 2 && dist > 0.001) {
         // Collision overlap resolution
-        const overlap = kartRadius * 2 - dist;
+        const overlap = KART_RADIUS * 2 - dist;
         const nx = dx / dist;
         const nz = dz / dist;
 
@@ -533,4 +538,37 @@ export class KartPhysicsEngine {
     animateKartMotion(state,meshHandles,delta);
     animateDriverReaction(driverHead,delta,{hit:state.spinOutTimer>0,boost:state.boostTimer>0,air:(state.airHeight||0)>.3,steer:state.angularVelocity});
   }
+}
+
+// Kart footprint as a capsule: about 2m wide and 3.1m long, matching the bodies.
+export const KART_RADIUS = 0.98, KART_HALF_LENGTH = 0.56;
+function closestOnSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const ex = bx - ax, ez = bz - az, len = ex * ex + ez * ez;
+  const t = len > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / len)) : 0;
+  return [ax + ex * t, az + ez * t];
+}
+/** Closest points between two kart capsules: the push direction and distance. */
+export function capsuleContact(a: RacerState, b: RacerState) {
+  const seg = (s: RacerState) => {
+    const fx = Math.sin(s.rotation.y) * KART_HALF_LENGTH, fz = Math.cos(s.rotation.y) * KART_HALF_LENGTH;
+    return [s.position.x - fx, s.position.z - fz, s.position.x + fx, s.position.z + fz];
+  };
+  const [a0x, a0z, a1x, a1z] = seg(a), [b0x, b0z, b1x, b1z] = seg(b);
+  let best: { dx: number; dz: number; dist: number } | null = null;
+  // Segment-segment distance in 2D: the minimum is at an endpoint of one of them
+  // unless they cross, which a centre-line test covers below.
+  const tryPair = (px: number, pz: number, qx: number, qz: number, sign: number) => {
+    const dx = (px - qx) * sign, dz = (pz - qz) * sign, dist = Math.hypot(dx, dz);
+    if (!best || dist < best.dist) best = { dx, dz, dist };
+  };
+  for (const [px, pz] of [[a0x, a0z], [a1x, a1z]]) { const [qx, qz] = closestOnSegment(px, pz, b0x, b0z, b1x, b1z); tryPair(px, pz, qx, qz, 1); }
+  for (const [px, pz] of [[b0x, b0z], [b1x, b1z]]) { const [qx, qz] = closestOnSegment(px, pz, a0x, a0z, a1x, a1z); tryPair(px, pz, qx, qz, -1); }
+  const found = best as { dx: number; dz: number; dist: number } | null;
+  if (!found) return null;
+  if (found.dist < 0.001) {
+    // Crossed centre lines: push apart along the line between kart centres.
+    const dx = a.position.x - b.position.x, dz = a.position.z - b.position.z, d = Math.hypot(dx, dz) || 0.001;
+    return { dx: dx / d * 0.002, dz: dz / d * 0.002, dist: 0.002 };
+  }
+  return found;
 }
