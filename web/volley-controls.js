@@ -42,8 +42,12 @@ export function installControls(send,{pauseButton=false}={}){
     bindings.push({release,check(){if(owner!==null&&captured&&el.hasPointerCapture&&!el.hasPointerCapture(owner)&&release())emit();}});
   }
   const stick=$('move'),base=stick.querySelector('.stick-base'),knob=stick.querySelector('.stick-knob'),origin={x:0,y:0};let radius=48;
-  const move=e=>{const sample=globalThis.CPThumb.sample(e.clientX,e.clientY,origin,radius),r=stick.getBoundingClientRect();stickInput.x=sample.x;stickInput.z=sample.y;base.style.left=(origin.x-r.left)+'px';base.style.top=(origin.y-r.top)+'px';knob.style.transform=`translate(${sample.dx}px,${sample.dy}px)`;};
-  bind(stick,e=>{const r=stick.getBoundingClientRect();origin.x=e.clientX;origin.y=e.clientY;radius=Math.min(64,Math.max(44,r.width*.24));stickInput.x=stickInput.z=0;base.style.left=(origin.x-r.left)+'px';base.style.top=(origin.y-r.top)+'px';},move,()=>{stickInput.x=0;stickInput.z=0;knob.style.transform='';base.style.left='50%';base.style.top='50%';});
+  // When an upright phone shows the controller sideways (rotated 90° clockwise),
+  // touches are mapped into the controller's own frame so up is still up.
+  const turned=()=>document.body.classList.contains('controller')&&matchMedia('(orientation: portrait)').matches;
+  const local=e=>{const r=stick.getBoundingClientRect();return turned()?{x:e.clientY-r.top,y:r.right-e.clientX,w:r.height}:{x:e.clientX-r.left,y:e.clientY-r.top,w:r.width};};
+  const move=e=>{const p=local(e),sample=globalThis.CPThumb.sample(p.x,p.y,origin,radius);stickInput.x=sample.x;stickInput.z=sample.y;base.style.left=origin.x+'px';base.style.top=origin.y+'px';knob.style.transform=`translate(${sample.dx}px,${sample.dy}px)`;};
+  bind(stick,e=>{const p=local(e);origin.x=p.x;origin.y=p.y;radius=Math.min(64,Math.max(44,p.w*.24));stickInput.x=stickInput.z=0;base.style.left=origin.x+'px';base.style.top=origin.y+'px';},move,()=>{stickInput.x=0;stickInput.z=0;knob.style.transform='';base.style.left='50%';base.style.top='50%';});
   for(const el of document.querySelectorAll('[data-action]')){
     const k=el.dataset.action;
     const press=()=>{if(k==='hit'&&waiting)serveHeld=canServe;else touchActions.add(k);el.classList.add('held');try{navigator.vibrate?.(8);}catch{}},release=()=>{touchActions.delete(k);if(k==='hit')serveHeld=false;el.classList.remove('held');};
@@ -52,6 +56,7 @@ export function installControls(send,{pauseButton=false}={}){
   }
   // Motion mode: tilt the phone to aim, flick it to hit. Buttons keep working.
   const motion=createMotion({
+    extraAngle:()=>turned()?90:0,
     onAim(a){drawAim(a);emit();},
     onSwing(){if(!playing)return;swing=performance.now()+140;buzz(10);$('hit').classList.add('held');emit();setTimeout(()=>{$('hit').classList.remove('held');emit();},150);},
     onState(){layout();},
@@ -65,9 +70,8 @@ export function installControls(send,{pauseButton=false}={}){
     const on=mode==='motion';
     for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
     $('aim').hidden=!on;$('allowMotion').hidden=!on||motion.enabled();$('recenter').hidden=!on||!motion.enabled();
-    $('aimHint').textContent=on&&!motion.enabled()?'Tap Allow motion':on&&!motion.live()?'Waiting for motion…':'Tilt = aim\nSwing = hit';
     $('controls').classList.toggle('motion-mode',on);
-    $('move').querySelector('span').textContent=on?'MOVE':'MOVE + AIM';
+    $('move').setAttribute('aria-label',on?'Movement joystick':'Movement joystick; the direction you hold also aims');
     motion.setActive(on);
   }
   async function setMode(next){mode=next;store.set('cp_volley_mode',next);if(next==='motion')await motion.enable();layout();emit();}
@@ -135,7 +139,7 @@ export function installControls(send,{pauseButton=false}={}){
       el.disabled=!playing||waiting&&(el.dataset.action!=='hit'||!canServe);
       el.classList.toggle('queued',!waiting&&p?.queuedShot===el.dataset.action);
     }
-    $('hit').textContent=prompt.button;$('hit').classList.toggle('serve-ready',canServe);$('hit').setAttribute('aria-label',canServe?'Serve the ball':waiting?'Waiting for the server':'Hit the ball');
+    $('hit').dataset.state=prompt.button;$('hit').classList.toggle('serve-ready',canServe);$('hit').setAttribute('aria-label',canServe?'A: serve the ball':waiting?'A: waiting for the server':'A: hit the ball');
   },stop(){if(stopped)return;reset(true);stopped=true;motion.stop();unprotect();unprotectHeader();unbindGaps();clearInterval(timer);listeners.forEach(fn=>fn());$('exit').onclick=null;end.remove();pause?.remove();}};
 }
 

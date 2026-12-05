@@ -11,7 +11,9 @@ export function swingForce(e){
 // Screen-aligned gravity (x right, y up, z out of the screen), sign-normalised.
 export function screenGravity(g,angle=0,flip=1){
   if(!g||g.x==null)return null;
-  const a=angle*Math.PI/180,x=g.x*Math.cos(a)+g.y*Math.sin(a),y=-g.x*Math.sin(a)+g.y*Math.cos(a);
+  // Screen angle 90 = phone turned with its top to the left: screen right is the
+  // device's -y and screen up its +x.
+  const a=angle*Math.PI/180,x=g.x*Math.cos(a)-g.y*Math.sin(a),y=g.x*Math.sin(a)+g.y*Math.cos(a);
   const m=Math.hypot(x,y,g.z||0);if(m<4)return null;
   return {x:x*flip/m,y:y*flip/m,z:(g.z||0)*flip/m};
 }
@@ -23,9 +25,10 @@ export function aimFrom(p,ref){
   const c=n=>Math.max(-1,Math.min(1,n));
   return {x:c((p.roll-ref.roll)/AIM_DEGREES),z:c(dp/AIM_DEGREES)};
 }
-export function createMotion({onAim,onSwing,onState}={}){
+export function createMotion({onAim,onSwing,onState,extraAngle}={}){
   let enabled=false,active=false,ref=null,flip=0,aim={x:0,z:0},lastAt=0,lastSwing=0,raw=null;
-  const angle=()=>(globalThis.screen?.orientation?.angle)??globalThis.orientation??0;
+  // extraAngle: the page draws the controller sideways on an upright phone.
+  const angle=()=>(((globalThis.screen?.orientation?.angle)??globalThis.orientation??0)+(extraAngle?.()||0))%360;
   function onMotion(e){
     if(!active||document.hidden)return;
     const g=e.accelerationIncludingGravity;

@@ -60,6 +60,10 @@ console.log('PASS rework: serve rotation, match point/deuce, perfect spike windo
     const away=aimFrom(pose(screenGravity(tilt(0,30,sign),0,flip)),ref);assert.ok(away.z<-.85&&Math.abs(away.x)<.05,'top tipped away aims up the TV');
     const still=aimFrom(ref,ref);assert.equal(still.x,0);assert.equal(still.z,0);
   }
+  // Sideways hold (screen angle 90, top of the phone to the left): device +x is up, -y is right.
+  {const held=(rollDeg,pitchDeg)=>{const v=tilt(rollDeg,pitchDeg);return {x:v.y,y:-v.x,z:v.z};};
+   const ref=pose(screenGravity(held(0,50),90,1));const right=aimFrom(pose(screenGravity(held(20,50),90,1)),ref);assert.ok(right.x>.85&&Math.abs(right.z)<.05,'sideways hold: right edge down aims right');
+   const away=aimFrom(pose(screenGravity(held(0,35),90,1)),ref);assert.ok(away.z<-.6&&Math.abs(away.x)<.05,'sideways hold: tipping away aims up');}
   assert.ok(swingForce({acceleration:{x:12,y:10,z:3}})>14);assert.ok(swingForce({acceleration:{x:1,y:1,z:1}})<14);
   assert.ok(swingForce({accelerationIncludingGravity:{x:0,y:30,z:0}})>14,'falls back to total force without linear acceleration');
   console.log('PASS motion: recentred tilt aim on Android and iOS gravity signs, swing detection');
