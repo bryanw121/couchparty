@@ -8,7 +8,7 @@
     "test:kart-speed-menu": "node test/kart-speed-menu.mjs",
     "start": "node src/local.js",
     "build": "node build.mjs",
-    "test:volley": "node test/volley.mjs && node test/volley-serving.mjs && node test/volley-pass.mjs && node test/volley-contact-assist.mjs && node test/volley-stats.mjs && node test/volley-music.mjs && node test/volley-controls.mjs && node test/volley-animation.mjs && node test/volley-skinned-assets.mjs && node test/volley-anime-assets.mjs && node test/volley-server.mjs",
+    "test:volley": "node test/volley.mjs && node test/volley-serving.mjs && node test/volley-pass.mjs && node test/volley-contact-assist.mjs && node test/volley-stats.mjs && node test/volley-music.mjs && node test/volley-controls.mjs && node test/volley-animation.mjs && node test/volley-skinned-assets.mjs && node test/volley-anime-assets.mjs && node test/volley-server.mjs && node test/volley-rework.mjs",
     "review:volley": "node scripts/export-volley-scene.mjs",
     "test:kart-models": "node test/kart-models.mjs",
     "test:kart-world": "node test/kart-items-courses.mjs",

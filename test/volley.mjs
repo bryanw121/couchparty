@@ -11,9 +11,12 @@ advance(s,181);assert.equal(s.phase,'serve');assert.equal(s.serverId,'human');se
 setInput(s,'human',{x:1,z:0});const old=s.players[0].x;advance(s,20);assert.ok(s.players[0].x>old);
 advance(s,50);assert.ok(Math.abs(s.players[0].vx)<.04,'stale touch stops movement');
 const setup=()=>{const m=createMatch([{id:'human'}]);m.phase='rally';m.lastPlayer=null;m.players[0].x=-4;m.players[0].z=0;Object.assign(m.ball,{x:-3.6,y:1.5,z:0,vx:0,vy:0,vz:0});return m;};
-const hit=setup();setInput(hit,'human',{hit:true,ax:.8,az:-.6});step(hit);assert.equal(hit.call,'Pass');assert.ok(hit.ball.vx>0);assert.equal(hit.ball.vz,0);
-const target=landing(hit.ball);assert.ok(Math.abs(target.x-4.7)<.05);assert.equal(target.z,0,'player attacks use a clear assisted center target without an aim control');
-const airborne=setup();airborne.players[0].y=.8;airborne.ball.y=2.8;setInput(airborne,'human',{hit:true});step(airborne);assert.equal(airborne.call,'Spike!');assert.ok(airborne.ball.vx>hit.ball.vx);
+const center=setup();setInput(center,'human',{hit:true});step(center);assert.equal(center.call,'Pass');assert.equal(center.ball.vz,0);
+const centerTarget=landing(center.ball);assert.ok(Math.abs(centerTarget.x-4.7)<.05);assert.equal(centerTarget.z,0,'no aim keeps the safe deep-middle target');
+const hit=setup();setInput(hit,'human',{hit:true,ax:.8,az:-.6});step(hit);assert.equal(hit.call,'Pass');assert.ok(hit.ball.vx>0);
+const target=landing(hit.ball);assert.ok(Math.abs(target.x-(4.7+.8*2.8))<.05,'aim depth moves the target deep');assert.ok(Math.abs(target.z-(-.6*3.6))<.05,'aim lane moves the target sideways');
+const short=setup();setInput(short,'human',{hit:true,ax:-1,az:1});step(short);const shortTarget=landing(short.ball);assert.ok(shortTarget.x>1.5&&shortTarget.x<2.2);assert.ok(shortTarget.z<=4.5,'full aim stays inside the sideline');
+const airborne=setup();airborne.players[0].y=.8;airborne.ball.y=2.8;setInput(airborne,'human',{hit:true});step(airborne);assert.equal(airborne.call,'Perfect spike!','a press right at contact is a perfect spike');assert.equal(airborne.players[0].action,'Spike!');assert.ok(airborne.ball.vx>hit.ball.vx);
 const lowAir=setup();lowAir.players[0].y=.8;setInput(lowAir,'human',{hit:true});step(lowAir);assert.equal(lowAir.call,'Pass','a contact below the head must not play an overhead spike');
 const set=setup();setInput(set,'human',{set:true});step(set);assert.equal(set.call,'Set');assert.ok(landing(set.ball).x<0,'set stays on own side toward teammate');
 const dive=setup();dive.ball.y=.6;dive.ball.x=-2.3;setInput(dive,'human',{dive:true,hit:true});step(dive);assert.equal(dive.call,'Diving save!','dive cooldown must not prevent the simultaneous saving contact');

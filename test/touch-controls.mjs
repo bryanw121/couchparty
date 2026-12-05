@@ -21,7 +21,7 @@ const compiled=await build({entryPoints:['web/volley-controls.js'],bundle:true,w
 const page=new JSDOM(fs.readFileSync('public/volley.html','utf8'),{runScripts:'outside-only'}),p=page.window,doc=p.document,sent=[];p.setInterval=()=>1;
 for(const el of doc.querySelectorAll('button,[role=group]')){el.setPointerCapture=()=>{};el.releasePointerCapture=()=>{};el.getBoundingClientRect=()=>({left:0,top:0,width:200,height:200});}
 p.eval(compiled.outputFiles[0].text+';window.VC=VC;');const controls=p.VC.installControls(m=>sent.push(m),{pauseButton:true});controls.update({phase:'rally',players:[{id:'you',name:'You',bot:false,team:0}],score:[0,0],target:7},{id:'you'});
-assert.equal(doc.getElementById('aim'),null,'the phone controller has no separate aiming target');
+assert.equal(doc.getElementById('aim').hidden,true,'the aiming card only appears in Motion mode');
 const actionButtons=[...doc.querySelectorAll('[data-action]')];actionButtons.forEach((button,i)=>{button.getBoundingClientRect=()=>({left:i%2*100,top:Math.floor(i/2)*100,width:90,height:90});});
 const gap=new p.Event('pointerdown',{bubbles:true,cancelable:true});Object.assign(gap,{pointerId:22,clientX:95,clientY:145,button:0,buttons:1,pointerType:'touch'});doc.querySelector('.actions').dispatchEvent(gap);assert.equal(sent.at(-1).pass,true,'tap in the gap activates the nearest real Pass control');
 const slip=new p.Event('pointermove',{bubbles:true});Object.assign(slip,{pointerId:22,clientX:160,clientY:145,pointerType:'touch',buttons:1});doc.getElementById('pass').dispatchEvent(slip);assert.equal(sent.at(-1).pass,true);assert.equal(sent.at(-1).jump,false,'sliding away retains the original action');
