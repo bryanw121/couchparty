@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {FREE_SHOULDER,softenTrackBoundary} from './trackBounds';
 import { RacerState, InputState } from '../types';
 import { TrackSystem } from './track';
 import { ParticleSystem } from './particles';
@@ -9,6 +10,7 @@ import {animateHeroDriver} from './heroAssets';
 import {response} from './motion';
 import {animateKartMotion} from './kartMotion';
 import {animateDriverReaction} from './driverAnimation';
+import {clampDriverWheel} from './driverGrip';
 
 export class KartPhysicsEngine {
   public totalLaps = 3;
@@ -53,8 +55,8 @@ export class KartPhysicsEngine {
         state.speed = Math.max(0, state.speed);
         state.rotation.roll = 0;
       }
-      state.position.y = closest.point.y + .1 + (state.airHeight || 0);
-      if(state.config.isPlayer&&state.config.audioLead!==false){soundEngine.updateEngine(state.speed/state.config.topSpeed,false,false);soundEngine.updateDriftScreech(false,0,0);soundEngine.updateRoadSound(0,'road');}
+      state.position.y = (this.track.getDrivingElevation?.(state.position.x,state.position.z)??closest.point.y) + .1 + (state.airHeight || 0);
+      if(state.config.isPlayer){const v=state.config.audioVoice??0;soundEngine.updateEngine(state.speed/state.config.topSpeed,false,false,v);soundEngine.updateDriftScreech(false,0,0,v);soundEngine.updateRoadSound(0,'road',v);}
       this.syncMesh(state, meshHandles, delta);
       return;
     }
@@ -277,6 +279,7 @@ export class KartPhysicsEngine {
       const difference = Math.atan2(Math.sin(roadHeading-state.rotation.y),Math.cos(roadHeading-state.rotation.y));
       state.rotation.y += difference * Math.min(1, delta * .7);
     }
+    const previousPosition={x:state.position.x,z:state.position.z};
     state.position.x += vx * delta;
     state.position.z += vz * delta;
     // Bump shove decays fast
@@ -289,29 +292,22 @@ export class KartPhysicsEngine {
     }
 
     // Follow terrain elevation smoothly
-    state.position.y = (state.airHeight || 0) > 0 ? closest.point.y + 0.1 + state.airHeight! : THREE.MathUtils.lerp(state.position.y, (onDirt ? scY! : closest.point.y) + 0.1, delta * 12);
+    const surface=this.track.getDrivingElevation?.(state.position.x,state.position.z)??(onDirt?scY!:closest.point.y);
+    const targetHeight=surface+.1+(state.airHeight||0);
+    state.position.y=Math.max(targetHeight,THREE.MathUtils.lerp(state.position.y,targetHeight,response(12,delta)));
 
-    // 7. Track Wall / Outer Boundary Soft Barrier Physics
-    const maxBound = halfW + 10;
-    if (closest.distanceToCenter > maxBound && !onDirt) {
-      // Push back towards track center
-      const toTrackX = closest.point.x - state.position.x;
-      const toTrackZ = closest.point.z - state.position.z;
-      const dist = Math.sqrt(toTrackX * toTrackX + toTrackZ * toTrackZ);
-      if (dist > 0.01) {
-        state.position.x += (toTrackX / dist) * (closest.distanceToCenter - maxBound);
-        state.position.z += (toTrackZ / dist) * (closest.distanceToCenter - maxBound);
-        // brush along the edge: a gentle scrub instead of a dead stop
-        state.speed *= Math.pow(0.6, delta);
-        const now = performance.now();
-        if (state.config.isPlayer && !state.isFinished && (!state.bumpedAt || now - state.bumpedAt > 400)) {
-          sfx.wall(); state.bumpedAt = now;
-        }
-      }
+    // 7. Let players explore the shoulder and take boost jumps freely. Only
+    // grounded karts far outside it get a gradual return, not an invisible hit.
+    if (isGrounded && !onDirt && closest.distanceToCenter > halfW + FREE_SHOULDER - 1) {
+      const edge=this.track.getClosestTrackPoint(state.position.x,state.position.z);
+      if(softenTrackBoundary(state,edge.point,this.track.roadWidth,delta)==='recover')this.recoverRacer(state);
     }
 
     // 8. Kart-to-Kart Collisions
     this.handleKartCollisions(state, allRacers);
+    if(this.track.solids?.resolve(state.position,previousPosition)){
+      this.bounceOffScenery(state,heading);
+    }
 
     // 9. Particle emissions for boost & exhaust
     if (state.boostTimer > 0) {
@@ -326,17 +322,43 @@ export class KartPhysicsEngine {
     // 11. Sync Visual 3D Mesh
     this.syncMesh(state, meshHandles, delta);
 
-    // 12. Audio Updates (for the lead player only, so several humans don't fight over the engine sound)
+    // 12. Audio: every human kart has its own motor voice, panned to their side of the TV
     if (state.config.isPlayer && !state.isFinished && state.speed < -2) sfx.reverse();
-    if (state.config.isPlayer && state.config.audioLead !== false) {
-      if (state.isFinished) { soundEngine.stopEngine(); return; }
+    if (state.config.isPlayer) {
+      const voice = state.config.audioVoice ?? 0;
+      if (state.isFinished) { soundEngine.stopEngine(voice); return; }
       soundEngine.updateEngine(
         state.speed / config.topSpeed,
         input.throttle,
-        state.boostTimer > 0
+        state.boostTimer > 0,
+        voice
       );
-      soundEngine.updateDriftScreech(state.isDrifting, state.driftLevel, state.speed);
-      soundEngine.updateRoadSound(state.speed,!isGrounded?'air':isOffTrack||onDirt?'rough':'road');
+      soundEngine.updateDriftScreech(state.isDrifting, state.driftLevel, state.speed, voice);
+      soundEngine.updateRoadSound(state.speed,!isGrounded?'air':isOffTrack||onDirt?'rough':'road', voice);
+    }
+  }
+
+  // Scenery is solid: kill the speed going into it (head-on stops, a glancing
+  // scrape keeps most of it), push the kart back a little, and record the hit
+  // so the TV, phone and speakers can react.
+  private bounceOffScenery(state: RacerState, heading: number) {
+    const hit = this.track.solids?.lastHit;
+    state.bumpX = state.bumpZ = 0;
+    if (!hit) { state.speed *= 0.9; return; }
+    const into = -(Math.sin(heading) * hit.normalX + Math.cos(heading) * hit.normalZ) * Math.sign(state.speed || 1);
+    if (into <= 0) return; // moving away already
+    const impact = Math.abs(state.speed) * into;
+    if (impact <= 3 && Math.abs(state.speed) > 8 && state.config.isPlayer && !state.isFinished) {
+      const now = performance.now();
+      if (!state.scrapeAt || now - state.scrapeAt > 120) { state.scrapeAt = now; sfx.scrape(Math.abs(state.speed) / 43); }
+    }
+    state.speed *= 1 - 0.9 * into;
+    state.bumpX = hit.normalX * Math.min(10, impact * 0.35);
+    state.bumpZ = hit.normalZ * Math.min(10, impact * 0.35);
+    const now = performance.now();
+    if (impact > 3 && (!state.wallHit || now - state.wallHit.at > 250)) {
+      state.wallHit = { at: now, power: Math.min(1, impact / 30), normalX: hit.normalX, normalZ: hit.normalZ };
+      if (state.config.isPlayer && !state.isFinished) sfx.wall(state.wallHit.power);
     }
   }
 
@@ -503,7 +525,7 @@ export class KartPhysicsEngine {
     frontRightWheel.rotation.y = THREE.MathUtils.lerp(frontRightWheel.rotation.y, targetSteer, delta * 15);
 
     // Steering wheel turning
-    steeringWheel.rotation.z = -targetSteer * 1.8;
+    clampDriverWheel(steeringWheel,-targetSteer*1.8,driverHead.userData.character||'');
 
     // Driver head looks into turn
     driverHead.rotation.y = THREE.MathUtils.lerp(driverHead.rotation.y, targetSteer * 0.8, delta * 10);

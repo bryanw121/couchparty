@@ -1,5 +1,9 @@
 import {updateKartEffects} from './kartEffects';
-import {wrongWay} from './drivingFeedback';
+import {SPEED_MULT} from '../../../src/games/kart-speeds.js';
+import {RenderBudget} from '../../render-budget.js';
+import {queuePadEdges,consumeItemEdges, type PadEdges} from './padEdges';
+import {wrongWay,WRONG_WAY_DELAY} from './drivingFeedback';
+import {WrongWayAudio} from './wrongWayAudio';
 import {updateRaceHud} from './raceHud';
 import {animateDriverReaction} from './driverAnimation';
 import { createGlider } from './courseFeatures';
@@ -15,7 +19,7 @@ import { ParticleSystem } from './particles';
 import { KartPhysicsEngine } from './kartPhysics';
 import { AIController } from './aiController';
 import { CameraController } from './camera';
-import { soundEngine } from './audio';
+import { soundEngine, voicePan } from './audio';
 import { ItemSystem, ItemEvent, ItemKind } from './items';
 import { courseById } from './tracks';
 import { sfx } from './sfx';
@@ -49,7 +53,6 @@ export interface CouchOptions {
 }
 
 const CPU = DRIVERS.map(d => ({ ...d, accent: '#ffffff' }));
-const SPEED_MULT = { chill: 0.8, fast: 1, turbo: 1.2 };
 function tune(spd: number, acc: number, hnd: number, mult: number) {
   return { weight: spd >= 5 ? 3 : acc >= 5 ? 1 : 2, topSpeed: (41.5 + (spd - 3) * 1.1) * mult, acceleration: (30 + (acc - 3) * 2.6) * mult, handling: (3.2 + (hnd - 3) * 0.18) * (mult > 1 ? 1.08 : 1) };
 }
@@ -77,7 +80,7 @@ interface Racer {
   state: RacerState;
   handles: KartMeshHandles;
   ai?: AIController;
-  human?: { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
+  human?: PadEdges & { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; edge?: HTMLElement; lastWall?: number; whooshAt?: number; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
 }
 
 export class CouchEngine {
@@ -99,13 +102,16 @@ export class CouchEngine {
   private countdown = 0;
   private step = -1;
   private laps: number;
-  private firstHumanFinishAt = -1;
   private elapsed = 0;
   private disposed = false;
   private paused=false;
   private voices=new DriverVoiceDirector();
+  private wrongWayAudio = new WrongWayAudio();
   private voice(r:Racer,call:DriverCall){if(!this.disposed&&!this.paused&&(!this.opts.autopilot||this.opts.music))this.voices?.play(r.state.config.id,r.state.config.topper||'cap',call);}
-  public setPaused(value:boolean){this.paused=value;this.music?.setPaused?.(value);if(value){soundEngine.stopEngine();this.voices?.stop();}}
+  public setPaused(value:boolean){
+    if(this.paused!==value)for(const racer of this.humans){const h=racer.human;if(!h)continue;Object.assign(h.pad,{steer:0,gas:false,brake:false,drift:false,item:false});h.itemEdges=[];h.driftTap=false;h.itemWas=false;}
+    this.paused=value;this.music?.setPaused?.(value);if(value){soundEngine.stopEngine();this.voices?.stop();}
+  }
   private whenRunning(action:()=>void){if(this.disposed)return;if(this.paused){setTimeout(()=>this.whenRunning(action),250);return;}action();}
   private artLighting?: {dispose:()=>void};
   private finalLapMusic = false;
@@ -114,13 +120,14 @@ export class CouchEngine {
   private style: { pads: BoostPad[]; update: (t: number) => void };
   private gradient = toonGradient();
   private shadows = new Map<string, THREE.Mesh>();
+  private renderBudget = new RenderBudget();
   private padCooldown = new Map<string, number>();
 
   constructor(private container: HTMLElement, private opts: CouchOptions) {
     if (!opts.autopilot || opts.music) preloadCourseTrack(opts.course || 'meadow');
     this.laps = opts.laps || 3;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(opts.quality === 'high' ? Math.min(window.devicePixelRatio, 1.5) : 1);
+    this.renderer.setPixelRatio(this.renderBudget.resize(container.clientWidth,container.clientHeight,opts.quality==='high'?Math.min(window.devicePixelRatio,1.5):1));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = opts.quality !== 'low';
     // One shared world shadow map per frame, reused by every split-screen view.
@@ -137,13 +144,12 @@ export class CouchEngine {
     this.track.adventure.onEvent=(state,event)=>{
       const racer=this.humans.find(r=>r.state===state);if(!racer)return;
       const route=this.track.adventure;
-      const messages={enter:route.theme.name.toUpperCase(),open:'GATE OPEN!',blocked:this.track.course.id==='neon'?'GREEN OR MUSHROOM!':'MUSHROOM TO OPEN!',exit:'SHORTCUT!',snow:'SNOW SMASH!'};
-      this.say(racer,messages[event],event==='blocked'?'#ffb16b':'#7af0cc',1500);
-      if(event==='open')sfx.bump();
+      const messages={enter:route.theme.name.toUpperCase(),exit:'SHORTCUT!',snow:'SNOW SMASH!'};
+      this.say(racer,messages[event],'#7af0cc',1500);
     };
     this.track.features.onEvent = (state, event) => {
       const r = this.humans.find(r => r.state === state); if (!r) return;
-      if(event==='touchdown'){if(state.config.audioLead!==false)soundEngine.playLanding();return;}
+      if(event==='touchdown'){soundEngine.playLanding(this.humans.length>1?.7:1);return;}
       const messages = { jump:'TAP DRIFT FOR A TRICK', glide:'GLIDER! STEER TO FLY', trick:'TRICK! LAND FOR BOOST', landing:'TRICK BOOST!', hazard:'WATCH THE OBSTACLES!' };
       this.say(r,messages[event],event==='hazard'?'#ff9c61':'#69f1ec',event==='glide'?2200:1300);
       if(event==='landing')soundEngine.playBoostSound();
@@ -175,6 +181,7 @@ export class CouchEngine {
     this.overlay.appendChild(this.banner);
 
     this.build();
+    soundEngine.setVoiceCount(this.humans.length);
     if(opts.cpus===false&&!opts.autopilot&&!opts.practice)for(const racer of this.humans)this.items?.grantMushrooms(racer.state.config.id,3);
     window.addEventListener('resize', this.onResize);
   }
@@ -187,7 +194,7 @@ export class CouchEngine {
       const driver = resolveDriver(p.driver, p.topper);
       const st = p.stats || driver;
       configs.push({
-        id: p.id, name: p.name, isPlayer: true, audioLead: i === 0,
+        id: p.id, name: p.name, isPlayer: true, audioLead: i === 0, audioVoice: i,
         color: driver.color, accentColor: '#ffffff', helmetColor: driver.color, visorColor: '#0f172a',
         number: i + 1, ...tune(st.spd, st.acc, st.hnd, mult), driftMultiplier: 1.35,
         topper: driver.topper,
@@ -236,10 +243,14 @@ export class CouchEngine {
         const ink = document.createElement('div');
         ink.style.cssText = 'position:absolute;pointer-events:none;opacity:0;overflow:hidden';
         this.overlay.appendChild(ink);
+        // Wall-hit flash: the edge of this player's view that struck scenery glows orange.
+        const edge = document.createElement('div');
+        edge.style.cssText = 'position:absolute;pointer-events:none;opacity:0';
+        this.overlay.appendChild(edge);
         const banner = document.createElement('div');
         banner.style.cssText = 'position:absolute;pointer-events:none;text-align:center;font:italic 900 64px/1 "Space Grotesk",Inter,sans-serif;color:#fff;-webkit-text-stroke:5px #1b1b3a;paint-order:stroke fill;opacity:0;white-space:nowrap';
         this.overlay.appendChild(banner);
-        r.human = { idx: this.humans.length, cam: new CameraController(1), lastInputAt:performance.now(),pad: { steer: 0, gas: false, brake: false, drift: false, item: false }, itemWas: false, gasAt: -1, hud, map, banner, ink, finishedShown: false };
+        r.human = { idx: this.humans.length, cam: new CameraController(1), lastInputAt:performance.now(),pad: { steer: 0, gas: false, brake: false, drift: false, item: false }, itemWas: false, gasAt: -1, hud, map, banner, ink, edge, finishedShown: false };
         this.humans.push(r);
       } else {
         r.ai = new AIController(this.track, state);
@@ -251,8 +262,10 @@ export class CouchEngine {
 
   // ---------- controls from phones ----------
   public setInput(id: string, pad: Partial<PadInput>) {
+    if(this.paused)return;
     const r = this.humans.find((h) => h.state.config.id === id);
     if (!r || !r.human) return;
+    queuePadEdges(r.human,pad);
     if (pad.gas && !r.human.pad.gas) r.human.gasAt = this.countdown;
     Object.assign(r.human.pad, pad);r.human.lastInputAt=performance.now();r.human.disconnected=false;
   }
@@ -265,7 +278,7 @@ export class CouchEngine {
   // Place, lap and item for each phone player (sent to their phone a few times a second).
   public hudInfo() {
     return this.humans.map((r) => {
-      const h = this.items ? this.items.held.get(r.state.config.id) : undefined;
+      const h = this.items?.usable(r.state.config.id);
       return {
         p: r.state.config.id,
         rank: r.state.rank,
@@ -273,7 +286,9 @@ export class CouchEngine {
         lap: Math.min(r.state.currentLap, this.laps),
         item: h ? (h.kind || 'rolling') : null,
         n: h && h.kind ? h.count : 0,
+        reserve:this.items?.deployed.has(r.state.config.id)?(this.items.held.get(r.state.config.id)?.kind|| (this.items.held.has(r.state.config.id)?'rolling':null)):null,
         done: r.state.isFinished,
+        wrongWay:this.phase==='racing'&&!r.state.isFinished&&(r.human?.wrongWayTime||0)>WRONG_WAY_DELAY,
       };
     });
   }
@@ -314,19 +329,20 @@ export class CouchEngine {
 
   private onResize = () => {
     const W = this.container.clientWidth, H = this.container.clientHeight;
+    this.renderer.setPixelRatio(this.renderBudget.resize(W,H,this.opts.quality==='high'?Math.min(window.devicePixelRatio,1.5):1));
     this.renderer.setSize(W, H);
     const vs = this.views();
     this.humans.forEach((r, i) => {
       const v = vs[i];
       r.human!.cam.onResize(v.w, v.h);
       Object.assign(r.human!.hud.style, { left: v.x + 'px', top: H - v.y - v.h + 'px', width: v.w + 'px', height: v.h + 'px' });
-      // Mini map: lower left, above the name tag
+      // Mini map: lower right (place moved up beside the lap), so the left column isn't stacked three deep
       const size = Math.round(Math.min(v.h * 0.36, v.w * 0.2, 210));
       const pad = Math.round(Math.min(v.w, v.h) * 0.03);
-      const nameTag = this.humans.length > 1 ? 68 : 88;
       Object.assign(r.human!.ink.style, { left: v.x + 'px', top: H - v.y - v.h + 'px', width: v.w + 'px', height: v.h + 'px' });
+      Object.assign(r.human!.edge.style, { left: v.x + 'px', top: H - v.y - v.h + 'px', width: v.w + 'px', height: v.h + 'px' });
       Object.assign(r.human!.banner.style, { left: v.x + 'px', width: v.w + 'px', top: H - v.y - v.h + v.h * 0.26 + 'px', fontSize: Math.round(Math.min(v.h * 0.13, 72)) + 'px' });
-      Object.assign(r.human!.map.style, { width: size + 'px', height: size + 'px', left: v.x + pad + 'px', top: H - v.y - size - pad - nameTag + 'px' });
+      Object.assign(r.human!.map.style, { width: size + 'px', height: size + 'px', left: v.x + v.w - size - pad + 'px', top: H - v.y - size - pad + 'px' });
     });
     if (vs[3] && this.humans.length === 3) this.overview.onResize(vs[3].w, vs[3].h);
     this.banner.style.fontSize = (this.humans.length > 2 ? 80 : 120) + 'px';
@@ -336,7 +352,9 @@ export class CouchEngine {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    const delta = Math.min(this.clock.getDelta(), 0.05);
+    const elapsed=this.clock.getDelta(),scale=document.hidden?null:this.renderBudget.sample(elapsed*1000);
+    if(scale!==null)this.renderer.setPixelRatio(scale);
+    const delta = Math.min(elapsed, 0.05);
     if(this.paused){this.render();return;}
     this.elapsed += delta;
     if (this.phase === 'intro') { this.update(delta); this.introFrame(delta); }
@@ -355,6 +373,7 @@ export class CouchEngine {
     const idle: InputState = { throttle: false, brake: false, steerLeft: false, steerRight: false, drift: false, respawn: false, cameraToggle: false };
 
     for (const r of this.racers) {
+      if(r.human&&this.phase!=='racing'){r.human.itemEdges=[];r.human.driftTap=false;}
       let input = idle;
       if (this.phase !== 'countdown' && this.phase !== 'intro') {
         if ((r.state.rideTimer || 0) > 0) {
@@ -366,14 +385,14 @@ export class CouchEngine {
         } else if (r.human) {
           const timeout=this.opts.inputTimeoutMs??2000;
           if(timeout>0&&performance.now()-(r.human.lastInputAt??performance.now())>timeout){
-            r.human.disconnected=true;Object.assign(r.human.pad,{steer:0,gas:false,brake:false,drift:false,item:false});
+            r.human.disconnected=true;r.human.itemEdges=[];r.human.driftTap=false;Object.assign(r.human.pad,{steer:0,gas:false,brake:false,drift:false,item:false});
           }
           const p = r.human.pad;
           if (r.state.isFinished) input = r.ai ? r.ai.update(delta, states) : { ...idle, throttle: true };
-          else input = { throttle: p.gas, brake: p.brake, steerLeft: false, steerRight: false, steer: p.steer, drift: p.drift, respawn: false, cameraToggle: false };
+          else input = { throttle: p.gas, brake: p.brake, steerLeft: false, steerRight: false, steer: p.steer, drift: p.drift||!!r.human.driftTap, respawn: false, cameraToggle: false };
+          r.human.driftTap=false;
           if (this.items && this.phase === 'racing') {
-            if (p.item && !r.human.itemWas) this.items.press(r.state.config.id, states, p.aim);
-            if (!p.item && r.human.itemWas) this.items.release(r.state.config.id, states, p.aim);
+            consumeItemEdges(r.human,(down,aim)=>{if(down)this.items!.press(r.state.config.id,states,aim);else this.items!.release(r.state.config.id,states,aim);});
           }
           r.human.itemWas = p.item;
         } else if (r.ai) {
@@ -381,7 +400,7 @@ export class CouchEngine {
           if ((r.state.inkTimer || 0) > 0) input = { ...input, steer: (input.steer || 0) + Math.sin(this.elapsed * 3 + r.state.position.x) * 0.5 };
         }
       }
-      if(r.human){r.human.wrongWayTime=this.phase==='racing'?wrongWay(r.state,this.track,r.human.wrongWayTime||0,delta):0;if(r.human.wrongWayTime>1.5&&r.state.config.audioLead!==false)sfx.wrongWay();}
+      if(r.human){r.human.wrongWayTime=this.phase==='racing'?wrongWay(r.state,this.track,r.human.wrongWayTime||0,delta):0;}
       const lapBefore = r.state.currentLap;
       // Include the crossing frame in the lap being completed, then let physics reset its clock.
       if(this.phase==='racing'&&!r.state.isFinished){r.state.currentLapTime+=delta;r.state.totalRaceTime+=delta;}
@@ -391,7 +410,7 @@ export class CouchEngine {
         if (r.state.currentLap !== lapBefore && r.state.currentLap <= this.laps) {
           this.opts.onEvent?.({ type: 'lap', racer: r.state.config.id, lap: r.state.currentLap, final: r.state.currentLap === this.laps });
           if (r.human) this.say(r, r.state.currentLap === this.laps ? 'FINAL LAP!' : 'LAP ' + r.state.currentLap, r.state.currentLap === this.laps ? '#ffc83d' : '#ffffff', 1500);
-          if (r.human && r.state.currentLap === this.laps && !this.finalLapMusic) { this.finalLapMusic = true; this.music?.finalLap(); }
+          if (r.human && r.state.currentLap === this.laps && !this.finalLapMusic) { this.finalLapMusic = true; soundEngine.duckMusic(0.4, 0.7); this.music?.finalLap(); }
         }
         if (r.state.currentLap > this.laps) {
           r.state.isFinished = true;
@@ -399,16 +418,22 @@ export class CouchEngine {
           if (r.state.finishRank === 1) { this.winnerFrame = this.frames.length; this.winnerId = r.state.config.id; }
           if (r.human) {
             if (!r.ai) r.ai = new AIController(this.track, r.state);
-            if (this.firstHumanFinishAt < 0) this.firstHumanFinishAt = this.elapsed;
             this.opts.onEvent?.({ type: 'finish', racer: r.state.config.id, rank: r.state.finishRank });
             this.say(r, r.state.finishRank === 1 ? '1ST PLACE!' : 'FINISH!', r.state.finishRank === 1 ? '#ffc83d' : '#ffffff', 2200);
             this.voice(r,r.state.finishRank===1?'win':'finish');
+            soundEngine.duckMusic(0.5, 1.2);
             soundEngine.playFinishFanfare();
             if(this.trial?.finish(r.state))this.say(r,this.trial.saved?'NEW RECORD SAVED!':'NEW BEST THIS SESSION!', '#69f1ec',3000);
           }
         }
       }
     }
+
+    this.wrongWayAudio.update(
+      this.phase === 'racing' && (!this.opts.autopilot || !!this.opts.music) &&
+      this.humans.some(r => !r.state.isFinished && (r.human?.wrongWayTime || 0) > WRONG_WAY_DELAY),
+      delta, () => sfx.wrongWay(),
+    );
 
     // Standings: finished racers keep their finishing place, the rest by distance
     const sorted = [...this.racers].sort((a, b) => {
@@ -457,7 +482,7 @@ export class CouchEngine {
             r.state.boostMultiplier = Math.max(r.state.boostMultiplier, 1.45);
             r.state.speed = Math.max(r.state.speed, r.state.config.topSpeed * 1.15);
             this.padCooldown.set(r.state.config.id, 0.8);
-            if (r.human && r.state.config.audioLead) soundEngine.playBoostSound();
+            if (r.human) soundEngine.playBoostSound();
             break;
           }
         }
@@ -470,10 +495,12 @@ export class CouchEngine {
     this.drawHud();
     this.drawMaps();
 
-    // End: every human finished, or 25 s after the first one did
+    // Every human gets to cross the line. Winning must not start a cutoff
+    // that takes control away from the remaining racers; the host can still
+    // explicitly end an abandoned race through the existing room controls.
     if (this.phase === 'racing') {
       const allDone = this.humans.every((h) => h.state.isFinished);
-      if (allDone || (this.firstHumanFinishAt >= 0 && this.elapsed - this.firstHumanFinishAt > 25)) this.finish(sorted);
+      if (allDone) this.finish(sorted);
     }
   }
 
@@ -791,6 +818,19 @@ export class CouchEngine {
     ], { duration: ms, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'forwards' });
   }
   private emit(e: any) { this.opts.onEvent?.(e); }
+  private flashWall(r: Racer, hit: { power: number; normalX: number; normalZ: number }) {
+    const h = r.human!, el = h.edge, heading = r.state.rotation.y;
+    if (!el) return;
+    // Direction to the wall in the kart's frame: ahead, or off to the screen's left/right.
+    const wx = -hit.normalX, wz = -hit.normalZ;
+    const ahead = wx * Math.sin(heading) + wz * Math.cos(heading), right = -wx * Math.cos(heading) + wz * Math.sin(heading);
+    const side = ahead > 0.7 ? 'front' : right > 0 ? 'right' : 'left';
+    const glow = 'rgba(255,140,40,' + (0.45 + 0.4 * hit.power).toFixed(2) + ')';
+    el.style.background = side === 'front' ? 'radial-gradient(ellipse at center, transparent 55%, ' + glow + ')' : 'linear-gradient(' + (side === 'right' ? 'to left' : 'to right') + ', ' + glow + ', transparent 28%)';
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out' });
+    if (!reduced) h.cam.shake?.(0.25 + 0.5 * hit.power);
+  }
   private detectMoments() {
     for (const r of this.humans) {
       const h = r.human!, s = r.state, id = s.config.id;
@@ -799,6 +839,15 @@ export class CouchEngine {
       h.rankCalm = (h.rankCalm || 0) - 1;
       if (h.lastRank !== undefined && s.rank < h.lastRank && h.rankCalm <= 0) { sfx.overtake(); this.voice(r,'overtake'); this.say(r, s.rank === 1 ? 'TAKE THE LEAD!' : 'OVERTAKE!', '#5ee6c8'); this.emit({ type: 'overtake', racer: id, rank: s.rank }); h.rankCalm = 45; }
       h.lastRank = s.rank;
+      // scenery hits: phone buzz, TV edge flash, small camera shake
+      if (s.wallHit && s.wallHit.at !== h.lastWall) { h.lastWall = s.wallHit.at; this.emit({ type: 'wall', racer: id, level: 1 + Math.round(s.wallHit.power * 2) }); this.flashWall(r, s.wallHit); }
+      // AI karts rushing past are heard on your side of the TV
+      const now = performance.now();
+      if (!h.whooshAt || now - h.whooshAt > 1400) for (const o of this.racers) {
+        if (o.human || o.state.isFinished) continue;
+        const dx = o.state.position.x - s.position.x, dz = o.state.position.z - s.position.z;
+        if (dx * dx + dz * dz < 25 && Math.abs(o.state.speed - s.speed) > 6) { h.whooshAt = now; sfx.whoosh(voicePan(h.idx, this.humans.length)); break; }
+      }
       // bumps
       if (s.bumpedAt && s.bumpedAt !== h.lastBump) { h.lastBump = s.bumpedAt; this.emit({ type: 'bump', racer: id }); }
       // drift boost level released
@@ -874,14 +923,15 @@ export class CouchEngine {
 
   private drawHud() {
     for (const r of this.humans) {
-      const s=r.state,h=this.items?.held.get(s.config.id),lap=Math.min(s.currentLap,this.laps);
+      const s=r.state,h=this.items?.usable(s.config.id),reserve=this.items?.deployed.has(s.config.id)?this.items.held.get(s.config.id):undefined,lap=Math.min(s.currentLap,this.laps);
       updateRaceHud(r.human!.hud,{
         player:r.human!.idx+1,name:s.config.name,color:s.config.color,rank:s.rank,lap,laps:this.laps,
         finalLap:lap===this.laps&&!s.isFinished&&this.phase==='racing',finished:s.isFinished,
         time:fmtTime(Math.floor(s.totalRaceTime*10)/10),coins:s.coins||0,drifting:s.isDrifting,
-        warning:r.human!.disconnected?'CONTROLLER LOST':(r.human!.wrongWayTime||0)>1.5?'WRONG WAY!':undefined,
+        warning:r.human!.disconnected?'CONTROLLER LOST':undefined,
+        wrongWay:this.phase==='racing'&&(r.human!.wrongWayTime||0)>WRONG_WAY_DELAY,
         driftTime:s.driftTime,boosting:s.boostTimer>0,icon:h?ICONS[h.shown]:'',
-        itemLabel:h?.kind&&ITEM_LABEL[h.kind]?ITEM_LABEL[h.kind][0]:h&&!h.kind?'ROLLING…':'ITEM',
+        itemLabel:(h?.kind&&ITEM_LABEL[h.kind]?ITEM_LABEL[h.kind][0]:h&&!h.kind?'ROLLING…':'ITEM')+(reserve?' · NEXT: '+(reserve.kind?ITEM_LABEL[reserve.kind]?.[0]||reserve.kind:'ROLLING…'):''),
         count:h?.count||0,rolling:!!h&&!h.kind,
         trial:this.trial?'TIME TRIAL · BEST '+(this.trial.best?fmtTime(this.trial.best.time):'—')+' · LAP '+(this.trial.best?.bestLap?fmtTime(this.trial.best.bestLap):'—')+' · '+(this.trial.previous?'RACE THE GHOST':'SET YOUR FIRST RECORD'):undefined,
       },this.humans.length>1);

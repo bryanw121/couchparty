@@ -1,0 +1,25 @@
+/* Preserve the original covers until the selected film has decoded a frame. */
+.cp-menu-art{display:block;position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;background:#142438}
+.cp-menu-art>img,.cp-menu-art>video{display:block;width:100%;height:100%;object-fit:cover}
+.cp-menu-art>video{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .22s ease}
+.cp-menu-art>video.is-playing{opacity:1}
+.cp-speed-art{--speed-color:#ffc83d;border-radius:inherit}
+.cp-speed-art[data-tier=chill]{--speed-color:#91efce}
+.cp-speed-art[data-tier=turbo]{--speed-color:#ff886f}
+.cp-speed-bars{position:absolute;right:7%;bottom:9%;display:flex;align-items:flex-end;gap:4px;padding:7px 9px;border-radius:9px;background:#101a35c9;transform:skewX(-12deg)}
+.cp-speed-bars i{display:block;width:9px;height:10px;background:#ffffff30;border-radius:2px}
+.cp-speed-bars i:nth-child(2){height:17px}.cp-speed-bars i:nth-child(3){height:24px}
+.tv-surface .speed-classes .kcard{width:12.5rem;margin:0 .5rem;padding:.85rem}
+.tv-surface .speed-classes .kcard .art{height:8rem}
+.tv-surface .speed-classes .kcard .d{font-size:.9rem;min-height:2.8rem}
+.speed-classes .cp-menu-art>video,.speed-classes .cp-menu-art>img,.kmcard .cp-speed-art>video,.kmcard .cp-speed-art>img{object-fit:contain}
+.cp-speed-bars .lit{background:var(--speed-color);box-shadow:0 0 8px color-mix(in srgb,var(--speed-color) 50%,transparent)}
+.phone-surface .kmcard[data-preview-game] .art{width:88px;height:64px}
+.phone-surface .kmcard .cp-speed-bars{transform:skewX(-12deg) scale(.65);transform-origin:bottom right}
+#soloSpeedPreview{height:118px;margin-top:14px;border-radius:14px;overflow:hidden}
+#soloSpeedPreview>[data-preview-game]{display:block;height:100%}
+.cp-menu-art:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 1px #ffffff18;background:linear-gradient(0deg,#07182922,transparent 40%)}
+.tv-surface .tile{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.tv-surface .tile:hover,.tv-surface .tile:focus-visible{border-color:var(--party-mint);transform:translateY(-.15rem)}
+.tv-surface .tile:focus-visible{outline:.12rem solid var(--party-gold);outline-offset:.18rem}
+@media(prefers-reduced-motion:reduce){.cp-menu-art>video{display:none}.tv-surface .tile{transition:none;transform:none!important}}

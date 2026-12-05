@@ -18,7 +18,7 @@ function racer(){return {config:{...config,id:'racer-'+serial++},position:{x:0,y
 const idle={throttle:false,brake:false,steerLeft:false,steerRight:false,drift:false,respawn:false,cameraToggle:false};
 const particles={emitTireSmoke(){},emitBoostFlames(){},emitDriftSparks(){}};
 let recorded;
-for(const [course,mult,dt]of [['meadow',1,1/60],['sunset',1,1/60],['frosty',1,1/60],['neon',1,1/60],['meadow',.8,1/30],['meadow',1.2,1/120]]){
+for(const [course,mult,dt]of [['meadow',1,1/60],['sunset',1,1/60],['frosty',1,1/60],['neon',1,1/60],['meadow',.8,1/30],['meadow',1.2,1/120],...['meadow','sunset','frosty','neon'].map(course=>[course,1.45,1/60])]){
   const scene=new THREE.Scene(),track=new TrackSystem(scene,course),state=racer();state.config.topSpeed*=mult;state.config.acceleration*=mult;
   const physics=new KartPhysicsEngine(track,particles),mesh=createKartMesh(state.config),ai=new AIController(track,state);physics.totalLaps=1;
   ai.lane=ai.laneGoal=0;ai.laneTimer=1e9;track.features.active=true;
@@ -50,7 +50,8 @@ features.step(state,{...idle,drift:true},1/60);
 assert.ok(state.airHeight>0);
 for(let i=0;i<90;i++)features.step(state,idle,1/60);
 assert.equal(state.airHeight,0);assert.ok(state.boostTimer>=1.3);
-const slow=racer();slow.speed=10;launch(features.ramps[0],slow);features.step(slow,idle,1/60);assert.equal(slow.isGliding,false);assert.equal(slow.airHeight,0);
+const slow=racer();slow.speed=10;launch(features.ramps[0],slow);features.step(slow,idle,1/60);assert.equal(slow.isGliding,false);assert.ok(slow.airHeight>1&&slow.airHeight<1.6,'slow kart rests on the wedge rather than passing through it');
+const restingHeight=slow.airHeight;for(let i=0;i<30;i++)features.step(slow,idle,1/60);assert.equal(slow.airHeight,restingHeight,'slow kart is supported without a ballistic launch');
 const reverse=racer();reverse.speed=30;launch(features.ramps[0],reverse);reverse.rotation.y+=Math.PI;features.step(reverse,idle,1/60);for(let i=0;i<30;i++)features.step(reverse,idle,1/60);assert.ok((reverse.airHeight||0)<2);
 
 // Hazards telegraph, leave clear lanes, protect airborne and invulnerable karts, and don't stun-lock.

@@ -1,4 +1,6 @@
 import { DRIVERS } from './kart-roster.js';
+import { SPEEDS } from './kart-speeds.js';
+export { SPEEDS } from './kart-speeds.js';
 export { DRIVERS } from './kart-roster.js';
 
 // Kario Mart: the race itself runs in 3D on the TV (web/kart). The server runs the menus
@@ -17,11 +19,6 @@ export const MODES = [
   { id: 'cup', name: 'Cup', blurb: '4 courses in a row · points' },
   { id: 'vs', name: 'Single Race', blurb: 'Pick one course' },
   { id: 'tt', name: 'Time Trial', blurb: '3 mushrooms · saved times & ghosts' },
-];
-export const SPEEDS = [
-  { id: 'chill', name: 'Chill', blurb: 'Relaxed · great for first-timers' },
-  { id: 'fast', name: 'Fast', blurb: 'The classic' },
-  { id: 'turbo', name: 'Turbo', blurb: 'Hold on tight' },
 ];
 
 export const COURSES = [
@@ -178,7 +175,8 @@ export function start(ctx) {
     input(p, m) {
       if (m.t === 'kin') {
         if (st.phase !== 'race' || !isRacer(p)) return;
-        ctx.toTv({ t: 'kin', p: p.id, s: clamp(Number(m.s) || 0, -1, 1), g: !!m.g, b: !!m.b, d: !!m.d, i: !!m.i, a: m.a === 'back' ? 'back' : 'front' });
+        if(m.raceId&&m.raceId!==st.raceId)return;
+        ctx.toTv({ t: 'kin', p: p.id, raceId:st.raceId,controlSession:p.controlSession,seq:Number.isSafeInteger(m.seq)&&m.seq>=0?m.seq:undefined,s: clamp(Number(m.s) || 0, -1, 1), g: !!m.g, b: !!m.b, d: !!m.d, i: !!m.i, a: m.a === 'back' ? 'back' : 'front' });
         return;
       }
       if (m.t !== 'kmenu' || !isRacer(p)) return;
@@ -222,7 +220,7 @@ export function start(ctx) {
         for (const h of m.list.slice(0, MAX_RACERS)) {
           const p = ctx.allPlayers().find((x) => x.id === h.p);
           if (!p) continue;
-          const v = { rank: h.rank | 0, of: h.of | 0, lap: h.lap | 0, laps: st.laps, item: h.item ? String(h.item).slice(0, 8) : null, n: clamp(h.n | 0, 0, 3), done: !!h.done };
+          const v = { rank: h.rank | 0, of: h.of | 0, lap: h.lap | 0, laps: st.laps, item: h.item ? String(h.item).slice(0, 8) : null, reserve:h.reserve?String(h.reserve).slice(0,8):null, n: clamp(h.n | 0, 0, 3), done: !!h.done, wrongWay:!!h.wrongWay&&!h.done };
           hud.set(p.id, v);
           ctx.toPlayer(p, { t: 'khud', h: v });
         }

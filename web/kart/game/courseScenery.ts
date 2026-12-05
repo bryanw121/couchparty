@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {isSolidScenery} from './mapCollision';
 import { TrackSystem } from './track';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -129,7 +130,7 @@ export function addCourseScenery(track: TrackSystem) {
     const x=p.x+p.normalX*31*side,z=p.z+p.normalZ*31*side;
     const town=site(id+'-village-house',x,z,12);if(!town)continue;
     town.rotation.y=Math.atan2(p.x-x,p.z-z);towns.push(town);
-    if(id==='meadow'&&index<4&&hasHeroAsset('village'))addHeroAsset(town,'village');
+    if(id==='meadow'&&index<4&&hasHeroAsset('village')){addHeroAsset(town,'village');town.traverse(o=>{if(o.name.endsWith('sculpted-model'))o.userData.solid=true;});}
     else shop(town,index,id==='meadow'&&index%3!==0);
     if(index===8&&side===1) {
       town.name=id+'-clock-tower';
@@ -242,6 +243,10 @@ export function addCourseScenery(track: TrackSystem) {
   const inverse=root.matrixWorld.clone().invert(),batches=new Map<string,{material:THREE.MeshStandardMaterial;geometry:THREE.BufferGeometry[]}>(),original:THREE.Mesh[]=[];
   root.traverse(o=>{
     const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
+    // Keep per-object collision bounds before merging the visual meshes.
+    // Rounded boxes and round shapes block too (the art pass swapped boxes for
+    // RoundedBoxGeometry, which an exact 'BoxGeometry' check silently skipped).
+    if(isSolidScenery(mesh))track.solids.add(mesh);
     const m=mesh.material as THREE.MeshStandardMaterial;
     const physical=m as THREE.MeshPhysicalMaterial;
     const key=[m.type,m.color.getHex(),m.emissive.getHex(),m.emissiveIntensity,m.roughness,m.metalness,physical.clearcoat,physical.clearcoatRoughness,m.side,m.map?.uuid,m.roughnessMap?.uuid,m.aoMap?.uuid,m.normalMap?.uuid,m.normalScale.x,m.normalScale.y].join(':');

@@ -6,11 +6,11 @@ import {COURSES} from './game/tracks';
 import {soundEngine} from './game/audio';
 import {LocalControls} from './game/localControls';
 import {preloadCourseAssets} from './game/glbModels';
+import '../../public/touch-controls.js';
 const el=(id:string)=>document.getElementById(id)!;
 const select=(id:string)=>el(id) as HTMLSelectElement;
 const controls=new LocalControls();
 const resetPointerButtons:Array<()=>void>=[];
-let stickStartX=0,stickStartY=0;
 let race:CouchEngine|undefined,paused=false,stickPointer:number|undefined,victory:HTMLAudioElement|undefined,victoryWanted=false;
 for(const driver of DRIVERS){const option=document.createElement('option');option.value=driver.id;option.textContent=driver.name;select('driver').appendChild(option);}select('driver').value='ace';
 for(const course of Object.values(COURSES)){const option=document.createElement('option');option.value=course.id;option.textContent=course.name;select('course').appendChild(option);}
@@ -55,13 +55,18 @@ function startRace(){
 }
 el('start').onclick=startRace;el('rematch').onclick=startRace;el('changeRace').onclick=()=>setup(true);
 el('restart').onclick=()=>setup();el('pause').onclick=()=>pause(!paused);
+const resetButton=document.createElement('button');resetButton.type='button';resetButton.textContent='Reset controls';resetButton.onclick=()=>{resetInputs();resetButton.textContent='Controls reset';};el('paused').appendChild(resetButton);el('paused').style.alignContent='center';el('paused').style.gap='16px';
 el('sound').onclick=()=>{soundEngine.init();const muted=soundEngine.toggleMute();el('sound').textContent=muted?'Sound off':'Sound on';el('sound').setAttribute('aria-pressed',String(!muted));if(victory)victory.muted=muted;};
 function recover(){if(!race||paused)return;resetInputs();el('help').textContent=race.recover('local-player')?'Back on track. Recovery is ready again in 5 seconds.':'Recover is available during the race, once every 5 seconds.';}
 el('recover').onclick=recover;
 const stick=el('stick');
+const thumbControls=(globalThis as any).CPThumb;
+thumbControls.protect(el('pad'),resetInputs);
+thumbControls.protect(document.querySelector('header.top'),resetInputs);
+const stickOrigin={x:0,y:0};
 function pulse(ms:number){try{globalThis.navigator?.vibrate?.(ms);}catch{}}
-function steer(event:PointerEvent){const box=stick.getBoundingClientRect(),range=Math.min(60,box.width*.3);let dx=event.clientX-stickStartX,dy=event.clientY-stickStartY;const length=Math.hypot(dx,dy);if(length>range){dx*=range/length;dy*=range/length;}const value=-dx/range;controls.steer(value*settings.sensitivity);el('thumb').style.transform='translate('+dx+'px,'+dy+'px)';stick.setAttribute('aria-valuenow',String(Math.round(value*100)));send();}
-stick.addEventListener('pointerdown',event=>{if(!race||paused||stickPointer!==undefined)return;event.preventDefault();stickPointer=event.pointerId;stickStartX=event.clientX;stickStartY=event.clientY;const box=stick.getBoundingClientRect();el('stickBase').style.left=(event.clientX-box.left)+'px';el('stickBase').style.top=(event.clientY-box.top)+'px';try{stick.setPointerCapture(event.pointerId);}catch{}pulse(6);steer(event);});
+function steer(event:PointerEvent){const box=stick.getBoundingClientRect(),range=Math.min(76,Math.max(48,box.width*.3));const sampled=thumbControls.sample(event.clientX,event.clientY,stickOrigin,range),value=-thumbControls.curve(sampled.dx/range);controls.steer(value*settings.sensitivity);el('stickBase').style.left=(stickOrigin.x-box.left)+'px';el('stickBase').style.top=(stickOrigin.y-box.top)+'px';el('thumb').style.transform='translate('+sampled.dx+'px,'+sampled.dy+'px)';stick.setAttribute('aria-valuenow',String(Math.round(value*100)));send();}
+stick.addEventListener('pointerdown',event=>{if(!race||paused||stickPointer!==undefined)return;event.preventDefault();stickPointer=event.pointerId;stickOrigin.x=event.clientX;stickOrigin.y=event.clientY;const box=stick.getBoundingClientRect();el('stickBase').style.left=(event.clientX-box.left)+'px';el('stickBase').style.top=(event.clientY-box.top)+'px';try{stick.setPointerCapture(event.pointerId);}catch{}pulse(6);steer(event);});
 stick.addEventListener('pointermove',event=>{if(event.pointerId===stickPointer)steer(event);});
 const releaseStick=(event:PointerEvent)=>{if(event.pointerId!==stickPointer)return;stickPointer=undefined;controls.steer(0);el('thumb').style.transform='';el('stickBase').style.left='50%';el('stickBase').style.top='50%';stick.setAttribute('aria-valuenow','0');send();};
 for(const type of ['pointerup','pointercancel'])addEventListener(type,releaseStick as EventListener,true);
@@ -75,7 +80,12 @@ document.querySelectorAll<HTMLElement>('[data-action]').forEach(button=>{
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,release as EventListener);
 });
 const keys:Record<string,string>={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'drift',KeyK:'drift',KeyE:'item',KeyJ:'item',Enter:'item',KeyS:'brake',KeyL:'brake',ArrowDown:'brake',KeyW:'gas',Semicolon:'gas',ArrowUp:'gas',ShiftLeft:'back',ShiftRight:'back'};
+thumbControls.fillActionGaps(el('actions'),[...document.querySelectorAll<HTMLElement>('[data-action]')]);
 addEventListener('keydown',event=>{if(!race||event.ctrlKey||event.metaKey||event.altKey)return;if(event.code==='Escape'){event.preventDefault();if(!event.repeat)pause(!paused);return;}if(event.code==='KeyR'){event.preventDefault();if(!event.repeat)recover();return;}if((event.code==='Space'||event.code==='Enter')&&(event.target as HTMLElement)?.closest?.('button,a,input,select'))return;if(keys[event.code]&&!paused){event.preventDefault();controls.hold('key-'+event.code,keys[event.code]);send();}});
 addEventListener('keyup',event=>{if(!race||!keys[event.code])return;event.preventDefault();controls.release('key-'+event.code);send();});
 addEventListener('blur',()=>pause(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true);});
+for(const type of ['touchend','touchcancel'])addEventListener(type,((event:TouchEvent)=>{if(!event.touches.length)resetInputs();}) as EventListener,true);
+addEventListener('orientationchange',()=>pause(true));
+addEventListener('pointermove',(event:PointerEvent)=>{if(event.pointerType==='mouse'&&event.buttons===0)resetInputs();},true);
+addEventListener('pointerdown',(event:PointerEvent)=>{if(event.isPrimary&&stickPointer!==undefined&&event.pointerId!==stickPointer)resetInputs();},true);
 addEventListener('pagehide',()=>{race?.dispose();victory?.pause();});

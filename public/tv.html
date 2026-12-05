@@ -36,6 +36,9 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 #soundHint { position: absolute; bottom: 1.2rem; left: 3.4rem; font-size: 0.9rem; color: #A9AEC8; }
 #credits { position: absolute; bottom: 0.4rem; left: 3.4rem; font-size: 0.65rem; }
 #kart.on { z-index: 20; }
+/* During a race the TV's own buttons and credits sit over the players' HUD: fade them out 3 s after the mouse stops. */
+body.kart-race .tv-fullscreen, body.kart-race .cp-tv-pause, body.kart-race #musicCredit, body.kart-race #menuMusicCredit { transition: opacity .35s; }
+body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart-idle .cp-tv-pause:not(:focus-visible), body.kart-race.kart-idle #musicCredit, body.kart-race.kart-idle #menuMusicCredit { opacity: 0; pointer-events: none; }
 
 /*POKER_CELEBRATION_CSS*/
 
@@ -140,9 +143,13 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 .lb .pts { font-size: 1.4rem; font-weight: 800; }
 .klogo,.ktitle,.kcard .n{font-family:"Arial Black","Space Grotesk",Arial,sans-serif}.ktitle{letter-spacing:.035em;text-transform:uppercase;-webkit-text-stroke:.06rem #122345;paint-order:stroke fill;text-shadow:.06rem .15rem 0 #244675,0 .3rem .6rem #0005}.ksteps span.on{box-shadow:inset 0 .12rem 0 #fff6b1,0 .18rem 0 #976110}@media(prefers-reduced-motion:reduce){#kmenu:before,.kcard,.kvotes i{animation:none!important;transition:none!important}}
 /*PARTY_THEME_CSS*/
+/*MENU_PREVIEWS_CSS*/
+/*VOLLEY_RESULTS_CSS*/
+/*CONTROLLER_FULLSCREEN_CSS*/
 </style>
 </head>
 <body class="tv-surface">
+<button class="tv-fullscreen" data-controller-fullscreen data-fullscreen-label aria-label="Enter fullscreen" aria-pressed="false" title="Hide browser controls · Esc to exit">⛶ Fullscreen</button>
 
 <div id="lobby" class="screen on">
   <div class="party-top">
@@ -172,7 +179,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 
 <div id="pokerSetup" class="screen">
   <div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Texas Hold’em · Table setup</div></div>
-  <div class="tv-table-setup"><div class="party-art" aria-hidden="true"><!--POKER_NIGHT--></div><div><div class="party-eyebrow">Make it your table</div><h1>Good friends.<br>Questionable bluffs.</h1><p class="party-copy" id="pkSetupHost"></p><div class="table-stakes" id="pkSetupStakes"></div><p class="muted" id="pkSetupPlayers"></p></div></div>
+  <div class="tv-table-setup"><div class="party-art" aria-hidden="true"><!--POKER_NIGHT--></div><div><div class="party-eyebrow">Make it your table</div><h1>Good friends.<br>Questionable bluffs.</h1><p class="party-copy" id="pkSetupHost"></p><div class="table-stakes" id="pkSetupStakes"></div><p class="muted" id="pkSetupPlayers" role="status"></p><div class="pk-setup-actions"><button id="pkSetupBack" type="button">Back</button><button id="pkSetupDeal" type="button">Deal the first hand</button></div></div></div>
 </div>
 <div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Bolleyvall · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
@@ -216,6 +223,8 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 <div id="status"></div>
 
 <script>
+/*MENU_PREVIEWS_JS*/
+/*VOLLEY_RESULTS_JS*/
 /*KART_ART*/
 
 (function () {
@@ -228,6 +237,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function show(id) {
+    if(!$(id).classList.contains('on'))CPMenuPreviews.stop();
     if (id !== 'poker') { stopCelebration(); if(CELE)CELE.key=''; }
     var s = document.querySelectorAll('.screen');
     for (var i = 0; i < s.length; i++) s[i].className = 'screen' + (s[i].id === id ? ' on' : '');
@@ -302,21 +312,22 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   // Starts after the first remote press.
   var musicWant = 'lobby', musicOn = false, musicTracks = {};
   var musicFade = null, musicCurrent = null;
-  var kartCelebrating = false, victoryRaceId = null, volleyMusicWasOn=false;
+  var kartCelebrating = false, victoryRaceId = null;
   function musicFor(s) {
+    if(s.paused){for(var name in musicTracks)musicTracks[name].pause();return;}
     var g = s && s.phase !== 'lobby' && s.g;
-    if(g && g.kind === 'volley'){if(musicOn)volleyMusicWasOn=true;music(false);$('musicCredit').style.display='none';$('menuMusicCredit').style.display='none';return;}
+    var volley=g && g.kind==='volley', volleyResults=s && s.phase==='final' && s.selected==='volley';
     if (!g || g.kind !== 'kart' || g.phase === 'menu' || (g.phase === 'race' && g.raceId !== victoryRaceId)) kartCelebrating = false;
     var kartResults = s && s.phase === 'final' && s.selected === 'kart' && s.results && s.results.length;
     var victory = kartResults || (g && g.kind === 'kart' && (g.phase === 'standings' || kartCelebrating));
-    var t = victory ? 'kart-victory' : g && g.kind === 'poker' ? 'airport-lounge' : 'lobby';
+    var t = volleyResults || volley && g.phase==='finished' ? 'volley-victory' : volley ? 'volley-match' : victory ? 'kart-victory' : g && g.kind === 'poker' ? 'airport-lounge' : 'lobby';
     $('musicCredit').style.display = victory ? 'block' : 'none';
     $('menuMusicCredit').style.display = t === 'lobby' ? 'block' : 'none';
     if (t !== musicWant) { musicWant = t; if (musicOn) music(true); }
-    if(volleyMusicWasOn){volleyMusicWasOn=false;music(true);}
   }
   function music(on) {
-    if(on && typeof S!=='undefined' && S && S.g && S.g.kind==='volley')return;
+    if(on&&S&&S.paused)return;
+    if(on&&document.hidden)return;
     // Key presses during a race must not restart menu music over the race score.
     if (on && typeof KART !== 'undefined' && KART.engine && musicWant !== 'kart-victory') return;
     if (!on) {
@@ -327,13 +338,13 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     }
     var el = musicTracks[musicWant];
     if (!el) {
-      try { el = musicTracks[musicWant] = new Audio((musicWant === 'airport-lounge' ? AUDIO_BASE : MUSIC_BASE) + (musicWant === 'lobby' ? 'main-menu' : musicWant) + '.mp3'); el.loop = true; el.volume = 0; } catch (e) { return; }
+      try { el = musicTracks[musicWant] = new Audio((musicWant === 'airport-lounge' ? AUDIO_BASE : MUSIC_BASE) + (musicWant === 'lobby' ? 'main-menu' : musicWant) + '.mp3'+(musicWant.indexOf('volley-')===0?'?ref=__KART_REF__':'')); el.loop = true; el.volume = 0; } catch (e) { return; }
     }
     if (musicOn && musicCurrent === el && !el.paused) return;
     if (musicFade !== null) clearInterval(musicFade);
     musicOn = true; musicCurrent = el;
     if (el.paused) { var pr = el.play(); if (pr && pr['catch']) pr['catch'](function () {}); }
-    var starts = {}, step = 0, target = musicWant === 'lobby' ? 0.28 : musicWant === 'airport-lounge' ? 0.22 : musicWant === 'kart-victory' ? 0.15 : 0.16;
+    var starts = {}, step = 0, target = musicWant === 'lobby' ? 0.28 : musicWant === 'airport-lounge' ? 0.22 : musicWant === 'kart-victory' ? 0.15 : musicWant.indexOf('volley-')===0 ? 0.25 : 0.16;
     for (var k in musicTracks) starts[k] = musicTracks[k].volume;
     musicFade = setInterval(function () {
       var ratio = Math.min(1, ++step / 18);
@@ -363,32 +374,42 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   };
 
   /* ---------- Connection ---------- */
+  var networkHealth=window.CPNetworkHealth?window.CPNetworkHealth():null;
+  var kartDirect=window.CPDirectKart?window.CPDirectKart.tv({signal:gameMsg,race:function(){return KART&&KART.raceId;},controlSession:function(id){var p=S&&S.players&&S.players.find(function(p){return p.id===id;});return p&&p.controlSession;},input:function(id,pad,race){if(!KART.engine||KART.raceId!==race||!S||!S.g||!S.g.racers||!S.g.racers.some(function(p){return p.id===id;}))return false;KART.engine.setInput(id,pad);return true;}}):null;
+  document.addEventListener('visibilitychange',function(){if(document.hidden){if(musicFade!==null)clearInterval(musicFade);musicFade=null;for(var name in musicTracks)musicTracks[name].pause();}else if(musicOn)music(true);});
+  window.addEventListener('pagehide',function(){music(false);if(kartDirect)kartDirect.stop();});
   function connect() {
     var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     ws = new WebSocket(proto + location.host + '/ws');
+    if(networkHealth)networkHealth.attach(ws);
     $('status').textContent = 'Connecting…';
-    ws.onopen = function () { retry = 500; $('status').textContent = ''; ws.send(JSON.stringify({ t: 'tv:hello', room: code || roomFromUrl() })); };
+    ws.onopen = function () { retry = 500; $('status').textContent = ''; ws.send(JSON.stringify({ t: 'tv:hello', room: code || roomFromUrl(), frames:1 })); };
     ws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      if(networkHealth)networkHealth.receive(m);
+      if(m.t==='rtc:signal'&&kartDirect)kartDirect.receive(m);
       if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
       if (m.t === 'tv:room') {
         code = m.code;
         testMessage({t:'cp:test-room',room:code});
-        if (window.history && history.replaceState) history.replaceState(null, '', embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code);
+        if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('code').textContent = code;
-        $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(location.protocol + '//' + location.host + '/play?room=' + code);
+        $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(location.protocol + '//' + location.host + '/play?room=' + code+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
+      else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
       else if (m.t === 'fx' && FX[m.n]) FX[m.n]();
-      else if (m.t === 'kin' && KART.engine) KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });
+      else if (m.t === 'kin' && KART.engine) {if(kartDirect)kartDirect.server(m);else KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });}
     };
-    ws.onclose = function () { $('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+    ws.onclose = function () { if(kartDirect)kartDirect.stop();$('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
   }
   function sendKey(k) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'tv:key', k: k })); }
 
   /* ---------- Screens ---------- */
+  var gamePause=window.CPGamePause?window.CPGamePause({tv:true,send:gameMsg,reset:function(){if(KART.engine&&S&&S.g&&S.g.racers)S.g.racers.forEach(function(p){KART.engine.setInput(p.id,{steer:0,gas:false,brake:false,drift:false,item:false});});}}):null;
   function render(s) {
     S = s;
+    if(gamePause)gamePause.update(s);
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
@@ -399,6 +420,8 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     else if (s.g && s.g.kind === 'volley') renderVolley(s.g);
     if (!(s.g && s.g.kind === 'kart')) stopKart();
     if (!(s.g && s.g.kind === 'volley')) stopVolley();
+    if(KART.engine)KART.engine.setPaused(!!s.paused);
+    if(!s.paused&&musicOn)music(true);
   }
 
   var volleyFrame=null;
@@ -410,18 +433,24 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function renderVolley(g){
     show('volley');
     if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Bolleyvall 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
-    volleyFrame.contentWindow.postMessage({t:'volley:state',g:g},location.origin);
+    volleyFrame.contentWindow.postMessage({t:'volley:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
-  window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);gameMsg({t:'tv:game',a:'volley:ready'});}});
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data?.t==='volley:audio')music(e.data.enabled===true);});
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);if(AC&&AC.state==='running')volleySound();gameMsg({t:'tv:game',a:'volley:ready'});}});
 
   /* ---------- Kario Mart (3D, loaded on demand from the public repo) ---------- */
   var KART_JS = '/game-assets/web-dist/kart.js?ref=__KART_REF__';
   var KART = { engine: null, raceId: null, loading: false, hud: null };
   function gameMsg(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   function kartMsg(html) { $('kartMsg').innerHTML = html; $('kartMsg').style.display = html ? 'flex' : 'none'; }
+  var kartIdleTimer = 0;
+  function kartPoke() { document.body.classList.remove('kart-idle'); clearTimeout(kartIdleTimer); kartIdleTimer = setTimeout(function () { document.body.classList.add('kart-idle'); }, 3000); }
+  ['mousemove', 'pointerdown', 'keydown'].forEach(function (type) { window.addEventListener(type, kartPoke, { passive: true }); });
   function stopKart() {
+    document.body.classList.remove('kart-race', 'kart-idle');
+    if(kartDirect)kartDirect.stop();
     if (KART.hud) { clearInterval(KART.hud); KART.hud = null; }
     $('kSound').style.display = 'none';
     if (KART.engine) { try { KART.engine.dispose(); } catch (e) {} KART.engine = null; music(true); }
@@ -486,8 +515,8 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     h += '</div></div>';
     var capChip = function () { var r = kName(g, g.captain); return '<span class="kcap"><i style="background:' + (r ? r.color : '#ffc83d') + '"></i>' + cap + '</span>'; };
     var cards = function (list, art, cls) {
-      var o = '<div class="kcards">';
-      for (var j = 0; j < list.length; j++) o += '<div class="kcard ' + (cls || '') + (j === g.cursor ? ' sel' : '') + '"><div class="art">' + art(list[j]) + '</div><div class="n">' + esc(list[j].name) + '</div><div class="d">' + esc(list[j].blurb || '') + '</div></div>';
+      var o = '<div class="kcards'+(g.step==='speed'?' speed-classes':'')+'">';
+      for (var j = 0; j < list.length; j++) o += '<div class="kcard ' + (cls || '') + (g.step!=='speed'&&j === g.cursor ? ' sel' : '') + '"'+(g.step==='speed'?' data-preview-game="'+list[j].id+'"':'')+'><div class="art">' + art(list[j]) + '</div><div class="n">' + esc(list[j].name) + '</div><div class="d">' + esc(list[j].blurb || '') + '</div></div>';
       return o + '</div><div class="kfoot">' + capChip() + 'picks, then confirms on their phone · or ◀ ▶ then <span class="okkey">OK</span> on the remote</div>';
     };
     if (g.phase === 'standings') {
@@ -501,7 +530,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     } else if (g.step === 'mode') {
       h += '<div class="ktitle">Choose a mode</div><div class="ksub">' + g.racers.length + ' racer' + (g.racers.length > 1 ? 's' : '') + (g.spectators.length ? ' · ' + g.spectators.length + ' watching' : '') + '</div>' + cards(L.modes, function (m) { return KA.mode(m.id); });
     } else if (g.step === 'speed') {
-      h += '<div class="ktitle">How fast?</div><div class="ksub">Faster karts, trickier corners</div>' + cards(L.speeds, function (m) { return KA.speed(m.id); });
+      h += '<div class="ktitle">Pick your pace</div><div class="ksub">Find your rhythm. Own the corners.</div>' + cards(L.speeds, function (m) { return KA.speed(m.id); });
     } else if (g.step === 'course') {
       h += kartVoteHtml(g, L, capChip);
     } else if (g.step === 'driver') {
@@ -525,9 +554,9 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       h += '<div class="kcard"><div class="art">' + KA.speed(sp.id) + '</div><div class="n">' + esc(sp.name) + '</div></div>';
       var cs = g.mode === 'cup' ? g.cup : [g.course];
       for (i = 0; i < cs.length; i++) { var c = kById(L.courses, cs[i]); h += '<div class="kcard course" style="width:' + (cs.length > 1 ? 12 : 19) + 'rem"><div class="art" style="height:' + (cs.length > 1 ? 7 : 12) + 'rem">' + KA.course(c) + '</div><div class="n" style="font-size:' + (cs.length > 1 ? 1.2 : 1.9) + 'rem">' + esc(c.name) + '</div></div>'; }
-      h += '</div><div class="ksub">Save a mushroom for the shortcut! Follow mushroom signs and dashed minimap routes.</div><div class="kfoot">' + capChip() + 'taps <b style="margin:0 0.4rem;color:#ffc83d">Start race!</b> on their phone</div>';
+      h += '</div><div class="kfoot">' + capChip() + 'taps <b style="margin:0 0.4rem;color:#ffc83d">Start race!</b> on their phone</div>';
     }
-    $('kmenu').innerHTML = h;
+    CPMenuPreviews.render($('kmenu'),h,g.step==='speed'?(L.speeds[g.cursor]||L.speeds[0]).id:null,g.step==='speed'&&g.phase==='menu');
     kartVoteSpin(g);
     if (KV.key && !KV.timer && g.reveal) { var wc = document.querySelector('#kmenu .kcard[data-c="' + g.reveal.winner + '"]'); if (wc) wc.classList.add('win'); }
   }
@@ -542,6 +571,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       return;
     }
     $('kmenu').style.display = 'none';
+    CPMenuPreviews.stop();
     if (KART.raceId === g.raceId) return;
     stopKart();
     KART.raceId = g.raceId;
@@ -561,6 +591,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       }
       music(false);
       var raceId = g.raceId;
+      document.body.classList.add('kart-race'); kartPoke();
       KART.engine = window.CouchKart.start($('kartView'), {
         players: g.racers, laps: g.laps, items: g.items, course: g.course, speed: g.speed, cpus: g.cpus, audioContext: ac() || undefined,
         onEvent: function (e) {
@@ -582,6 +613,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
           gameMsg({ t: 'tv:game', k: 'done', raceId: raceId, order: order });
         }
       });
+      KART.engine.setPaused(!!S.paused);
       KART.hud = setInterval(function () {
         if (KART.engine) gameMsg({ t: 'tv:game', k: 'hud', raceId: raceId, list: KART.engine.hudInfo() });
         var off = window.CouchKart && window.CouchKart.soundOn && !window.CouchKart.soundOn();
@@ -607,9 +639,9 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
       var g = s.games[i];
       var st = s.settings && s.settings[g.id];
       var gi = KA.info(g.id);
-      html += '<div class="tile' + (g.id === s.selected ? ' sel' : '') + '"><div class="pic">' + KA.game(g.id) + '</div><div class="t">' + esc(g.name) + '</div><div class="b muted">' + esc(gi.tag || g.blurb) + ' · ' + esc(gi.players || (g.min + '–' + g.max + ' players')) + '</div></div>';
+      html += '<div class="tile" data-preview-game="'+g.id+'"><div class="pic">' + KA.game(g.id) + '</div><div class="t">' + esc(g.name) + '</div><div class="b muted">' + esc(gi.tag || g.blurb) + ' · ' + esc(gi.players || (g.min + '–' + g.max + ' players')) + '</div></div>';
     }
-    $('tiles').innerHTML = html;
+    CPMenuPreviews.render($('tiles'),html,s.selected,true);
     html = '';
     for (i = 0; i < s.players.length; i++) {
       var p = s.players[i];
@@ -623,12 +655,13 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 
   function renderFinal(s) {
     show('final');
+    $('final').classList.toggle('volley-final',s.selected==='volley');
     var r = s.results || [], html = '', i;
     if(s.selected==='volley'){
       var mint=0,coral=0;
       for(i=0;i<r.length;i++){if(r[i].team===0)mint=r[i].score;else coral=r[i].score;}
-      $('winner').textContent=mint===coral?'Match ended':(mint>coral?'Mint':'Coral')+' wins!';
-      for(i=0;i<r.length;i++)html+='<div class="card lb">'+avatar(r[i])+'<span class="name">'+esc(r[i].name)+' <small class="muted">'+(r[i].team===0?'Mint':'Coral')+'</small></span><span class="pts">'+r[i].score+' <small>points</small></span></div>';
+      $('winner').textContent=mint===coral||r[0]?.match?.complete===false?'Match ended':(mint>coral?'Mint':'Coral')+' wins!';
+      html=CPVolleyResults.render(r);
       $('board').innerHTML=html;$('finalGame').textContent='Bolleyvall · Mint '+mint+' : '+coral+' Coral';return;
     }
     if (r.length && r[0].money) {
@@ -712,10 +745,29 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
   function renderPokerSetup(s) {
     loadCelebrations();
     show('pokerSetup');
-    var host = s.players.filter(function (p) { return p.isHost; })[0], st = s.settings.poker;
-    $('pkSetupHost').textContent = (host ? host.name : 'The host') + ' is choosing the stakes on their phone. Cards stay on your phones.';
-    $('pkSetupStakes').innerHTML = '<div><small>BUY-IN</small><b>' + money(st.buyIn) + '</b></div><div><small>BLINDS</small><b>' + esc(st.blinds) + '</b></div><div><small>REBUYS</small><b>' + (st.rebuys ? (st.rebuyLimit??2)+' per player' : 'Off') + '</b></div><div><small>COMPUTER OPPONENTS</small><b>'+(st.bots||0)+'</b></div>';
-    $('pkSetupPlayers').textContent = s.players.filter(function (p) { return p.connected; }).length + ' players ready · Play money';
+    var st=s.settings.poker,n=s.players.filter(function(p){return p.connected;}).length;
+    var game=s.games.filter(function(g){return g.id==='poker';})[0],lists=game&&game.options||{};
+    var specs=[['bots','Computer players'],['buyIn','Buy-in'],['blinds','Blinds'],['rebuys','Rebuys'],['rebuyLimit','Rebuys per player']];
+    var container=$('pkSetupStakes'),signature=JSON.stringify([n,lists]);
+    $('pkSetupHost').textContent='Choose here or on the host’s phone. Cards stay on your phones.';
+    if(container.getAttribute('data-options')!==signature){
+      var html='';
+      for(var i=0;i<specs.length;i++){
+        var key=specs[i][0],values=lists[key]||[st[key]??0];
+        html+='<label for="pkSetup-'+key+'"><small>'+specs[i][1]+'</small><select id="pkSetup-'+key+'" data-poker-setting="'+key+'">';
+        for(var j=0;j<values.length;j++){
+          var v=values[j];if(key==='bots'&&v>12-n)continue;
+          var text=key==='bots'?(v===0?'No computer players':v+' computer '+(v===1?'player':'players')):key==='buyIn'?money(v):key==='rebuys'?(v?'On':'Off'):String(v);
+          html+='<option value="'+esc(v)+'">'+esc(text)+'</option>';
+        }
+        html+='</select></label>';
+      }
+      container.innerHTML=html;container.setAttribute('data-options',signature);
+    }
+    var bots=Math.min(st.bots||0,Math.max(0,12-n));
+    for(var k=0;k<specs.length;k++){var setting=specs[k][0],field=$('pkSetup-'+setting);field.value=String(setting==='bots'?bots:st[setting]??0);field.disabled=setting==='rebuyLimit'&&!st.rebuys;}
+    $('pkSetupPlayers').textContent=n+' joined + '+bots+' computer = '+(n+bots)+' at the table · '+(n+bots<2?'Need at least 2 players':'30-second turns · Play money');
+    $('pkSetupDeal').disabled=n+bots<2;
   }
   function renderPoker(g) {
     show('poker');
@@ -758,13 +810,24 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
     if (tick) clearInterval(tick);
     if (turnSeat) {
       var ends = Date.now() + g.turnEndsIn;
-      var upd = function () { var el = $('pkTimer'); if (el) el.textContent = Math.max(0, Math.ceil((ends - Date.now()) / 1000)) + 's'; };
+      var upd = function () { var el = $('pkTimer'); if (el) el.textContent = Math.max(0, Math.ceil((S&&S.paused?g.turnEndsIn:ends-Date.now()) / 1000)) + 's'; };
       upd(); tick = setInterval(upd, 500);
     }
   }
 
   /* ---------- Remote ---------- */
+  $('pkSetupStakes').addEventListener('change',function(e){
+    var field=e.target,key=field.getAttribute('data-poker-setting');
+    if(!key||!S||S.phase!=='setup'||S.selected!=='poker')return;
+    var value=field.value;
+    gameMsg({t:'tv:setting',key:key,value:value==='true'?true:value==='false'?false:key==='blinds'?value:Number(value)});
+  });
+  $('pkSetupDeal').onclick=function(){sendKey('ok');};
+  $('pkSetupBack').onclick=function(){sendKey('back');};
   document.addEventListener('keydown', function (e) {
+    // Native selects/buttons must receive their own arrows, Space and Enter.
+    // Otherwise choosing a setting accidentally sends the global start command.
+    if(e.target&&/^(SELECT|OPTION|INPUT|BUTTON)$/.test(e.target.tagName))return;
     var k = e.keyCode, key = null;
     ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100);
     if (k === 13 || k === 32 || k === 179 || k === 415 || k === 10252) key = 'ok';

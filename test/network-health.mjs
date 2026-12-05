@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {page,lobby,players} from '../scripts/party-review-fixtures.mjs';
+for(const enabled of [false,true]){
+ const dom=new JSDOM('<body></body>',{url:'https://game.test/tv'+(enabled?'?debug=latency':''),runScripts:'outside-only'}),w=dom.window;let now=100,raf;const timers=new Map();w.requestAnimationFrame=fn=>{raf=fn;};w.setInterval=fn=>{timers.set(1,fn);return 1;};w.clearInterval=id=>timers.delete(id);Object.defineProperty(w.performance,'now',{value:()=>now});w.eval(fs.readFileSync('public/network-health.js','utf8'));
+ const health=w.CPNetworkHealth(),ws=new w.EventTarget(),sent=[];ws.readyState=1;ws.send=raw=>sent.push(JSON.parse(raw));health.attach(ws);
+ if(enabled){assert.equal(timers.size,1);timers.get(1)();assert.equal(sent[0].t,'net:ping');now=142;health.receive({t:'net:route',path:'database-relay'});health.receive({t:'net:pong',at:100});raf(1200);assert.match(w.document.body.textContent,/42 ms round trip.*Database relay/);w.document.querySelector('button').click();raf(1250);assert.match(w.document.body.textContent,/001250 ms/);ws.dispatchEvent(new w.Event('close'));assert.equal(timers.size,0);}else{assert.equal(timers.size,0);assert.equal(w.document.body.children.length,0);}dom.window.close();
+}
+for(const surface of ['tv','play']){const p=page(surface,'?debug=latency');try{assert.ok(p.w.document.querySelector('[aria-label="Connection diagnostics"]'));assert.deepEqual(p.errors,[]);const socket=p.sockets[0],g={kind:'volley',phase:'rally',score:[0,0],target:7,players:[{id:'p1',name:'Bryan',team:0,bot:false}]};if(surface==='tv')p.w.reviewRender({...lobby,phase:'game',g});else p.w.render({...lobby,phase:'game',g},{...players[0],g:{playing:true,team:0}});const frame=p.w.document.querySelector('#volley iframe');socket.onmessage({data:JSON.stringify({t:'volley:frame',g:{...g,time:2}})});assert.equal(p.w.document.querySelector('#volley iframe'),frame,'fast updates preserve live iframe and controls');assert.deepEqual(p.errors,[]);}finally{p.close();}}
+console.log('PASS optional full-route RTT, direct/relay label, comparison clock, reconnect cleanup and actual TV/phone compact-frame handlers');

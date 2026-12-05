@@ -46,9 +46,7 @@ var KA = (function () {
     return '<svg viewBox="0 0 100 100" width="100%" height="100%"><rect x="42" y="6" width="16" height="10" rx="3" fill="#4cc9f0" stroke="' + INK + '" stroke-width="4"/><circle cx="50" cy="56" r="36" fill="#fff" stroke="' + INK + '" stroke-width="5"/><circle cx="50" cy="56" r="28" fill="#e9f7ff"/><path d="M50 56 L50 32" stroke="#ff3b3b" stroke-width="5" stroke-linecap="round"/><path d="M50 56 L66 64" stroke="' + INK + '" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="56" r="5" fill="' + INK + '"/><path d="M76 22 L84 14" stroke="' + INK + '" stroke-width="5" stroke-linecap="round"/></svg>';
   }
   function speed(id) {
-    var n = id === 'chill' ? 1 : id === 'fast' ? 2 : 3, col = id === 'chill' ? '#5ee6c8' : id === 'fast' ? '#ffc83d' : '#ff5d5d', s = '';
-    for (var i = 0; i < n; i++) s += '<path d="M' + (22 + i * 20) + ' 22 L' + (48 + i * 20) + ' 50 L' + (22 + i * 20) + ' 78" fill="none" stroke="' + INK + '" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M' + (22 + i * 20) + ' 22 L' + (48 + i * 20) + ' 50 L' + (22 + i * 20) + ' 78" fill="none" stroke="' + col + '" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>';
-    return '<svg viewBox="0 0 100 100" width="100%" height="100%">' + s + '</svg>';
+    return CPSpeedPreview.art(id);
   }
   var uid = 0;
   function item(kind) {
@@ -74,9 +72,10 @@ var KA = (function () {
   }
   // Lobby pictures for each game (original art)
   function game(id) {
-    if (id === 'volley') return '<img alt="Beach volleyball court and players" src="__VOLLEY_ART__" style="width:100%;height:100%;object-fit:cover">';
-    if (id === 'poker') return '<img alt="Poker cards and chips" src="__POKER_NIGHT_ART__" style="width:100%;height:100%;object-fit:cover">';
-    return '<img alt="Mario, Luigi and Peach racing in their 3D karts" src="__KART_COVER_ART__" style="width:100%;height:100%;object-fit:cover">';
+    var cover=id==='volley'?'__VOLLEY_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
+    var alt=id==='volley'?'Beach volleyball court and players':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
+    var kind=id==='volley'?'volley':id==='poker'?'poker':'kart';
+    return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref=__MENU_REF__"></video></span>';
   }
   var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'} };
   return { item: item, driver: driver, mode: mode, speed: speed, course: course, bars: bars, game: game, info: function (id) { return GAMEINFO[id] || { tag: '', players: '' }; } };

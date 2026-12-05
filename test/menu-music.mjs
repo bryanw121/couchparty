@@ -13,7 +13,7 @@ class Audio{
  constructor(src){this.src=src;this.paused=true;this.volume=1;this.plays=0;this.currentTime=0;tracks.push(this);}
  play(){this.paused=false;this.plays++;return Promise.resolve();}pause(){this.paused=true;}
 }
-const context=vm.createContext({Audio,KART:{engine:null},MUSIC_BASE:'/game-assets/audio/',AUDIO_BASE:'https://example.test/',
+const context=vm.createContext({Audio,document:{hidden:false},KART:{engine:null},MUSIC_BASE:'/game-assets/audio/',AUDIO_BASE:'https://example.test/',
  $:()=>({style:{}}),setInterval:fn=>{timers.set(++timerId,fn);return timerId;},clearInterval:id=>timers.delete(id)});
 vm.runInContext(tv.slice(tv.indexOf('  var musicWant ='),tv.indexOf('  var FX =')),context);
 const tick=n=>{for(let i=0;i<n;i++)for(const fn of [...timers.values()])fn();};
