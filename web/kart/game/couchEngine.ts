@@ -382,6 +382,8 @@ export class CouchEngine {
         } else if (r.human && this.opts.autopilot) {
           if (!r.ai) r.ai = new AIController(this.track, r.state);
           input = r.ai.update(delta, states);
+          // Demo films may still press the item button for the computer driver.
+          if (this.items && this.phase === 'racing') consumeItemEdges(r.human,(down,aim)=>{if(down)this.items!.press(r.state.config.id,states,aim);else this.items!.release(r.state.config.id,states,aim);});
         } else if (r.human) {
           const timeout=this.opts.inputTimeoutMs??2000;
           if(timeout>0&&performance.now()-(r.human.lastInputAt??performance.now())>timeout){

@@ -5,7 +5,7 @@ import {page,lobby,players} from '../scripts/party-review-fixtures.mjs';
 import {assetType,menuVideoResponse,gameAsset} from '../src/assets.js';
 import {createHash} from 'node:crypto';
 const provenance=JSON.parse(fs.readFileSync('public/menu-previews/model-provenance.json'));
-for(const [file,expected] of Object.entries({...provenance.drivers,...provenance.inputs,...provenance.outputs})){
+for(const [file,expected] of Object.entries({...provenance.drivers,...provenance.inputs,...provenance.outputs,...provenance.gameplay})){
  assert.equal(createHash('sha256').update(fs.readFileSync(file)).digest('hex'),expected,'Re-render previews after model/art changes: '+file);
 }
 const games=[...lobby.games,{id:'volley',name:'Bolleyvall',min:1,max:4}];

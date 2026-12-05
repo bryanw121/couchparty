@@ -9,10 +9,12 @@
     "web/kart/game/driver-grips.json": "679a2e4ef3064a4006c5d52f12bfe3b6c4e7b0883dfc5ef62d62675695bc59f8"
   },
   "outputs": {
-    "public/menu-previews/kart-50.mp4": "4a5bc746ba77e27f23fb0dece7ca8f9fda0c68182220d804531bfeb232c3e6fa",
-    "public/menu-previews/kart-100.mp4": "7ef3e1c8bc1f05bcc7b5e80ce7c57b1e1063af8a201b200c1476798e55b74bc4",
-    "public/menu-previews/kart-150.mp4": "1371385f941483033ae0fca489ec7e3148007c42cb9bead13fe081ff0c7baa30",
     "public/menu-previews/kart.mp4": "68a331daca8e79cfd8176404e9f85e14a638ca4244c3a42632f2ac484613877b",
     "public/kart-cover.jpg": "e4777fa463ce10c5f3b6b942217e67ded5a7a8f19feb3223fc991a50b97cf123"
+  },
+  "gameplay": {
+    "public/menu-previews/kart-50.mp4": "0b1faeb2a80b831eaf8ddbbac4db002fb912bdd1d9e102c3e27bc72f97207e57",
+    "public/menu-previews/kart-100.mp4": "4228c02c8d704523ad8d6aa67c7d956b2c49255379faf97920ce15fa60e53b2d",
+    "public/menu-previews/kart-150.mp4": "5687316f89440c47382934ca5b37c833a54eabb47de66c26adcccf34ba9e31e0"
   }
 }

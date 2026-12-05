@@ -53,9 +53,20 @@ try{
   const label=document.createElement('div');label.textContent=count+'-PLAYER DEMO · AUTO-DRIVING';label.style.cssText='position:fixed;left:12px;top:12px;z-index:20;font:800 12px sans-serif;background:#14233ddd;color:white;padding:10px;border-radius:10px';document.body.appendChild(label);
   try{racePreview=new CouchEngine(view,{players:previewPlayers(count),course:COURSES[params.get('course')||'']?params.get('course')!:'meadow',cpus:false,laps:99,items:true,autopilot:true,quality:'high',music:false});racePreview.start();}catch(e){status.hidden=false;status.textContent='The race preview could not start on this device. '+String(e);}
  }
+ // Speed-class menu films: a full grid, computer-driven, at the chosen class, no HUD chrome.
+ function startFilm(){
+  viewingRace=true;removeEventListener('resize',resize);controls.dispose();rig.dispose();renderer.dispose();renderer.forceContextLoss();scene.clear();view.replaceChildren();document.querySelector('header')!.hidden=true;document.getElementById('controls')!.hidden=true;status.hidden=true;document.body.classList.add('film');
+  const sp=params.get('speed');const speed=sp==='chill'||sp==='turbo'?sp:'fast';const driver=params.get('driver')||'ace';
+  racePreview=new CouchEngine(view,{players:[{id:'film',name:'',color:'#ffd34e',driver}],course:COURSES[params.get('course')||'']?params.get('course')!:'meadow',cpus:true,laps:99,items:true,autopilot:true,quality:'high',music:false,speed,onEvent:e=>{log.push({t:performance.now(),...e});
+   // The demo driver never presses its item button; press it so the film shows throws.
+   if(e.type==='ready'&&e.racer==='film')setTimeout(()=>{racePreview?.setInput('film',{item:true});setTimeout(()=>racePreview?.setInput('film',{item:false}),160);},700+Math.random()*900);}});racePreview.start();
+  // A timeline of what the filmed kart does, so a script can cut the liveliest seconds.
+  const log:any[]=[];const w=window as any;w.filmLog=log;w.filmEngine=racePreview;
+  setInterval(()=>{const r=(racePreview as any)?.racers?.find((x:any)=>x.state.config.id==='film');if(!r)return;const s=r.state;log.push({t:performance.now(),type:'sample',air:s.airHeight||0,glide:!!s.isGliding,trick:s.trickRoll||0,drift:s.driftLevel||0,boost:s.boostTimer||0,spin:s.spinOutTimer||0,rank:s.rank,racing:(racePreview as any).phase==='racing'});},100);
+ }
  document.getElementById('race-preview')!.onclick=()=>startRacePreview(1);
  document.getElementById('split-preview')!.onclick=()=>startRacePreview(4);
  document.getElementById('duo-preview')!.onclick=()=>startRacePreview(2);
  function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}addEventListener('resize',resize);resize();if(['course','kart','character','item'].includes(params.get('collection')||''))collection.value=params.get('collection')!;choices(params.get('model')||undefined);
- let last=performance.now();function frame(now:number){if(viewingRace)return;const dt=Math.min(.05,(now-last)/1000);last=now;controls.update();if(heroHead)animateHeroDriver(heroHead,dt,Math.sin(now/1500)*.35,20,false);if(track){track.features.active=true;track.update(now/1000,dt);}style?.update(now/1000);renderer.render(scene,camera);requestAnimationFrame(frame);}if(params.get('view')==='race')startRacePreview(Math.max(1,Math.min(4,Number(params.get('players'))||1)));else requestAnimationFrame(frame);
+ let last=performance.now();function frame(now:number){if(viewingRace)return;const dt=Math.min(.05,(now-last)/1000);last=now;controls.update();if(heroHead)animateHeroDriver(heroHead,dt,Math.sin(now/1500)*.35,20,false);if(track){track.features.active=true;track.update(now/1000,dt);}style?.update(now/1000);renderer.render(scene,camera);requestAnimationFrame(frame);}if(params.get('view')==='film')startFilm();else if(params.get('view')==='race')startRacePreview(Math.max(1,Math.min(4,Number(params.get('players'))||1)));else requestAnimationFrame(frame);
 }catch(e){status.textContent='This device could not open the 3D studio. '+String(e);}
