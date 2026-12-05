@@ -19,7 +19,7 @@ import { ParticleSystem } from './particles';
 import { KartPhysicsEngine } from './kartPhysics';
 import { AIController } from './aiController';
 import { CameraController } from './camera';
-import { soundEngine } from './audio';
+import { soundEngine, voicePan } from './audio';
 import { ItemSystem, ItemEvent, ItemKind } from './items';
 import { courseById } from './tracks';
 import { sfx } from './sfx';
@@ -80,7 +80,7 @@ interface Racer {
   state: RacerState;
   handles: KartMeshHandles;
   ai?: AIController;
-  human?: PadEdges & { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
+  human?: PadEdges & { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; edge?: HTMLElement; lastWall?: number; whooshAt?: number; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
 }
 
 export class CouchEngine {
@@ -149,7 +149,7 @@ export class CouchEngine {
     };
     this.track.features.onEvent = (state, event) => {
       const r = this.humans.find(r => r.state === state); if (!r) return;
-      if(event==='touchdown'){if(state.config.audioLead!==false)soundEngine.playLanding();return;}
+      if(event==='touchdown'){soundEngine.playLanding(this.humans.length>1?.7:1);return;}
       const messages = { jump:'TAP DRIFT FOR A TRICK', glide:'GLIDER! STEER TO FLY', trick:'TRICK! LAND FOR BOOST', landing:'TRICK BOOST!', hazard:'WATCH THE OBSTACLES!' };
       this.say(r,messages[event],event==='hazard'?'#ff9c61':'#69f1ec',event==='glide'?2200:1300);
       if(event==='landing')soundEngine.playBoostSound();
@@ -180,6 +180,7 @@ export class CouchEngine {
     this.overlay.appendChild(this.banner);
 
     this.build();
+    soundEngine.setVoiceCount(this.humans.length);
     if(opts.cpus===false&&!opts.autopilot&&!opts.practice)for(const racer of this.humans)this.items?.grantMushrooms(racer.state.config.id,3);
     window.addEventListener('resize', this.onResize);
   }
@@ -192,7 +193,7 @@ export class CouchEngine {
       const driver = resolveDriver(p.driver, p.topper);
       const st = p.stats || driver;
       configs.push({
-        id: p.id, name: p.name, isPlayer: true, audioLead: i === 0,
+        id: p.id, name: p.name, isPlayer: true, audioLead: i === 0, audioVoice: i,
         color: driver.color, accentColor: '#ffffff', helmetColor: driver.color, visorColor: '#0f172a',
         number: i + 1, ...tune(st.spd, st.acc, st.hnd, mult), driftMultiplier: 1.35,
         topper: driver.topper,
@@ -241,10 +242,14 @@ export class CouchEngine {
         const ink = document.createElement('div');
         ink.style.cssText = 'position:absolute;pointer-events:none;opacity:0;overflow:hidden';
         this.overlay.appendChild(ink);
+        // Wall-hit flash: the edge of this player's view that struck scenery glows orange.
+        const edge = document.createElement('div');
+        edge.style.cssText = 'position:absolute;pointer-events:none;opacity:0';
+        this.overlay.appendChild(edge);
         const banner = document.createElement('div');
         banner.style.cssText = 'position:absolute;pointer-events:none;text-align:center;font:italic 900 64px/1 "Space Grotesk",Inter,sans-serif;color:#fff;-webkit-text-stroke:5px #1b1b3a;paint-order:stroke fill;opacity:0;white-space:nowrap';
         this.overlay.appendChild(banner);
-        r.human = { idx: this.humans.length, cam: new CameraController(1), lastInputAt:performance.now(),pad: { steer: 0, gas: false, brake: false, drift: false, item: false }, itemWas: false, gasAt: -1, hud, map, banner, ink, finishedShown: false };
+        r.human = { idx: this.humans.length, cam: new CameraController(1), lastInputAt:performance.now(),pad: { steer: 0, gas: false, brake: false, drift: false, item: false }, itemWas: false, gasAt: -1, hud, map, banner, ink, edge, finishedShown: false };
         this.humans.push(r);
       } else {
         r.ai = new AIController(this.track, state);
@@ -330,13 +335,13 @@ export class CouchEngine {
       const v = vs[i];
       r.human!.cam.onResize(v.w, v.h);
       Object.assign(r.human!.hud.style, { left: v.x + 'px', top: H - v.y - v.h + 'px', width: v.w + 'px', height: v.h + 'px' });
-      // Mini map: lower left, above the name tag
+      // Mini map: lower right (place moved up beside the lap), so the left column isn't stacked three deep
       const size = Math.round(Math.min(v.h * 0.36, v.w * 0.2, 210));
       const pad = Math.round(Math.min(v.w, v.h) * 0.03);
-      const nameTag = this.humans.length > 1 ? 68 : 88;
       Object.assign(r.human!.ink.style, { left: v.x + 'px', top: H - v.y - v.h + 'px', width: v.w + 'px', height: v.h + 'px' });
+      Object.assign(r.human!.edge.style, { left: v.x + 'px', top: H - v.y - v.h + 'px', width: v.w + 'px', height: v.h + 'px' });
       Object.assign(r.human!.banner.style, { left: v.x + 'px', width: v.w + 'px', top: H - v.y - v.h + v.h * 0.26 + 'px', fontSize: Math.round(Math.min(v.h * 0.13, 72)) + 'px' });
-      Object.assign(r.human!.map.style, { width: size + 'px', height: size + 'px', left: v.x + pad + 'px', top: H - v.y - size - pad - nameTag + 'px' });
+      Object.assign(r.human!.map.style, { width: size + 'px', height: size + 'px', left: v.x + v.w - size - pad + 'px', top: H - v.y - size - pad + 'px' });
     });
     if (vs[3] && this.humans.length === 3) this.overview.onResize(vs[3].w, vs[3].h);
     this.banner.style.fontSize = (this.humans.length > 2 ? 80 : 120) + 'px';
@@ -404,7 +409,7 @@ export class CouchEngine {
         if (r.state.currentLap !== lapBefore && r.state.currentLap <= this.laps) {
           this.opts.onEvent?.({ type: 'lap', racer: r.state.config.id, lap: r.state.currentLap, final: r.state.currentLap === this.laps });
           if (r.human) this.say(r, r.state.currentLap === this.laps ? 'FINAL LAP!' : 'LAP ' + r.state.currentLap, r.state.currentLap === this.laps ? '#ffc83d' : '#ffffff', 1500);
-          if (r.human && r.state.currentLap === this.laps && !this.finalLapMusic) { this.finalLapMusic = true; this.music?.finalLap(); }
+          if (r.human && r.state.currentLap === this.laps && !this.finalLapMusic) { this.finalLapMusic = true; soundEngine.duckMusic(0.4, 0.7); this.music?.finalLap(); }
         }
         if (r.state.currentLap > this.laps) {
           r.state.isFinished = true;
@@ -415,6 +420,7 @@ export class CouchEngine {
             this.opts.onEvent?.({ type: 'finish', racer: r.state.config.id, rank: r.state.finishRank });
             this.say(r, r.state.finishRank === 1 ? '1ST PLACE!' : 'FINISH!', r.state.finishRank === 1 ? '#ffc83d' : '#ffffff', 2200);
             this.voice(r,r.state.finishRank===1?'win':'finish');
+            soundEngine.duckMusic(0.5, 1.2);
             soundEngine.playFinishFanfare();
             if(this.trial?.finish(r.state))this.say(r,this.trial.saved?'NEW RECORD SAVED!':'NEW BEST THIS SESSION!', '#69f1ec',3000);
           }
@@ -475,7 +481,7 @@ export class CouchEngine {
             r.state.boostMultiplier = Math.max(r.state.boostMultiplier, 1.45);
             r.state.speed = Math.max(r.state.speed, r.state.config.topSpeed * 1.15);
             this.padCooldown.set(r.state.config.id, 0.8);
-            if (r.human && r.state.config.audioLead) soundEngine.playBoostSound();
+            if (r.human) soundEngine.playBoostSound();
             break;
           }
         }
@@ -810,6 +816,19 @@ export class CouchEngine {
     ], { duration: ms, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'forwards' });
   }
   private emit(e: any) { this.opts.onEvent?.(e); }
+  private flashWall(r: Racer, hit: { power: number; normalX: number; normalZ: number }) {
+    const h = r.human!, el = h.edge, heading = r.state.rotation.y;
+    if (!el) return;
+    // Direction to the wall in the kart's frame: ahead, or off to the screen's left/right.
+    const wx = -hit.normalX, wz = -hit.normalZ;
+    const ahead = wx * Math.sin(heading) + wz * Math.cos(heading), right = -wx * Math.cos(heading) + wz * Math.sin(heading);
+    const side = ahead > 0.7 ? 'front' : right > 0 ? 'right' : 'left';
+    const glow = 'rgba(255,140,40,' + (0.45 + 0.4 * hit.power).toFixed(2) + ')';
+    el.style.background = side === 'front' ? 'radial-gradient(ellipse at center, transparent 55%, ' + glow + ')' : 'linear-gradient(' + (side === 'right' ? 'to left' : 'to right') + ', ' + glow + ', transparent 28%)';
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out' });
+    if (!reduced) h.cam.shake?.(0.25 + 0.5 * hit.power);
+  }
   private detectMoments() {
     for (const r of this.humans) {
       const h = r.human!, s = r.state, id = s.config.id;
@@ -818,6 +837,15 @@ export class CouchEngine {
       h.rankCalm = (h.rankCalm || 0) - 1;
       if (h.lastRank !== undefined && s.rank < h.lastRank && h.rankCalm <= 0) { sfx.overtake(); this.voice(r,'overtake'); this.say(r, s.rank === 1 ? 'TAKE THE LEAD!' : 'OVERTAKE!', '#5ee6c8'); this.emit({ type: 'overtake', racer: id, rank: s.rank }); h.rankCalm = 45; }
       h.lastRank = s.rank;
+      // scenery hits: phone buzz, TV edge flash, small camera shake
+      if (s.wallHit && s.wallHit.at !== h.lastWall) { h.lastWall = s.wallHit.at; this.emit({ type: 'wall', racer: id, level: 1 + Math.round(s.wallHit.power * 2) }); this.flashWall(r, s.wallHit); }
+      // AI karts rushing past are heard on your side of the TV
+      const now = performance.now();
+      if (!h.whooshAt || now - h.whooshAt > 1400) for (const o of this.racers) {
+        if (o.human || o.state.isFinished) continue;
+        const dx = o.state.position.x - s.position.x, dz = o.state.position.z - s.position.z;
+        if (dx * dx + dz * dz < 25 && Math.abs(o.state.speed - s.speed) > 6) { h.whooshAt = now; sfx.whoosh(voicePan(h.idx, this.humans.length)); break; }
+      }
       // bumps
       if (s.bumpedAt && s.bumpedAt !== h.lastBump) { h.lastBump = s.bumpedAt; this.emit({ type: 'bump', racer: id }); }
       // drift boost level released

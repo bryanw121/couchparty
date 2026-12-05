@@ -16,7 +16,8 @@ export interface RacerConfig {
   handling: number;
   driftMultiplier: number;
   aiAggression?: number;
-  audioLead?: boolean; // the one racer whose engine hum plays (couch mode has several humans)
+  audioLead?: boolean; // first human: owns shared cues (countdown, voice lines)
+  audioVoice?: number; // which per-kart motor voice this human drives (0..3)
   topper?: string;
   weight?: number; // 1 light .. 3 heavy: heavier karts shove lighter ones // character headwear: ears, crown, cap, horns, bow
 }
@@ -32,6 +33,8 @@ export interface RacerState {
   slideAngle?: number;
   bumpX?: number; bumpZ?: number; // sideways shove from a bump, decays quickly
   bumpedAt?: number;
+  scrapeAt?: number;
+  wallHit?: { at: number; power: number; normalX: number; normalZ: number }; // last scenery impact, for sound, buzz and TV flash
   hopT?: number;
   airHeight?: number;
   isGliding?: boolean;

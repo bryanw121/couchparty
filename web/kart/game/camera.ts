@@ -32,7 +32,11 @@ export class CameraController {
     return this.currentView;
   }
 
+  // Short jolt when the kart hits scenery; undone before the next frame's follow.
+  private shakeT = 0; private shakeAmp = 0; private shakeOffset = new THREE.Vector3();
+  public shake(amount: number) { this.shakeAmp = Math.max(this.shakeAmp, Math.min(0.8, amount)); this.shakeT = 0.22; }
   public update(playerState: RacerState, delta: number) {
+    this.camera.position.sub(this.shakeOffset); this.shakeOffset.set(0, 0, 0);
     if(this.followHeading === null)this.followHeading = playerState.rotation.y;
     // The body can spin independently without orbiting the player's camera.
     if(playerState.spinOutTimer <= 0){
@@ -125,6 +129,13 @@ export class CameraController {
       if(firstFrame)this.camera.position.copy(this.targetPosition);
       else this.camera.position.lerp(this.targetPosition, response(6,delta));
       this.camera.lookAt(kartPos);
+    }
+    if (this.shakeT > 0) {
+      this.shakeT = Math.max(0, this.shakeT - delta);
+      const a = this.shakeAmp * (this.shakeT / 0.22);
+      this.shakeOffset.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a * 0.6, (Math.random() - 0.5) * a);
+      this.camera.position.add(this.shakeOffset);
+      if (this.shakeT === 0) this.shakeAmp = 0;
     }
     this.framedView = this.currentView;
   }

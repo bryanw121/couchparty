@@ -56,7 +56,7 @@ export class KartPhysicsEngine {
         state.rotation.roll = 0;
       }
       state.position.y = (this.track.getDrivingElevation?.(state.position.x,state.position.z)??closest.point.y) + .1 + (state.airHeight || 0);
-      if(state.config.isPlayer&&state.config.audioLead!==false){soundEngine.updateEngine(state.speed/state.config.topSpeed,false,false);soundEngine.updateDriftScreech(false,0,0);soundEngine.updateRoadSound(0,'road');}
+      if(state.config.isPlayer){const v=state.config.audioVoice??0;soundEngine.updateEngine(state.speed/state.config.topSpeed,false,false,v);soundEngine.updateDriftScreech(false,0,0,v);soundEngine.updateRoadSound(0,'road',v);}
       this.syncMesh(state, meshHandles, delta);
       return;
     }
@@ -306,8 +306,7 @@ export class KartPhysicsEngine {
     // 8. Kart-to-Kart Collisions
     this.handleKartCollisions(state, allRacers);
     if(this.track.solids?.resolve(state.position,previousPosition)){
-      state.speed*=Math.exp(-6*delta);
-      state.bumpX=state.bumpZ=0;
+      this.bounceOffScenery(state,heading);
     }
 
     // 9. Particle emissions for boost & exhaust
@@ -323,17 +322,43 @@ export class KartPhysicsEngine {
     // 11. Sync Visual 3D Mesh
     this.syncMesh(state, meshHandles, delta);
 
-    // 12. Audio Updates (for the lead player only, so several humans don't fight over the engine sound)
+    // 12. Audio: every human kart has its own motor voice, panned to their side of the TV
     if (state.config.isPlayer && !state.isFinished && state.speed < -2) sfx.reverse();
-    if (state.config.isPlayer && state.config.audioLead !== false) {
-      if (state.isFinished) { soundEngine.stopEngine(); return; }
+    if (state.config.isPlayer) {
+      const voice = state.config.audioVoice ?? 0;
+      if (state.isFinished) { soundEngine.stopEngine(voice); return; }
       soundEngine.updateEngine(
         state.speed / config.topSpeed,
         input.throttle,
-        state.boostTimer > 0
+        state.boostTimer > 0,
+        voice
       );
-      soundEngine.updateDriftScreech(state.isDrifting, state.driftLevel, state.speed);
-      soundEngine.updateRoadSound(state.speed,!isGrounded?'air':isOffTrack||onDirt?'rough':'road');
+      soundEngine.updateDriftScreech(state.isDrifting, state.driftLevel, state.speed, voice);
+      soundEngine.updateRoadSound(state.speed,!isGrounded?'air':isOffTrack||onDirt?'rough':'road', voice);
+    }
+  }
+
+  // Scenery is solid: kill the speed going into it (head-on stops, a glancing
+  // scrape keeps most of it), push the kart back a little, and record the hit
+  // so the TV, phone and speakers can react.
+  private bounceOffScenery(state: RacerState, heading: number) {
+    const hit = this.track.solids?.lastHit;
+    state.bumpX = state.bumpZ = 0;
+    if (!hit) { state.speed *= 0.9; return; }
+    const into = -(Math.sin(heading) * hit.normalX + Math.cos(heading) * hit.normalZ) * Math.sign(state.speed || 1);
+    if (into <= 0) return; // moving away already
+    const impact = Math.abs(state.speed) * into;
+    if (impact <= 3 && Math.abs(state.speed) > 8 && state.config.isPlayer && !state.isFinished) {
+      const now = performance.now();
+      if (!state.scrapeAt || now - state.scrapeAt > 120) { state.scrapeAt = now; sfx.scrape(Math.abs(state.speed) / 43); }
+    }
+    state.speed *= 1 - 0.9 * into;
+    state.bumpX = hit.normalX * Math.min(10, impact * 0.35);
+    state.bumpZ = hit.normalZ * Math.min(10, impact * 0.35);
+    const now = performance.now();
+    if (impact > 3 && (!state.wallHit || now - state.wallHit.at > 250)) {
+      state.wallHit = { at: now, power: Math.min(1, impact / 30), normalX: hit.normalX, normalZ: hit.normalZ };
+      if (state.config.isPlayer && !state.isFinished) sfx.wall(state.wallHit.power);
     }
   }
 
