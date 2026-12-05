@@ -1,9 +1,10 @@
 /* Approved equal-button diamond. Shared by party and same-device controls. */
 .round-controller{--control-shell:#49417a;--control-text:#f5f3ff;background:radial-gradient(ellipse at 24% 40%,#ffffff0b,transparent 65%),var(--control-shell);color:var(--control-text);font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;gap:8px;min-height:0}
 .round-controller .cp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;flex-shrink:0}
+.round-controller .cp-head{position:relative}.round-controller .cp-wrong-way{position:absolute;left:0;top:calc(100% + 4px);z-index:2;padding:5px 9px;border-radius:8px;background:#ffd34e;color:#702623;border:2px solid #fff2bd;font:900 12px/1.2 Arial,sans-serif;pointer-events:none}.round-controller .cp-wrong-way[hidden]{display:none}
 .round-controller .cp-brand{font-size:16px;font-style:italic;font-weight:900;letter-spacing:-.6px}
 .round-controller .cp-player{font-size:12px;font-weight:800;letter-spacing:.7px}
-.round-controller .cp-controls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);gap:12px}
+.round-controller .cp-controls{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,48fr) minmax(0,52fr);gap:12px}
 .round-controller .cp-stick{position:relative;min-width:0;min-height:0;background:transparent;border:0;border-radius:28px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;padding:0}
 .round-controller .cp-base{position:absolute;left:50%;top:50%;width:min(96%,245px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 35% 25%,#756b96,#2c2548 75%);box-shadow:0 5px 8px #17102b55;pointer-events:none}
 .round-controller .cp-base:before{content:'';position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 48% 43%,#51486c 20%,#29233f 61%,#827697 63%,#40375e 68%)}
@@ -23,6 +24,13 @@
 .round-controller .cp-key.on,.round-controller .cp-key[data-held=true]{box-shadow:0 1px 0 var(--key-edge),0 3px 7px #18112b6b,inset 0 4px 8px #0002;filter:brightness(1.14);translate:0 4px}
 .round-controller .cp-item.has{outline:2px solid #ffe296;outline-offset:3px}
 .round-controller .cp-item.rolling .cp-letter{opacity:.4}
+/* A larger regular diamond, anchored to the right edge instead of the middle of a wide panel. */
+.round-controller .cp-key{--pad-size:min(calc(100cqw - 4px),calc(100cqh - 12px));width:max(44px,calc(var(--pad-size)*.4));left:calc(100% - 2px - var(--pad-size)*.5);top:50%}
+.round-controller .cp-drive{left:calc(100% - 2px - var(--pad-size)*.2)}
+.round-controller .cp-item{left:calc(100% - 2px - var(--pad-size)*.8)}
+.round-controller .cp-drift{top:calc(50% - var(--pad-size)*.3)}
+.round-controller .cp-brake{top:calc(50% + var(--pad-size)*.3)}
+.round-controller .cp-reserve{position:absolute;right:-4px;bottom:0;width:30px;height:30px;padding:2px;border-radius:9px;background:#272341;border:2px solid #ffe296;color:white;font:800 18px system-ui;display:grid;place-items:center}.round-controller .cp-reserve[hidden]{display:none}.round-controller .cp-reserve img,.round-controller .cp-reserve svg{width:100%;height:100%}
 .round-controller .controller-meta{display:none!important}
 .round-controller button:focus-visible,.round-controller [role=slider]:focus-visible{outline:3px solid #ffe296;outline-offset:4px}
 #kart.on{position:fixed;inset:0;padding:max(10px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:#49417a;z-index:5}
@@ -30,3 +38,30 @@
 #kGrid .cp-player b{display:inline-block;background:#2b2748;border-radius:7px;padding:5px 7px;margin-right:7px;color:#f9e6ab}
 @media(orientation:portrait){.round-controller .cp-controls{gap:8px}.round-controller .cp-brand{font-size:14px}}
 @media(max-height:420px){#kart.on{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}.round-controller{gap:4px}}
+/* Every open patch belongs to either steering or one action; no narrow dead gaps. */
+.round-controller .cp-controls{gap:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.round-controller .cp-stick{border-radius:0}
+.round-controller .cp-key{width:max(48px,calc(var(--pad-size)*.42))}
+.round-controller .cp-head{flex-wrap:wrap;gap:6px}
+/* In a race: place and lap replace the title, Y shows the item you hold, wrong way turns the bar amber. */
+.round-controller .cp-standing{display:flex;align-items:baseline;gap:12px;font-style:italic;font-weight:900;line-height:1}.round-controller .cp-standing[hidden]{display:none}
+.round-controller .cp-standing b{font-size:30px;color:#ffd34e;letter-spacing:-.5px}.round-controller .cp-standing span{font-size:16px}
+.round-controller .cp-head.wrong{background:#ffc23d;border-radius:12px;margin:-4px -8px 0;padding:2px 8px}
+.round-controller .cp-head.wrong .cp-brand,.round-controller .cp-head.wrong .cp-standing{display:none}.round-controller .cp-head.wrong .cp-player{visibility:hidden}
+.round-controller .cp-head .cp-wrong-way:not([hidden]){position:static;display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;color:#702623;font:italic 900 20px/1 Arial,sans-serif}
+.round-controller .cp-wrong-way svg{width:26px;height:26px}
+.round-controller .cp-art{display:none;width:46%;aspect-ratio:1}.round-controller .cp-art svg,.round-controller .cp-art img{width:100%;height:100%;display:block}
+.round-controller .cp-item.has{--key-fill:#ffe9a3;--key-light:#fff8dc;--key-edge:#b08a2a;outline:3px solid #ffd34e}
+.round-controller .cp-item.has .cp-letter{display:none}.round-controller .cp-item.has .cp-art{display:block}
+.round-controller .cp-count{position:absolute;right:-4px;top:2px;padding:2px 7px;border-radius:9px;background:#272341;border:2px solid #ffd34e;color:#fff;font:800 14px Arial,sans-serif}.round-controller .cp-count[hidden]{display:none}
+body.kart-racing #roomRoster{display:none!important}
+@media(orientation:portrait){.round-controller .cp-standing b{font-size:24px}.round-controller .cp-standing span{font-size:13px}}
+/* Tilt mode: same controller, the stick turns into a wheel that follows the phone. */
+.round-controller .cp-controls{position:relative}
+.round-controller .cp-wheel{display:none;position:absolute;left:50%;top:50%;width:min(92%,230px);transform:translate(-50%,-50%);flex-direction:column;align-items:center;gap:8px;color:#dcdbe6;pointer-events:none}
+.round-controller .cp-wheel svg{width:100%;aspect-ratio:1;transition:transform 60ms linear}
+.round-controller .cp-wheel span{font:800 12px Arial,sans-serif;letter-spacing:.1em;color:#cfc9ea}
+.round-controller.tiltmode .cp-base{display:none}.round-controller.tiltmode .cp-wheel{display:flex}.round-controller.tiltmode .cp-stick{pointer-events:none}
+.round-controller .cp-recenter{display:none;position:absolute;left:0;bottom:0;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#261f43;color:#f3d9a0;font:800 14px Arial,sans-serif}
+.round-controller.tiltmode .cp-recenter{display:block}
+@media(prefers-reduced-motion:reduce){.round-controller .cp-wheel svg{transition:none}}

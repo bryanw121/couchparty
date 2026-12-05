@@ -344,15 +344,17 @@ Mario on Mushroom Village; it creates no shared room and writes no Time Trial re
 camera view for judging the benchmark. `/kart-art?collection=course&model=meadow&feature=market` focuses
 the authored shop district. Offline Blender asset studies remain labeled separately from gameplay views.
 
-Each course now has an interactive mushroom route (`shortcutAdventure.ts`): Garden Dash has a boost-opened
-garden gate; Tideway alternates dry and flooded sand; Crystal Cut has slippery ice and snowdrifts that boosts
-flatten briefly; Metro Express opens on a 9-second signal cycle and boosts override a red gate for 6 seconds.
-The rough sections cost time without a boost, and other racers can follow through a gate someone opens.
+Each course has an interactive shortcut (`shortcutAdventure.ts`): Garden Dash and Metro Express are
+always open, with rough ground that makes the cut slower than the main road without a boost. A Mushroom
+or an earned, charged mini-turbo can make the cut worthwhile. Their entrance arches have no gate leaves
+or collision barrier. Tideway alternates dry and flooded sand; Crystal Cut has slippery ice and snowdrifts
+that boosts flatten briefly.
 Mushroom signs mark the approach; dashed minimap lines show the routes and their current state.
 Time Trial starts each racer with **3 mushrooms for the entire run**, with no random boxes or coin pickups.
-New records use a v2 storage key so the changed course rules do not compete with old ghost times; old records
-remain stored under their old keys. `npm run test:kart-shortcuts` drives every cut with real physics and an actual
-Mushroom, checks progress/road clearance, timed gates/tides/snow, and exact three-charge consumption.
+Garden Dash and Metro Express use v3 Time Trial keys for the open-route rules; the other courses retain v2.
+Old records remain stored under their old keys. `npm run test:kart-shortcuts` drives every cut with real physics
+and an actual Mushroom, compares open rough cuts with the main road and a charged drift boost, and checks
+progress, entrance clearance, tides, snow and exact three-charge consumption.
 Open `/kart-art?collection=course&model=meadow&feature=shortcut` to inspect the new route in the game renderer.
 
 The full art pass uses Blender-remeshed character surfaces in `sculpt-assets.json`, swept kart bodywork,

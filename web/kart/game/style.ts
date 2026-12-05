@@ -236,6 +236,7 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
   const glbTrees: Array<{ pos: THREE.Vector3; scale: number; rotY: number; fallback: THREE.Object3D }> = [];
   for (const p of pines) {
     track.sceneryGroup.remove(p);
+    track.solids.removeTree(p); // its trunk collider leaves with it, or it stays as an invisible wall
     if (nearRoad(p.position.x, p.position.z)) continue; // keep the racing line clear
     const scale = p.scale.x * (0.75 + Math.random() * 0.35);
     const rotY = Math.random() * Math.PI;
@@ -243,6 +244,9 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
     t.position.copy(p.position);
     t.rotation.y = rotY;
     track.sceneryGroup.add(t);
+    t.updateMatrixWorld(true);
+    const trunk = t.children.find((c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry.type === 'CylinderGeometry');
+    if (trunk) track.solids.add(trunk);
     glbTrees.push({ pos: p.position.clone(), scale, rotY, fallback: t });
   }
   if (track.trackMesh) {
@@ -281,7 +285,7 @@ export function applyCartoonStyle(scene: THREE.Scene, track: TrackSystem): { pad
   addCourseScenery(track);
   addTrackDress(track);
   addSceneryContactShadows(track);
-  upgradeCourseWithBlenderGlbs(track.sceneryGroup, track.course.id, glbTrees, track.trackPoints, track.roadWidth);
+  upgradeCourseWithBlenderGlbs(track.sceneryGroup, track.course.id, glbTrees, track.trackPoints, track.roadWidth, track.solids);
   toonify(scene, toonGradient());
 
   return {

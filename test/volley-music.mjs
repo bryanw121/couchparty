@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createVolleyMusic} from '../web/volley-music.js';
+import {assetType} from '../src/assets.js';
+import {page,lobby} from '../scripts/party-review-fixtures.mjs';
+import {createMatch,snapshot} from '../src/games/volley-sim.js';
+const instances=[];
+class Audio{paused=true;calls=0;constructor(src){this.src=src;instances.push(this);}play(){this.paused=false;this.calls++;return Promise.resolve();}pause(){this.paused=true;}removeAttribute(){this.src='';}load(){}}
+const music=createVolleyMusic('abc123',Audio);music.setPhase('rally');assert.equal(instances.length,0,'gesture required');music.setEnabled(true);assert.equal(instances.length,1);const match=instances[0];assert.match(match.src,/volley-match\.mp3\?ref=abc123/);assert.equal(match.loop,true);for(let i=0;i<100;i++)music.setPhase('rally');assert.equal(match.calls,1,'snapshots do not restart music');music.setPhase('point');assert.equal(match.volume,.15);music.setHidden(true);assert.equal(match.paused,true);music.setHidden(false);assert.equal(match.paused,false);music.setEnabled(false);assert.equal(match.paused,true);music.setPhase('finished');assert.equal(instances.length,1,'muting does not create/play victory');music.setEnabled(true);assert.equal(instances.length,2);assert.equal(match.paused,true);assert.match(instances[1].src,/volley-victory/);music.setPhase('menu');assert.ok(instances.every(a=>a.paused));music.dispose();music.setEnabled(true);assert.ok(instances.every(a=>a.paused));
+for(const name of ['match','victory']){const path='audio/volley-'+name+'.mp3';assert.equal(assetType(path),'audio/mpeg');assert.ok(fs.statSync(path).size>100000);}
+const p=page('tv');try{const audios=[];p.w.Audio=class extends Audio{constructor(src){super(src);audios.push(this);}};const render=s=>p.w.reviewRender(s);p.w.document.dispatchEvent(new p.w.Event('click'));render({...lobby,selected:'volley',phase:'game',g:snapshot(createMatch())});const a=audios.find(a=>a.src.includes('volley-match'));assert.ok(a&&!a.paused,'TV host plays match music without relying on iframe activation');render({...lobby,selected:'volley',phase:'final',results:[]});assert.ok(audios.some(a=>a.src.includes('volley-victory')&&!a.paused));assert.deepEqual(p.errors,[]);}finally{p.close();}
+console.log('PASS audio unlock, one player/no restart, ducking, mute/background/disposal, pinned assets and actual TV match-to-victory selection');

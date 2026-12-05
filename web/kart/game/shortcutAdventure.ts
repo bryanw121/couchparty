@@ -5,12 +5,12 @@ import type {TrackSystem} from './track';
 import type {RacerState} from '../types';
 
 export const SHORTCUT_THEMES={
-  meadow:{name:'Garden Dash',hint:'MUSHROOM THROUGH THE GATE',color:0x64bd78,surface:0xd9b67b},
-  sunset:{name:'Tideway',hint:'LOW TIDE OR MUSHROOM',color:0x3ed3d6,surface:0xe8c88e},
-  frosty:{name:'Crystal Cut',hint:'MUSHROOM THROUGH DEEP SNOW',color:0x88ddf3,surface:0xc4edfa},
-  neon:{name:'Metro Express',hint:'GREEN GATE OR MUSHROOM',color:0xd478f2,surface:0x645fae},
+  meadow:{name:'Garden Dash',color:0x64bd78,surface:0xd9b67b},
+  sunset:{name:'Tideway',color:0x3ed3d6,surface:0xe8c88e},
+  frosty:{name:'Crystal Cut',color:0x88ddf3,surface:0xc4edfa},
+  neon:{name:'Metro Express',color:0xd478f2,surface:0x645fae},
 } as const;
-export type ShortcutEvent='enter'|'open'|'blocked'|'exit'|'snow';
+export type ShortcutEvent='enter'|'exit'|'snow';
 export interface ShortcutSample {t:number;side:number;height:number;inside:boolean}
 export class ShortcutAdventure {
   readonly group=new THREE.Group();
@@ -18,22 +18,19 @@ export class ShortcutAdventure {
   readonly length:number;
   readonly entryT:number;
   time=0;
-  openUntil=0;
   onEvent?:(state:RacerState,event:ShortcutEvent)=>void;
   private ux=0;private uz=1;
-  private gates:THREE.Group[]=[];
-  private signals:THREE.MeshStandardMaterial[]=[];
   private water?:THREE.Mesh;
   private flakes:THREE.Mesh[]=[];
   private snowCleared=[0,0,0];
-  private racers=new Map<string,{inside:boolean;entry:number;alert:number;passed:boolean}>();
+  private racers=new Map<string,{inside:boolean;entry:number;passed:boolean}>();
   constructor(parent:THREE.Object3D,private track:TrackSystem){
     this.group.name='interactive-shortcut';parent.add(this.group);
     this.theme=SHORTCUT_THEMES[track.course.id as keyof typeof SHORTCUT_THEMES]||SHORTCUT_THEMES.meadow;
     const sc=track.shortcut;this.length=sc?Math.hypot(sc.bx-sc.ax,sc.bz-sc.az):0;this.entryT=.2;
     if(!sc||this.length<1)return;
     this.ux=(sc.bx-sc.ax)/this.length;this.uz=(sc.bz-sc.az)/this.length;
-    // Gates sit beyond the shoulder; they can never close the main racing line.
+    // Entrance arches sit beyond the shoulder and always leave the route open.
     for(let t=.12;t<.4;t+=.01){if([-(sc.w/2+.8),0,sc.w/2+.8].every(side=>{const p=this.point(t,side);return track.getClosestTrackPoint(p.x,p.z).distanceToCenter>track.roadWidth/2+2;})){this.entryT=t;break;}}
     this.build();this.update(0,false);
   }
@@ -44,15 +41,14 @@ export class ShortcutAdventure {
     return {t,side,height:sc.ay+(sc.by-sc.ay)*Math.max(0,Math.min(1,t)),inside:t>=0&&t<=1&&Math.abs(side)<sc.w/2+.8};
   }
   get highTide(){return this.track.course.id==='sunset'&&Math.sin(this.time*Math.PI*2/14)>.3;}
-  get gateOpen(){return this.openUntil>this.time||(this.track.course.id==='neon'&&this.time%9<4.5);}
-  get mapColor(){return this.track.course.id==='sunset'?(this.highTide?'#fb9e6b':'#55e5cf'):this.gates.length?(this.gateOpen?'#55e5b8':'#ffba64'):'#8edff4';}
+  get mapColor(){return this.track.course.id==='sunset'?(this.highTide?'#fb9e6b':'#55e5cf'):this.track.course.id==='frosty'?'#8edff4':'#55e5b8';}
   reset(state:RacerState){this.racers.delete(state.config.id);}
   private material(color:number,metalness=.02){const m=new THREE.MeshStandardMaterial({color,roughness:.53,metalness});m.userData.preserveShading=true;return m;}
   private mesh(p:THREE.Object3D,geometry:THREE.BufferGeometry,m:THREE.Material,x=0,y=0,z=0){const o=new THREE.Mesh(geometry,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o;}
   private box(p:THREE.Object3D,m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number){return this.mesh(p,new RoundedBoxGeometry(w,h,d,2,Math.min(.12,w*.15,h*.15,d*.15)),m,x,y,z);}
   private anchor(t:number){const g=new THREE.Group();g.position.copy(this.point(t));g.rotation.y=Math.atan2(this.ux,this.uz);this.group.add(g);return g;}
   private build(){
-    const sc=this.track.shortcut!,id=this.track.course.id,ivory=this.material(0xfff4db),dark=this.material(0x263a51),paint=this.material(this.theme.color);
+    const sc=this.track.shortcut!,id=this.track.course.id,ivory=this.material(0xfff4db),paint=this.material(this.theme.color);
     const positions:number[]=[],uv:number[]=[],indices:number[]=[];
     for(let i=0;i<=24;i++){const t=i/24;for(const side of [-sc.w/2,sc.w/2]){const p=this.point(t,side);positions.push(p.x,p.y-.035,p.z);uv.push(side/sc.w+.5,t*this.length/6);}if(i<24){const k=i*2;indices.push(k,k+1,k+2,k+1,k+3,k+2);}}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
@@ -69,21 +65,18 @@ export class ShortcutAdventure {
     const turnSide=Math.sign(approach.normalX*this.ux+approach.normalZ*this.uz)||1;
     entrance.name='mushroom-shortcut-sign';entrance.position.set(approach.x+approach.normalX*turnSide*(this.track.roadWidth/2+5),approach.y,approach.z+approach.normalZ*turnSide*(this.track.roadWidth/2+5));entrance.rotation.y=Math.atan2(approach.tangentX,approach.tangentZ);this.group.add(entrance);
     const sign=document.createElement('canvas');sign.width=512;sign.height=192;const sg=sign.getContext('2d')!;
-    sg.fillStyle='#23334e';sg.fillRect(0,0,512,192);sg.fillStyle='#fff4db';sg.textAlign='center';sg.font='bold 49px sans-serif';sg.fillText(this.theme.name.toUpperCase(),256,72);sg.font='bold 23px sans-serif';sg.fillText(this.theme.hint,256,126);sg.font='20px sans-serif';sg.fillText(turnSide>0?'← SHORTCUT':'SHORTCUT →',256,166);
+    sg.fillStyle='#23334e';sg.fillRect(0,0,512,192);sg.fillStyle='#fff4db';sg.textAlign='center';sg.font='bold 49px sans-serif';sg.fillText(this.theme.name.toUpperCase(),256,78);sg.font='bold 72px sans-serif';sg.fillText(turnSide>0?'←':'→',256,162);
     const signTexture=new THREE.CanvasTexture(sign);signTexture.colorSpace=THREE.SRGBColorSpace;
     const signMat=new THREE.MeshStandardMaterial({map:signTexture,side:THREE.DoubleSide,roughness:.6});
     const board=this.mesh(entrance,new THREE.PlaneGeometry(7,2.6),signMat,0,3,0);board.rotation.y=Math.PI;
     this.box(entrance,ivory,0,1.4,0,.2,2.8,.2);
     const mushroom=createItemModel('boost');mushroom.position.set(0,4.5,0);mushroom.scale.setScalar(1.25);entrance.add(mushroom);
     if(id==='meadow'||id==='neon'){
-      const arch=this.anchor(this.entryT);arch.name=id==='meadow'?'garden-breakaway-gate':'metro-timed-gate';
+      const arch=this.anchor(this.entryT);arch.name=id==='meadow'?'garden-shortcut-arch':'metro-shortcut-arch';
+      this.box(arch,paint,0,5.4,0,sc.w+1.35,.3,.65);
       for(const s of [-1,1]){
         this.box(arch,paint,s*(sc.w/2+.35),2.4,0,.65,4.8,.65);
-        const pivot=new THREE.Group();pivot.position.set(s*sc.w/2,0,0);arch.add(pivot);pivot.userData.side=s;this.gates.push(pivot);
-        this.box(pivot,id==='meadow'?ivory:paint,-s*sc.w/4,1.1,0,sc.w/2,.2,.25);
-        this.box(pivot,id==='meadow'?ivory:paint,-s*sc.w/4,2.2,0,sc.w/2,.2,.25);
-        for(let k=1;k<=5;k++)this.box(pivot,id==='meadow'?ivory:dark,-s*k*sc.w/12,1.7,0,.25,2.7,.32);
-        const signal=this.material(0xf18e50);signal.emissive.setHex(0xf18e50);signal.emissiveIntensity=.3;this.signals.push(signal);this.mesh(arch,new THREE.SphereGeometry(.42,16,12),signal,s*(sc.w/2+.35),5,0);
+        const signal=this.material(0x49e7ac);signal.emissive.setHex(0x49e7ac);signal.emissiveIntensity=.3;this.mesh(arch,new THREE.SphereGeometry(.42,16,12),signal,s*(sc.w/2+.35),5,0);
       }
     }else if(id==='sunset'){
       const water=new THREE.Mesh(geo.clone(),new THREE.MeshPhysicalMaterial({color:0x42bbce,transparent:true,opacity:.25,roughness:.18,metalness:.12,depthWrite:false}));water.name='shortcut-tide-water';water.position.y=.075;this.group.add(water);this.water=water;
@@ -99,8 +92,6 @@ export class ShortcutAdventure {
   }
   update(delta:number,active:boolean){
     if(active)this.time+=delta;
-    for(const g of this.gates){const target=this.gateOpen?(g.userData.side as number)*1.4:0;g.rotation.y=THREE.MathUtils.damp(g.rotation.y,target,12,Math.max(0,delta));}
-    for(const m of this.signals){m.color.setHex(this.gateOpen?0x49e7ac:0xffa65e);m.emissive.copy(m.color);}
     if(this.water){const m=this.water.material as THREE.MeshPhysicalMaterial;m.opacity=this.highTide?.62:.12;this.water.position.y=this.highTide?.1:.045;}
     for(const [i,f] of this.flakes.entries()){f.rotation.z=Math.sin(this.time*1.6+i)*.015;f.scale.y=THREE.MathUtils.damp(f.scale.y,this.snowCleared[Math.floor(i/2)]>this.time?.08:.65,10,Math.max(0,delta));}
   }
@@ -108,26 +99,17 @@ export class ShortcutAdventure {
     if(!this.track.shortcut)return null;
     const sample=this.sample(state.position.x,state.position.z)!;
     const offRoad=sample.inside&&(state.airHeight||0)<.25&&this.track.getClosestTrackPoint(state.position.x,state.position.z).distanceToCenter>this.track.roadWidth/2+.5;
-    let memory=this.racers.get(state.config.id);if(!memory){memory={inside:false,entry:0,alert:-100,passed:false};this.racers.set(state.config.id,memory);}
-    const travel=Math.sin(state.rotation.y)*this.ux+Math.cos(state.rotation.y)*this.uz;
+    let memory=this.racers.get(state.config.id);if(!memory){memory={inside:false,entry:0,passed:false};this.racers.set(state.config.id,memory);}
     if(state.isFinished){memory.inside=false;return null;}
     if(offRoad&&!memory.inside){memory.entry=sample.t;memory.passed=false;this.onEvent?.(state,'enter');}
     if(!offRoad&&memory.inside&&memory.entry<.4&&sample.t>.88&&memory.passed)this.onEvent?.(state,'exit');
     memory.inside=offRoad;
     if(!offRoad)return null;
     const boosted=state.boostTimer>0||(state.starTimer||0)>0||(state.rideTimer||0)>0;
-    if(this.gates.length&&Math.abs(sample.t-this.entryT)*this.length<3.0&&(state.airHeight||0)<3.2){
-      if(!this.gateOpen&&boosted&&Math.abs(state.speed)>15){this.openUntil=this.time+6;this.onEvent?.(state,'open');}
-      else if(!this.gateOpen){
-        const direction=Math.sign(state.speed*travel)||1;
-        const p=this.point(this.entryT-direction*3.1/this.length,sample.side);state.position.x=p.x;state.position.z=p.z;state.speed=Math.sign(state.speed)*Math.min(Math.abs(state.speed),4);
-        if(this.time-memory.alert>1.6){memory.alert=this.time;this.onEvent?.(state,'blocked');}
-      }
-    }
     if(sample.t>.6)memory.passed=true;
     const id=this.track.course.id;
     if(id==='frosty'&&boosted)for(const [i,t]of [.34,.58,.75].entries())if(Math.abs(sample.t-t)*this.length<3){if(this.snowCleared[i]<=this.time)this.onEvent?.(state,'snow');this.snowCleared[i]=this.time+2.5;}
     const deepSnow=id==='frosty'&&[.34,.58,.75].some((t,i)=>Math.abs(sample.t-t)*this.length<3&&this.snowCleared[i]<=this.time);
-    return {speedRatio:boosted?1:id==='sunset'?(this.highTide?.38:.72):id==='frosty'?(deepSnow?.3:.75):id==='neon'?.88:.48,grip:id==='frosty'&&!boosted?.68:1};
+    return {speedRatio:boosted?1:id==='sunset'?(this.highTide?.38:.72):id==='frosty'?(deepSnow?.3:.75):.36,grip:id==='frosty'&&!boosted?.68:1};
   }
 }

@@ -1,8 +1,17 @@
 import fs from 'node:fs';
 const root=new URL('../public/',import.meta.url);
 export function decoratePage(html){
+  if(html.includes('new WebSocket('))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('touch-controls.js',root),'utf8')+fs.readFileSync(new URL('pause-controls.js',root),'utf8'));
+  html=html.replace('/*PAUSE_CONTROLS_JS*/',()=>fs.readFileSync(new URL('pause-controls.js',root),'utf8'));
+  html=html.replace('/*VOLLEY_RESULTS_JS*/',()=>fs.readFileSync(new URL('volley-results.js',root),'utf8')).replace('/*VOLLEY_RESULTS_CSS*/',()=>fs.readFileSync(new URL('volley-results.css',root),'utf8'));
+  if(html.includes('/*MENU_PREVIEWS_JS*/'))html=html.replace('/*MENU_PREVIEWS_JS*/',()=>fs.readFileSync(new URL('menu-previews.js',root),'utf8')+fs.readFileSync(new URL('speed-preview.js',root),'utf8'));
+  html=html.replace('/*MENU_PREVIEWS_CSS*/',()=>fs.readFileSync(new URL('menu-previews.css',root),'utf8'));
+  if(html.includes('id="roomRoster"'))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('room-roster.js',root),'utf8'));
+  if(html.includes('new WebSocket('))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('network-health.js',root),'utf8')+fs.readFileSync(new URL('direct-kart.js',root),'utf8'));
+  if(html.includes('data-controller-fullscreen'))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('controller-fullscreen.js',root),'utf8'));
+  html=html.replace('/*ROOM_ROSTER_CSS*/',()=>fs.readFileSync(new URL('room-roster.css',root),'utf8'));
   let artIndex=0;
-  for(const [marker,file]of [['/*POKER_CELEBRATION_CSS*/','poker-celebrations.css'],['/*KART_CONTROLLER_CSS*/','kart-controller.css'],['/*PARTY_THEME_CSS*/','party-theme.css'],['<!--PARTY_LOUNGE-->','party-lounge.svg'],['<!--POKER_NIGHT-->','poker-night.svg'],['/*PHONE_TEST_JS*/','phone-test.js'],['/*VOLLEY_CSS*/','volley.css'],['/*VOLLEY_BOOT*/','volley-boot.js']])
+  for(const [marker,file]of [['/*CONTROLLER_FULLSCREEN_CSS*/','controller-fullscreen.css'],['/*POKER_CELEBRATION_CSS*/','poker-celebrations.css'],['/*KART_CONTROLLER_CSS*/','kart-controller.css'],['/*PARTY_THEME_CSS*/','party-theme.css'],['<!--PARTY_LOUNGE-->','party-lounge.svg'],['<!--POKER_NIGHT-->','poker-night.svg'],['/*PHONE_TEST_JS*/','phone-test.js'],['/*VOLLEY_CSS*/','volley.css'],['/*VOLLEY_BOOT*/','volley-boot.js']])
     html=html.replaceAll(marker,()=>{
       let content=fs.readFileSync(new URL(file,root),'utf8');
       if(file.endsWith('.svg')){const prefix='party-'+(++artIndex)+'-';content=content.replace(/id="([^"]+)"/g,(_,id)=>'id="'+prefix+id+'"').replace(/url\(#([^)]+)\)/g,(_,id)=>'url(#'+prefix+id+')');}

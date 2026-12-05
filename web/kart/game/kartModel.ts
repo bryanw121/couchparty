@@ -36,6 +36,8 @@ export function createKartMesh(config: RacerConfig): KartMeshHandles {
   column.position.set(0,.49,.2);column.rotation.x=.45;bodyGroup.add(column);
   const steeringHub=new THREE.Mesh(new THREE.SphereGeometry(.048,10,8),appearance.trim);
   steeringHub.position.copy(steeringWheel.position);bodyGroup.add(steeringHub);
+  driverHead.userData.gripWheel=steeringWheel;
+  driverHead.userData.gripColumn=column;driverHead.userData.gripHub=steeringHub;
   const royal=appearance.character==='peach'||appearance.character==='daisy';
   const buggy=appearance.character==='yoshi'||appearance.character==='toad';
   const tireMat=new THREE.MeshStandardMaterial({color:0x151b24,roughness:.82,metalness:.05});

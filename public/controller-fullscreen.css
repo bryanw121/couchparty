@@ -1,0 +1,9 @@
+[data-controller-fullscreen]{flex:none;min-width:44px;min-height:44px;padding:4px;border:0;border-radius:10px;background:#26233f;color:#fff4d8;font:26px/1 system-ui;touch-action:manipulation}
+[data-controller-fullscreen][hidden],.fullscreen-help[hidden]{display:none!important}
+[data-controller-fullscreen]:focus-visible{outline:3px solid #ffe296;outline-offset:2px}
+.fullscreen-help{position:fixed;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));z-index:20000;max-width:520px;margin:auto;padding:18px;background:#191b32;color:#fff4d8;border:1px solid #817a9c;border-radius:16px;font:15px/1.5 system-ui;box-shadow:0 8px 30px #0006}
+.fullscreen-help p{margin:0 0 12px}.fullscreen-help button{min-height:44px;padding:10px 20px;border:0;border-radius:10px;background:#f4d48e;color:#23213d;font:600 15px system-ui}
+.round-controller .cp-head .cp-player{flex:1;min-width:0;text-align:right}.round-controller .cp-head{gap:8px}
+.tv-surface .tv-fullscreen{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:10000;padding:8px 14px;font:600 14px/1.2 system-ui;box-shadow:0 2px 12px #0005;opacity:.85}
+.tv-surface .tv-fullscreen[aria-pressed=true]{opacity:.25}
+.tv-surface .tv-fullscreen:hover,.tv-surface .tv-fullscreen:focus-visible{opacity:1}

@@ -97,13 +97,15 @@ export class CourseFeatures {
       if(f.time>=f.duration&&f.cooldown<=0){this.flights.delete(id);f=undefined;}
     }
     if(!f){state.airHeight=0;state.isGliding=false;}
-    if(!f&&state.speed>17&&state.spinOutTimer<=0&&!(state.rideTimer!>0))for(const ramp of this.ramps){
+    // The wedge is solid even when approaching slowly or reversing. Speed only
+    // decides whether to launch; it must not decide whether the ramp exists.
+    if(!f&&state.spinOutTimer<=0&&!(state.rideTimer!>0))for(const ramp of this.ramps){
       const dx=state.position.x-ramp.point.x,dz=state.position.z-ramp.point.z;
       const along=dx*ramp.point.tangentX+dz*ramp.point.tangentZ,side=dx*ramp.point.normalX+dz*ramp.point.normalZ;
       if(Math.abs(side)<ramp.width/2-1&&along>=-4&&along<=4.5){
         state.airHeight=Math.max(0,(along+4)*.2);
         const facing=Math.sin(state.rotation.y)*ramp.point.tangentX+Math.cos(state.rotation.y)*ramp.point.tangentZ;
-        if(along>=2.1&&facing>.4){this.flights.set(id,{time:0,duration:ramp.glide?3.6:1.2,peak:ramp.glide?7:3.1,glide:ramp.glide,trick:false,trickAt:0,cooldown:ramp.glide?4.7:2.4});state.isGliding=ramp.glide;this.onEvent?.(state,ramp.glide?'glide':'jump');}
+        if(state.speed>17&&along>=2.1&&facing>.4){this.flights.set(id,{time:0,duration:ramp.glide?3.6:1.2,peak:ramp.glide?7:3.1,glide:ramp.glide,trick:false,trickAt:0,cooldown:ramp.glide?4.7:2.4});state.isGliding=ramp.glide;this.onEvent?.(state,ramp.glide?'glide':'jump');}
         break;
       }else state.airHeight=0;
     }

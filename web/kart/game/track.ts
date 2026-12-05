@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {applySurfaceDetails} from './surfaceDetails';
+import {MapCollision,triangleHeight,isSolidScenery} from './mapCollision';
 import {applyBlenderPbrRoad, applyBlenderPbrTerrain} from './glbModels';
 import { Course, courseById } from './tracks';
 import { TrackPoint } from '../types';
@@ -17,6 +18,8 @@ import {
 } from './proceduralTextures';
 
 export class TrackSystem {
+  public solids = new MapCollision();
+  private terrainGeometry?: THREE.BufferGeometry;
   public scene: THREE.Scene;
   public spline: THREE.CatmullRomCurve3;
   public totalLength: number = 0;
@@ -256,6 +259,7 @@ export class TrackSystem {
     }
     groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     groundGeo.computeVertexNormals();
+    this.terrainGeometry = groundGeo;
 
     const grassMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -333,6 +337,39 @@ export class TrackSystem {
       // Flat grass adjacent to road, following track elevation
       return y - 0.05;
     }
+  }
+
+  // Read the actual rendered triangles, including terrain's flattened road and
+  // shortcut cutouts. Using the nearest road sample underground was making
+  // karts disappear into hills after the shoulders were opened up.
+  public getDrivingElevation(x:number,z:number):number {
+    const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+    const triangle=(geo:THREE.BufferGeometry,i:number)=>{
+      const p=geo.getAttribute('position'),idx=geo.index!;
+      a.fromBufferAttribute(p,idx.getX(i));b.fromBufferAttribute(p,idx.getX(i+1));c.fromBufferAttribute(p,idx.getX(i+2));
+      return triangleHeight(x,z,a,b,c);
+    };
+    let height=-Infinity;
+    const geo=this.terrainGeometry;
+    if(geo&&Math.abs(x)<=300&&Math.abs(z)<=300){
+      const col=Math.min(127,Math.floor((x+300)/600*128));
+      const row=Math.min(127,Math.floor((z+300)/600*128));
+      const first=(row*128+col)*6;
+      height=triangle(geo,first)??triangle(geo,first+3)??-Infinity;
+    }
+    const nearest=this.getClosestTrackPoint(x,z);
+    if(this.trackMesh&&nearest.distanceToCenter<this.roadWidth/2+3){
+      for(let j=-2;j<=1;j++){
+        const segment=(nearest.index+j+300)%300;
+        for(const offset of [0,3]){
+          const y=triangle(this.trackMesh.geometry,segment*6+offset);
+          if(y!==null)height=Math.max(height,y);
+        }
+      }
+    }
+    const shortcut=this.onShortcut(x,z);
+    if(shortcut!==null)height=Math.max(height,shortcut-.035);
+    return Number.isFinite(height)?height:this.getTerrainElevation(x,z);
   }
 
   private buildStartGantry() {
@@ -474,11 +511,13 @@ export class TrackSystem {
       const z = Math.sin(angle) * radius + (Math.random() - 0.5) * 30;
 
       const { dist } = this.getClosestTrackPointInfo(x, z);
+      if(this.shortcut&&this.segDist(x,z,this.shortcut.ax,this.shortcut.az,this.shortcut.bx,this.shortcut.bz).d<this.shortcut.w/2+3)continue;
       if (dist > this.roadWidth / 2 + 6) {
         const scale = 0.8 + Math.random() * 0.7;
         const y = this.getTerrainElevation(x, z);
         const tree = createTree(x, y, z, scale);
         this.sceneryGroup.add(tree);
+        this.solids.add(tree.children[0]);
       }
     }
 
@@ -545,6 +584,7 @@ export class TrackSystem {
     stand.add(p2);
 
     this.sceneryGroup.add(stand);
+    for(const child of stand.children)if((child as THREE.Mesh).isMesh&&isSolidScenery(child))this.solids.add(child);
   }
 
   private buildHotAirBalloon(x: number, y: number, z: number, col1: number, col2: number) {
@@ -648,6 +688,7 @@ export class TrackSystem {
       barrier.lookAt(barrier.position.x + tp.tangentX, barrier.position.y, barrier.position.z + tp.tangentZ);
       barrier.castShadow = true;
       this.sceneryGroup.add(barrier);
+      this.solids.add(barrier);
     });
   }
 
