@@ -103,7 +103,10 @@ export function installControls(send,{pauseButton=false}={}){
   listen(window,'keydown',e=>key(e,true));listen(window,'keyup',e=>key(e,false));
   const timer=setInterval(()=>{if(playing&&!document.hidden){bindings.forEach(b=>b.check());emit();}},100);
   $('exit').onclick=()=>{reset(true);send({t:'volley:quit'});};
-  const end=document.createElement('button');end.textContent='End';end.hidden=true;end.onclick=()=>{reset(true);send({t:'volley:quit'});};$('controls').querySelector('.control-head').appendChild(end);
+  // Ending the match takes two taps: the first arms the button for 3 seconds.
+  const end=document.createElement('button');end.type='button';end.textContent='End';end.hidden=true;end.className='end-match';let endTimer=0;
+  const disarm=()=>{clearTimeout(endTimer);endTimer=0;end.classList.remove('armed');end.textContent='End';end.setAttribute('aria-label','End the match');};
+  end.onclick=()=>{if(!endTimer){end.classList.add('armed');end.textContent='Tap again to end';end.setAttribute('aria-label','Tap again to end the match');buzz(15);endTimer=setTimeout(disarm,3000);return;}disarm();reset(true);send({t:'volley:quit'});};disarm();$('controls').querySelector('.control-head').appendChild(end);
   const pause=pauseButton?document.createElement('button'):null;if(pause){pause.type='button';pause.textContent='Pause';pause.id='volleyPause';pause.onclick=()=>{reset(true);send({t:'game:pause',paused:true});};$('controls').querySelector('.control-head').appendChild(pause);}
   // Feedback that keeps eyes on the TV: whose ball, team touches, score, haptics.
   function status(g,p){
@@ -129,7 +132,7 @@ export function installControls(send,{pauseButton=false}={}){
     const prompt=servingPrompt(g,you?.id);
     if(waiting!==prompt.waiting||serveRound!==(g.serveRound||0))reset(true);
     waiting=prompt.waiting;canServe=prompt.canServe;serveRound=g.serveRound||0;
-    if(playing&&!next)reset(true);playing=next;host=!!you?.isHost;team=p?.team??0;end.hidden=!host;
+    if(playing&&!next)reset(true);playing=next;host=!!you?.isHost;team=p?.team??0;end.hidden=!host;if(!host)disarm();
     if(pause)pause.disabled=!playing;
     $('controls').classList.toggle('spectator',!playing);
     $('identity').textContent=p?`${p.name} · ${p.team===0?'MINT':'CORAL'}`:'SPECTATING · 4 PLAYERS MAX';
@@ -140,7 +143,7 @@ export function installControls(send,{pauseButton=false}={}){
       el.classList.toggle('queued',!waiting&&p?.queuedShot===el.dataset.action);
     }
     $('hit').dataset.state=prompt.button;$('hit').classList.toggle('serve-ready',canServe);$('hit').setAttribute('aria-label',canServe?'A: serve the ball':waiting?'A: waiting for the server':'A: hit the ball');
-  },stop(){if(stopped)return;reset(true);stopped=true;motion.stop();unprotect();unprotectHeader();unbindGaps();clearInterval(timer);listeners.forEach(fn=>fn());$('exit').onclick=null;end.remove();pause?.remove();}};
+  },stop(){if(stopped)return;reset(true);stopped=true;motion.stop();unprotect();unprotectHeader();unbindGaps();clearInterval(timer);clearTimeout(endTimer);listeners.forEach(fn=>fn());$('exit').onclick=null;end.remove();pause?.remove();}};
 }
 
 // Embedded phone page: communicate only with the same-origin parent that owns
