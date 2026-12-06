@@ -352,7 +352,9 @@ export class KartPhysicsEngine {
       const now = performance.now();
       if (!state.scrapeAt || now - state.scrapeAt > 120) { state.scrapeAt = now; sfx.scrape(Math.abs(state.speed) / 43); }
     }
-    state.speed *= 1 - 0.9 * into;
+    // Glancing hits keep their momentum and slide along the wall; only a
+    // square hit stops hard (head-on loses 55%, a 30-degree scrape about 5%).
+    state.speed *= 1 - 0.55 * into * into;
     state.bumpX = hit.normalX * Math.min(10, impact * 0.35);
     state.bumpZ = hit.normalZ * Math.min(10, impact * 0.35);
     const now = performance.now();
@@ -435,8 +437,8 @@ export class KartPhysicsEngine {
 
         // Exchange some speed (light karts lose more)
         const avgSpeed = (state.speed * wa + other.speed * wb) / (wa + wb);
-        state.speed = THREE.MathUtils.lerp(state.speed, avgSpeed, 0.5 * shareA);
-        other.speed = THREE.MathUtils.lerp(other.speed, avgSpeed, 0.5 * shareB);
+        state.speed = THREE.MathUtils.lerp(state.speed, avgSpeed, 0.3 * shareA);
+        other.speed = THREE.MathUtils.lerp(other.speed, avgSpeed, 0.3 * shareB);
       }
     }
   }
