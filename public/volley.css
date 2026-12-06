@@ -54,3 +54,5 @@
 }
 .controller .right-controls{flex-direction:row}.controller .control-body{grid-template-columns:1fr 1.25fr}
 #controls .control-head .end-match.armed{background:#d65a49;border:2px solid #ffd2c4;color:#fff;font-weight:900;white-space:nowrap}
+/* Named pads: one word each, small letter underneath to match Kario Mart's diamond. */
+#controls .actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}#controls .actions .pad-word{font:900 clamp(13px,calc(var(--pad)*.085),22px)/1 Arial,Helvetica,sans-serif;letter-spacing:.02em}#controls .actions .pad-letter{font:800 clamp(10px,calc(var(--pad)*.045),13px)/1 Arial,Helvetica,sans-serif;opacity:.6}

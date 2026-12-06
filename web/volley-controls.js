@@ -142,7 +142,7 @@ export function installControls(send,{pauseButton=false}={}){
       el.disabled=!playing||waiting&&(el.dataset.action!=='hit'||!canServe);
       el.classList.toggle('queued',!waiting&&p?.queuedShot===el.dataset.action);
     }
-    $('hit').dataset.state=prompt.button;$('hit').classList.toggle('serve-ready',canServe);$('hit').setAttribute('aria-label',canServe?'A: serve the ball':waiting?'A: waiting for the server':'A: hit the ball');
+    $('hit').dataset.state=prompt.button;$('hitWord').textContent=prompt.button;$('hit').classList.toggle('serve-ready',canServe);$('hit').setAttribute('aria-label',canServe?'A: serve the ball':waiting?'A: waiting for the server':'A: hit the ball');
   },stop(){if(stopped)return;reset(true);stopped=true;motion.stop();unprotect();unprotectHeader();unbindGaps();clearInterval(timer);clearTimeout(endTimer);listeners.forEach(fn=>fn());$('exit').onclick=null;end.remove();pause?.remove();}};
 }
 
