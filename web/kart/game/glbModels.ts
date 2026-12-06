@@ -613,9 +613,9 @@ export function upgradeCourseWithBlenderGlbs(
         const boats: InstanceTransform[] = [
           { pos: new THREE.Vector3(165, -0.5, -55), scale: 1.8, rotY: 0.7 },
           { pos: new THREE.Vector3(178, -0.5, 42), scale: 1.5, rotY: 2.1 },
-          { pos: new THREE.Vector3(-155, -0.5, -95), scale: 1.7, rotY: -0.9 },
+          { pos: new THREE.Vector3(-214, -0.5, -104), scale: 1.7, rotY: -0.9 }, // was on the road at (-155,-95)
         ];
-        addInstancedGlb(sceneryGroup, template, boats, 'instanced-sailboats');
+        addInstancedGlb(sceneryGroup, template, boats, 'instanced-sailboats'); addPropColliders(solids, 'sailboat', boats);
       })
       .catch(() => {});
     if (trackPoints.length > 20) {

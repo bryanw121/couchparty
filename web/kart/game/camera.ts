@@ -15,6 +15,9 @@ export class CameraController {
   private chaseDistance = 5.8;
   private chaseHeight = 2.4;
   private driftOffset = 0;
+  /** Scenery the chase camera must not pass through (set by the engine). */
+  public solids: {firstHit(from: THREE.Vector3, to: THREE.Vector3, pad?: number): number} | null = null;
+  private pivot = new THREE.Vector3();
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(this.baseFOV, aspect, 0.2, 1000);
@@ -87,6 +90,8 @@ export class CameraController {
       // Smooth camera dampening
       if(firstFrame){this.camera.position.copy(this.targetPosition);this.lookAt.copy(this.targetLookAt);}
       else {this.camera.position.lerp(this.targetPosition,response(12,delta));this.lookAt.lerp(this.targetLookAt,response(14,delta));}
+      // Pull in in front of an arch leg, sign or boat instead of filming through it.
+      if(this.solids){this.pivot.copy(kartPos).y+=1.2;const t=this.solids.firstHit(this.pivot,this.camera.position,.35);if(t<1)this.camera.position.lerpVectors(this.pivot,this.camera.position,Math.max(.2,t-.04));}
       this.camera.lookAt(this.lookAt);
 
     } else if (this.currentView === 'cockpit') {

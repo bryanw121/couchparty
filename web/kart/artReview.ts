@@ -62,7 +62,7 @@ try{
    if(e.type==='ready'&&e.racer==='film')setTimeout(()=>{racePreview?.setInput('film',{item:true});setTimeout(()=>racePreview?.setInput('film',{item:false}),160);},700+Math.random()*900);}});racePreview.start();
   // A timeline of what the filmed kart does, so a script can cut the liveliest seconds.
   const log:any[]=[];const w=window as any;w.filmLog=log;w.filmEngine=racePreview;
-  setInterval(()=>{const r=(racePreview as any)?.racers?.find((x:any)=>x.state.config.id==='film');if(!r)return;const s=r.state;log.push({t:performance.now(),type:'sample',air:s.airHeight||0,glide:!!s.isGliding,trick:s.trickRoll||0,drift:s.driftLevel||0,boost:s.boostTimer||0,spin:s.spinOutTimer||0,rank:s.rank,racing:(racePreview as any).phase==='racing'});},100);
+  setInterval(()=>{const r=(racePreview as any)?.racers?.find((x:any)=>x.state.config.id==='film');if(!r)return;const s=r.state;log.push({t:performance.now(),type:'sample',air:s.airHeight||0,glide:!!s.isGliding,trick:s.trickRoll||0,drift:s.driftLevel||0,boost:s.boostTimer||0,spin:s.spinOutTimer||0,rank:s.rank,racing:(racePreview as any).phase==='racing',near:Math.min(99,...(racePreview as any).racers.filter((o:any)=>o!==r).map((o:any)=>Math.hypot(o.state.position.x-s.position.x,o.state.position.z-s.position.z))),x:s.position.x,z:s.position.z});},100);
  }
  document.getElementById('race-preview')!.onclick=()=>startRacePreview(1);
  document.getElementById('split-preview')!.onclick=()=>startRacePreview(4);

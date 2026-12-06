@@ -5,15 +5,23 @@ import {surfaceTexture} from './artDirection';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {hasHeroAsset,createHeroDriver} from './heroAssets';
 import {attachDriverGlb} from './glbModels';
+import {createBlockyDriver} from './blockyModel';
 
-export const CHARACTER_FOR_TOPPER: Record<string, string> = { cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy', horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong' };
+export const CHARACTER_FOR_TOPPER: Record<string, string> = { cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy', horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong', block: 'blocky', trader: 'trader' };
 
 // Shared by the race and offline portrait renderer. Stable toppers preserve existing rooms.
 export function createDriver(body: THREE.Group, config: RacerConfig, quality: 'race' | 'portrait' = 'race', sculpted=true): THREE.Group {
   const existingParts=new Set(body.children);
   const materials=new Map<string,THREE.MeshPhysicalMaterial>();
   const who = CHARACTER_FOR_TOPPER[config.topper || 'cap'] || 'mario';
-  if(who==='mario'&&sculpted&&hasHeroAsset('mario'))return createHeroDriver(body);
+  if(who==='mario'&&sculpted&&hasHeroAsset('mario')){
+    const head=createHeroDriver(body);
+    // Character card pose: swing the hero rig's arms down to the sides.
+    if(quality==='portrait'){const rig=head.userData.heroRig as Record<string,THREE.Group>;for(const [name,side] of [['armL',-1],['armR',1]] as const){rig[name].rotation.x=1.05;rig[name].rotation.z=side*.18;}}
+    return head;
+  }
+  if(who==='blocky')return createBlockyDriver(body,quality);
+  if(who==='trader')return createBlockyDriver(body,quality,'trader');
   const mat = (color: THREE.ColorRepresentation, roughness = .44, metalness = 0, clearcoat?: number) => {
     const cc=clearcoat!==undefined?clearcoat:(metalness>.3?.55:.14);
     const key=[color,roughness,metalness,cc].join(':');if(materials.has(key))return materials.get(key)!;
@@ -54,6 +62,15 @@ export function createDriver(body: THREE.Group, config: RacerConfig, quality: 'r
   const smile=(p:THREE.Group,y:number,z:number,w:number)=>tube(p,mat(0x9b3c2d),[[-w,y+.018,z],[-w*.5,y-.015,z+.018],[0,y-.028,z+.024],[w*.6,y-.01,z+.014],[w,y+.025,z]],.009);
   const limbs=(cloth:THREE.Material,glove=white,cuff?:THREE.Material)=>{
     for(const s of [-1,1]){
+      if(quality==='portrait'){
+        // Character card pose: arms relaxed at the sides instead of gripping a wheel.
+        add(body,cloth,s*.33,.68,-.06,.12,.2,.13).rotation.z=s*.22;
+        add(body,cloth,s*.37,.52,-.03,.095,.15,.1).rotation.z=s*.12;
+        if(cuff)add(body,cuff,s*.38,.42,-.02,.1,.045,.1);
+        add(body,glove,s*.385,.36,-.01,.105,.1,.1);
+        add(body,brown,s*.19,.36,.34,.145,.115,.22);
+        continue;
+      }
       add(body,cloth,s*.29,.74,-.04,.13,.19,.135).rotation.z=s*.34;
       add(body,cloth,s*.28,.63,.12,.095,.18,.1).rotation.x=-.9;
       if(cuff)add(body,cuff,s*.25,.63,.21,.102,.088,.045);

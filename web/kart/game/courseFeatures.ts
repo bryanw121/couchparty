@@ -118,6 +118,28 @@ export class CourseFeatures {
       }
     }
   }
+  /** The delivery cart is a solid object even while a kart is spinning or
+   * protected (star, ghost, recovery), so nobody drives through its body. */
+  blockHazards(state:RacerState){
+    if((state.airHeight||0)>2.4||(state.ghostTimer||0)>0)return;
+    for(const h of this.hazards){
+      if(h.kind==='crusher'&&h.height>2.1)continue;
+      const dx=state.position.x-h.point.x,dz=state.position.z-h.point.z;
+      const along=dx*h.point.tangentX+dz*h.point.tangentZ,side=dx*h.point.normalX+dz*h.point.normalZ-h.lateral;
+      // Cart body half-size plus the kart's own half-extent along each axis
+      // (karts are about 2m wide and 2.9m long).
+      const ft=Math.abs(Math.sin(state.rotation.y)*h.point.tangentX+Math.cos(state.rotation.y)*h.point.tangentZ),fs=Math.sqrt(Math.max(0,1-ft*ft));
+      const ha=(h.kind==='crusher'?1.6:1.2)+ft*1.45+fs*.97,hs=(h.kind==='crusher'?2.25:1.7)+fs*1.45+ft*.97;
+      if(Math.abs(along)>=ha||Math.abs(side)>=hs)continue;
+      const pushA=ha-Math.abs(along),pushS=hs-Math.abs(side);
+      let nx=0,nz=0,push=0;
+      if(pushA<pushS){const s=Math.sign(along)||1;nx=h.point.tangentX*s;nz=h.point.tangentZ*s;push=pushA;}
+      else{const s=Math.sign(side)||1;nx=h.point.normalX*s;nz=h.point.normalZ*s;push=pushS;}
+      state.position.x+=nx*push;state.position.z+=nz*push;
+      const into=-(Math.sin(state.rotation.y)*nx+Math.cos(state.rotation.y)*nz)*Math.sign(state.speed||1);
+      if(into>0)state.speed*=1-.85*into;
+    }
+  }
 }
 
 export function createGlider(color:string):THREE.Group {
