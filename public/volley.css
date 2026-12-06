@@ -53,3 +53,4 @@
 .controller .right-controls{flex-direction:row}.controller #controls #aim:not([hidden]){flex:0 0 40%}
 }
 .controller .right-controls{flex-direction:row}.controller .control-body{grid-template-columns:1fr 1.25fr}
+#controls .control-head .end-match.armed{background:#d65a49;border:2px solid #ffd2c4;color:#fff;font-weight:900;white-space:nowrap}

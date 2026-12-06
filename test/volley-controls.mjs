@@ -34,4 +34,10 @@ pointer('move','pointerdown',33);pointer('move','pointermove',33,148,100);contro
 controls.update({...serveState,phase:'rally',paused:false},{id:'you'});assert.equal(sent.at(-1).x,0,'resume does not restore held movement');
 controls.update({...serveState,phase:'rally',paused:false,players:[{id:'you',name:'You',bot:false,team:1,queuedShot:'pass'}]},{id:'you'});assert.equal(doc.getElementById('pass').classList.contains('queued'),true,'queued shot highlights its button');
 pointer('pass','pointerdown',34);w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'l'}));w.dispatchEvent(new w.KeyboardEvent('keyup',{key:'l'}));assert.equal(sent.at(-1).pass,true,'releasing keyboard key does not cancel held touch button');w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'r'}));assert.equal(sent.at(-1).pass,false);assert.equal(sent.at(-1).reset,true,'R key explicitly resets held controls');
-controls.stop();w.close();console.log('PASS actual volleyball controls: concurrent touches, pointer ownership/cancel/lost capture, fixed shots, blur/rotation reset, keyboard release, queued highlight and spectator lockout');
+{const timers=[];w.setTimeout=(fn,ms)=>{timers.push(fn);return timers.length;};w.clearTimeout=()=>{};
+ controls.update({phase:'rally',players:[{id:'you',name:'You',bot:false,team:0}],score:[1,1],target:7},{id:'you',isHost:true});
+ const endBtn=doc.querySelector('.end-match');assert.equal(endBtn.hidden,false);const before=sent.filter(m=>m.t==='volley:quit').length;
+ endBtn.click();assert.equal(sent.filter(m=>m.t==='volley:quit').length,before,'first End tap only arms');assert.equal(endBtn.textContent,'Tap again to end');
+ endBtn.click();assert.equal(sent.filter(m=>m.t==='volley:quit').length,before+1,'second tap ends the match');assert.equal(endBtn.textContent,'End');
+ endBtn.click();assert.equal(endBtn.textContent,'Tap again to end');timers.at(-1)();assert.equal(endBtn.textContent,'End','arming expires');endBtn.click();assert.equal(sent.filter(m=>m.t==='volley:quit').length,before+1,'an expired arm needs two taps again');}
+controls.stop();w.close();console.log('PASS actual volleyball controls: concurrent touches, pointer ownership/cancel/lost capture, fixed shots, blur/rotation reset, keyboard release, queued highlight, spectator lockout and two-tap End');
