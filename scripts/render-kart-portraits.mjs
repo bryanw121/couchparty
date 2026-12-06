@@ -34,7 +34,7 @@ function triangles(group) {
     const count=idx?idx.count:pos.count;
     for(let i=0;i<count;i+=3) {
       const a=vertices[idx?idx.getX(i):i],b=vertices[idx?idx.getX(i+1):i+1],c=vertices[idx?idx.getX(i+2):i+2];
-      const m=Array.isArray(o.material)?o.material[0]:o.material;
+      const g=Array.isArray(o.material)?geo.groups.find(g=>i>=g.start&&i<g.start+g.count):null,m=Array.isArray(o.material)?o.material[g?g.materialIndex:0]:o.material;
       const map=m.map?.image?.data?m.map.image:null,ao=m.aoMap?.image?.data?m.aoMap.image:null;
       result.push({ v:[a,b,c],color:m.color,map,ao,rough:m.roughness??.5,metal:m.metalness??0 });
     }

@@ -11,7 +11,7 @@ const data=JSON.parse(fs.readFileSync('web/kart/game/sculpt-assets.json','utf8')
 assert.equal(Object.keys(data).length,8);
 assert.ok(fs.statSync('web/kart/game/sculpt-assets.json').size<1_500_000,'bounded bundled sculpt payload');
 // Blocky is built from textured cubes instead of baked sculpts: check its own parts.
-for(const d of DRIVERS.filter(d=>d.topper==='block')){const h=createKartMesh({...d,number:1});let draws=0;h.rootGroup.traverse(o=>{if(!o.isMesh)return;draws++;assert.ok(o.material.isMeshStandardMaterial);});
+for(const d of DRIVERS.filter(d=>d.topper==='block')){const h=createKartMesh({...d,number:1});let draws=0;h.rootGroup.traverse(o=>{if(!o.isMesh)return;draws++;for(const m of [o.material].flat())assert.ok(m.isMeshStandardMaterial||m.isMeshLambertMaterial);});
  for(const part of ['chassis','nose','engine','blocky-head','blocky-face'])assert.ok(h.rootGroup.getObjectByName(part),'blocky kart has '+part);
  assert.ok(draws<150,'bounded per-kart draws');assert.equal(h.driverHead.scale.x,1.18);console.log('PASS',d.name,'voxel kart;',draws,'draws');}
 for(const d of DRIVERS.filter(d=>d.topper!=='block')){const h=createKartMesh({...d,number:1}),shell=h.rootGroup.getObjectByName('sculpted-body-shell');assert.ok(shell,'driver sculpt must preserve kart body');

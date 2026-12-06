@@ -28,7 +28,7 @@ export function createKartBody(body: THREE.Group, config: RacerConfig) {
   function rounded(m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number,r=.08){return mesh(new RoundedBoxGeometry(w,h,d,3,Math.min(r,h/2-.001,w/2-.001,d/2-.001)),m,x,y,z);}
   function ellipsoid(m:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number){const o=mesh(sphere,m,x,y,z);o.scale.set(sx,sy,sz);return o;}
 
-  if(character==='blocky'||character==='trader'){
+  if(character==='blocky'){
     createBlockyKart(body,config.color);
     body.userData.character=character;
     return {paint,secondary,dark,chrome,trim,character,heavy};
