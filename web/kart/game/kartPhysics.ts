@@ -213,14 +213,14 @@ export class KartPhysicsEngine {
           state.driftLevel = 1;
         }
 
-        // Responsive Mario-Kart-style drift arc control:
-        // Curving inward (+1) carves much tighter than normal steering (1.12x handling);
-        // neutral (0) holds a smooth medium arc (0.62x);
-        // curving outward (-1) widens/straightens the line cleanly (0.16x) to hug exits.
+        // Drift arc control (softened 2026-12 after "drift turns too much"):
+        // curving inward (+1) carves tighter than normal steering (0.94x handling);
+        // neutral (0) holds a medium arc (0.52x);
+        // curving outward (-1) widens/straightens the line (0.12x) to hug exits.
         const driftSteerMod = Math.max(-1, Math.min(1, rawSteer * state.driftDirection));
         const arcFactor = driftSteerMod >= 0
-          ? 0.62 + driftSteerMod * 0.50
-          : 0.62 + driftSteerMod * 0.46;
+          ? 0.52 + driftSteerMod * 0.42
+          : 0.52 + driftSteerMod * 0.40;
         const driftAngularSpeed = config.handling * arcFactor * state.driftDirection;
         state.angularVelocity = THREE.MathUtils.lerp(state.angularVelocity, driftAngularSpeed, response(10, delta));
 
