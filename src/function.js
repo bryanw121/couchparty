@@ -14,6 +14,9 @@ const attach = relay ? relay.attach : game.handleSocket;
 const tvApi = relay ? relay.tvApi : memTvApi;
 import { getPages,getArtReview,getSolo,getPhoneTest,getVolley } from './pages.js';
 
+// Start loading the TV and phone pages as soon as a new server copy boots, not on its first visitor.
+getPages().catch(()=>{});
+
 function publicUrl(request) {
   const url = new URL(request.url);
   const host = request.headers.get('x-forwarded-host');

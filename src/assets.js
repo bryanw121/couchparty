@@ -28,7 +28,7 @@ function cachePut(key, entry) {
 export function assetType(path) {
   if(/^public\/menu-previews\/(?:poker|kart(?:-50|-100|-150)?|volley)\.mp4$/.test(path))return 'video/mp4';
   if(/^public\/volley-assets\/(?:anime-)?athlete-(?:male|female)\.glb$/.test(path))return 'model/gltf-binary';
-  return ['web-dist/kart.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/poker-celebrations.js'].includes(path)
+  return ['web-dist/kart.js','web-dist/kart-menu-art.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/poker-celebrations.js'].includes(path)
     ? 'text/javascript; charset=utf-8'
     : ['audio/kart-instrumental-preview.wav','audio/kart-countdown-preview.wav','audio/kart-driver-voices-preview.wav'].includes(path) ? 'audio/wav'
     : /^audio\/(?:volley-(?:match|victory)|kart-(?:meadow|sunset|frosty|neon|menu|victory)|lobby|main-menu|airport-lounge|card(?:Fan1|Place[12]|Shove1|Shuffle|Slide[123]))\.mp3$/.test(path)

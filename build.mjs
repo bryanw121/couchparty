@@ -11,14 +11,21 @@ await build({entryPoints:{'volley-view':'web/volley-view.js','volley-controller'
 // The 3D kart game loads from the public repo at a pinned commit (web-dist/KART_REF), so TVs never get a stale cached copy.
 const kartArt = fs.readFileSync('public/kart-art.js', 'utf8').replace('/*KART_PORTRAITS*/', () => fs.readFileSync('public/kart-portraits.js', 'utf8')).replace('/*KART_ITEMS*/', () => 'var KART_ITEMS = ' + fs.readFileSync('public/kart-items.json', 'utf8') + ';').replace('/*KART_COURSES*/', () => fs.readFileSync('public/kart-courses.js', 'utf8'));
 const inc = (html) => decoratePage(html.replace('/*KART_ART*/', () => kartArt)).replaceAll('__MENU_REF__',menuRef);
+// The TV and phone pages ship the kart menu pictures (~1.6 MB) as a separate file that loads in the background,
+// so the lobby and join QR code appear without waiting for them. The server fills in __PAGES_REF__ (src/pages.js).
+const kartMenuArt = 'var KART_ITEMS = ' + fs.readFileSync('public/kart-items.json', 'utf8') + ';\n' + fs.readFileSync('public/kart-courses.js', 'utf8') + fs.readFileSync('public/kart-portraits.js', 'utf8');
+const kartArtCode = fs.readFileSync('public/kart-art.js', 'utf8').replace('/*KART_PORTRAITS*/', '').replace('/*KART_ITEMS*/', '').replace('/*KART_COURSES*/', '');
+const KART_MENU_ART_TAG = '<script async src="/game-assets/web-dist/kart-menu-art.js?ref=__PAGES_REF__" onload="window.CPKartArtReady&&window.CPKartArtReady()"></script>';
+const incLight = (html) => decoratePage(html.replace('/*KART_ART*/', () => kartArtCode).replace('</head>', () => KART_MENU_ART_TAG + '</head>')).replaceAll('__MENU_REF__',menuRef);
 const kartRef = (process.env.KART_REF || (fs.existsSync('web-dist/KART_REF') ? fs.readFileSync('web-dist/KART_REF', 'utf8') : 'main')).trim();
 const menuRef = (fs.existsSync('web-dist/MENU_REF') ? fs.readFileSync('web-dist/MENU_REF','utf8') : kartRef).trim();
-fs.writeFileSync('dist/tv.html', mini(inc(fs.readFileSync('public/tv.html', 'utf8')).replaceAll('__KART_REF__', kartRef).replace('__MUSIC_REF__', kartRef), 'es5'));
-fs.writeFileSync('dist/play.html', mini(inc(fs.readFileSync('public/play.html', 'utf8')), 'es2018'));
+fs.writeFileSync('dist/tv.html', mini(incLight(fs.readFileSync('public/tv.html', 'utf8')).replaceAll('__KART_REF__', kartRef).replace('__MUSIC_REF__', kartRef), 'es5'));
+fs.writeFileSync('dist/play.html', mini(incLight(fs.readFileSync('public/play.html', 'utf8')), 'es2018'));
 fs.writeFileSync('dist/kart-art-review.html',mini(inc(fs.readFileSync('public/kart-art-review.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/kart-solo.html',mini(inc(fs.readFileSync('public/kart-solo.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/phone-test.html',mini(inc(fs.readFileSync('public/phone-test.html','utf8')),'es2018'));
 fs.writeFileSync('dist/volley.html',mini(inc(fs.readFileSync('public/volley.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
+fs.writeFileSync('web-dist/kart-menu-art.js', kartMenuArt);
 // Same pages go to web-dist/pages for the public repo; the server fetches them at PAGES_REF.
 fs.mkdirSync('web-dist/pages', { recursive: true });
 for (const n of ['tv', 'play']) fs.copyFileSync(`dist/${n}.html`, `web-dist/pages/${n}.html`);

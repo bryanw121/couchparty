@@ -755,6 +755,7 @@ function render(s, you) {
   if (!(s.g && s.g.kind === 'volley')) stopVolley();
 }
 
+window.CPKartArtReady=()=>{if(S&&YOU&&S.g?.kind==='kart')try{render(S,YOU);}catch{}};
 let volleyFrame=null;
 function renderVolley(){
   show('volley');
