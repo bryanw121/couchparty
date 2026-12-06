@@ -1,5 +1,5 @@
 // Plain HTTP routes shared by the local server and the Neon Function.
-// The TV draws its QR code from a public QR image service (see tv.html), keeping this bundle tiny.
+// The TV draws its join QR code itself (qrcode-generator, inlined by build.mjs), so no outside service is needed.
 export function phoneTestRedirect(url,userAgent='') {
   if(url.pathname!=='/'||url.searchParams.has('room')||url.searchParams.get('tv')==='1')return false;
   if(/TV|Tizen|WebOS|web0s|Silk|AFT|Roku|CrKey/i.test(userAgent))return false;

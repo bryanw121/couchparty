@@ -4,6 +4,7 @@ export function decoratePage(html){
   if(html.includes('new WebSocket('))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('touch-controls.js',root),'utf8')+fs.readFileSync(new URL('pause-controls.js',root),'utf8'));
   html=html.replace('/*PAUSE_CONTROLS_JS*/',()=>fs.readFileSync(new URL('pause-controls.js',root),'utf8'));
   html=html.replace('/*VOLLEY_RESULTS_JS*/',()=>fs.readFileSync(new URL('volley-results.js',root),'utf8')).replace('/*VOLLEY_RESULTS_CSS*/',()=>fs.readFileSync(new URL('volley-results.css',root),'utf8'));
+  html=html.replace('/*QRCODE_JS*/',()=>fs.readFileSync(new URL('../node_modules/qrcode-generator/dist/qrcode.js',root),'utf8').replace(/\(function \(factory\)[\s\S]*$/,''));
   if(html.includes('/*MENU_PREVIEWS_JS*/'))html=html.replace('/*MENU_PREVIEWS_JS*/',()=>fs.readFileSync(new URL('menu-previews.js',root),'utf8')+fs.readFileSync(new URL('speed-preview.js',root),'utf8'));
   html=html.replace('/*MENU_PREVIEWS_CSS*/',()=>fs.readFileSync(new URL('menu-previews.css',root),'utf8'));
   if(html.includes('id="roomRoster"'))html=html.replace('<script>',()=>'<script>'+fs.readFileSync(new URL('room-roster.js',root),'utf8'));

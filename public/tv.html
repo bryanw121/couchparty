@@ -22,7 +22,7 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 .card { background: #1A1D33; border-radius: 1rem; padding: 0.8rem 1rem; }
 .avatar { width: 2.4rem; height: 2.4rem; border-radius: 50%; color: #0E1020; font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .qr { background: #fff; border-radius: 1.1rem; padding: 0.7rem; width: 11rem; height: 11rem; }
-.qr img { width: 100%; height: 100%; display: block; }
+.qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 .code { font-size: 3.2rem; font-weight: 800; letter-spacing: 0.5rem; color: #FFC83D; }
 .tiles { display: flex; margin: 0 -0.5rem; }
 .tile { flex: 1; margin: 0 0.5rem; border-radius: 1.2rem; padding: 0.7rem 0.7rem 1rem; background: #1A1D33; border: 0.2rem solid transparent; }
@@ -226,6 +226,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 <div id="status"></div>
 
 <script>
+/*QRCODE_JS*/
 /*MENU_PREVIEWS_JS*/
 /*VOLLEY_RESULTS_JS*/
 /*KART_ART*/
@@ -397,7 +398,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
         testMessage({t:'cp:test-room',room:code});
         if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('code').textContent = code;
-        $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(location.protocol + '//' + location.host + '/play?room=' + code+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
+        $('qr').src = qrSrc(location.protocol + '//' + location.host + '/play?room=' + code+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
       else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
@@ -406,6 +407,12 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     };
     ws.onclose = function () { if(kartDirect)kartDirect.stop();$('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
   }
+  // Draws the join QR right here (no extra download), so it shows the moment the room code arrives.
+  function qrSrc(url) {
+    try { var q = qrcode(0, 'L'); q.addData(url); q.make(); return q.createDataURL(10, 0); }
+    catch (e) { return 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(url); }
+  }
+  window.CPKartArtReady = function () { if (S && S.g && S.g.kind === 'kart') render(S); };
   function sendKey(k) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'tv:key', k: k })); }
 
   /* ---------- Screens ---------- */

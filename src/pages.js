@@ -48,7 +48,8 @@ export async function getPages() {
       if (!r.ok) throw new Error(n + ' ' + r.status);
       return r.text();
     }));
-    cache = { ref, pages: { tv, play } };
+    // Pin the kart menu art to the same commit as the page, so it is cached for good.
+    cache = { ref, pages: { tv: tv.replaceAll('__PAGES_REF__', ref), play: play.replaceAll('__PAGES_REF__', ref) } };
     return cache.pages;
   } catch (e) {
     console.error('[pages]', e.message);
