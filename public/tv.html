@@ -181,7 +181,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 </div>
 
 <div id="pokerSetup" class="screen">
-  <div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Texas Hold’em · Table setup</div></div>
+  <div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Hexas Toldem · Table setup</div></div>
   <div class="tv-table-setup"><div class="party-art" aria-hidden="true"><!--POKER_NIGHT--></div><div><div class="party-eyebrow">Make it your table</div><h1>Good friends.<br>Questionable bluffs.</h1><p class="party-copy" id="pkSetupHost"></p><div class="table-stakes" id="pkSetupStakes"></div><p class="muted" id="pkSetupPlayers" role="status"></p><div class="pk-setup-actions"><button id="pkSetupBack" type="button">Back</button><button id="pkSetupDeal" type="button">Deal the first hand</button></div></div></div>
 </div>
 <div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Bolleyvall · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
@@ -682,7 +682,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
         html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span style="width:9rem;font-size:1.3rem">' + money(r[i].bought) + '</span><span style="width:9rem;font-size:1.3rem">' + money(r[i].final) + '</span><span class="pts" style="width:8rem;text-align:right;color:' + netColor(r[i].score) + '">' + signed(r[i].score) + '</span></div>';
       }
       $('board').innerHTML = html;
-      $('finalGame').textContent = "Texas Hold'em · play money";
+      $('finalGame').textContent = "Hexas Toldem · play money";
       return;
     }
     if (r.length && r[0].place) {
@@ -701,7 +701,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : "Texas Hold'em";
+    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : "Hexas Toldem";
   }
 
   /* ---------- Poker ---------- */

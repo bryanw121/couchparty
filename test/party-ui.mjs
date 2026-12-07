@@ -16,7 +16,7 @@ try{
  assert.deepEqual(phone.errors,[]);
 }finally{phone.close();}
 const setupPhone=page('play');try{
- setupPhone.w.render(lobby,{...players[0],g:null});assert.equal(setupPhone.w.document.getElementById('tableOpts').hidden,true);assert.equal(setupPhone.w.document.getElementById('startBtn').textContent,"Start Texas Hold'em");
+ setupPhone.w.render(lobby,{...players[0],g:null});assert.equal(setupPhone.w.document.getElementById('tableOpts').hidden,true);assert.equal(setupPhone.w.document.getElementById('startBtn').textContent,"Start Hexas Toldem");
  assert.ok(setupPhone.w.document.querySelector('[data-g="kart"] img').src.startsWith('data:image/jpeg;base64,'),'picker uses the actual 3D cover');
  setupPhone.w.render({...lobby,phase:'setup'},{...players[0],g:null});assert.equal(setupPhone.w.document.getElementById('tableOpts').hidden,false);assert.equal(setupPhone.w.document.getElementById('gameOpts').hidden,true);assert.equal(setupPhone.w.document.getElementById('startBtn').textContent,'Deal the first hand');assert.equal(setupPhone.w.document.querySelectorAll('#tableOpts [data-k]').length,8);
 }finally{setupPhone.close();}
