@@ -1,10 +1,10 @@
-// Texas Hold'em with play money: buy-ins, rebuys, cash-outs and a final ledger.
+// Hexas Toldem with play money: buy-ins, rebuys, cash-outs and a final ledger.
 // Hole cards go only to their owner's phone.
 import { best, handName, newDeck } from './handeval.js';
 import {revealedHand, celebrationFor} from './poker-celebration.js';
 import {createGameClock} from '../game-clock.js';
 
-export const meta = { id: 'poker', name: "Texas Hold'em", min: 2, max: 12, blurb: 'Cards on your phone. Chips on the TV. Play money only.' };
+export const meta = { id: 'poker', name: "Hexas Toldem", min: 2, max: 12, blurb: 'Cards on your phone. Chips on the TV. Play money only.' };
 
 // Table options the host picks after selecting the game.
 export const OPTIONS = {
