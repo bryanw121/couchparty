@@ -191,6 +191,8 @@ function tvKey(room, key) {
   else if (room.phase === 'setup' && key === 'back') backToLobby(room);
   else if (room.phase === 'final' && key === 'ok') backToLobby(room);
   else if (room.phase === 'game' && room.game && room.game.tvKey) room.game.tvKey(key);
+  // The Roku app can't show 3D games; its OK sends 'menu' to leave them.
+  else if (room.phase === 'game' && room.game && key === 'menu') room.game.quit ? room.game.quit() : backToLobby(room);
 }
 
 export function handleSocket(ws) {

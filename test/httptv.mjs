@@ -25,11 +25,23 @@ for (const n of ['Bryan', 'Mia', 'Dev']) {
 }
 await wait(400);
 console.log('lobby via poll:', state.players.map((p) => p.name).join(','), 'phase', state.phase);
-await post(`/api/tv/key?tv=${tv}&k=ok`); // remote OK starts the game
+await post(`/api/tv/key?tv=${tv}&k=ok`); // remote OK opens table setup
+await wait(300);
+console.log('after OK:', state.phase);
+await post(`/api/tv/key?tv=${tv}&k=ok`); // second OK deals
 await wait(1500);
 console.log('after OK:', state.phase, state.g && state.g.kind, 'hands', state.g && state.g.hands);
 await wait(3000);
 console.log('hands played', state.g.hands, 'fx seen', JSON.stringify(fx), 'polls', polls);
 phones[0].send('{"t":"quit"}'); await wait(500);
 console.log('final:', state.phase, state.results.map((r) => `${r.name}:${r.score}`).join(' '));
+// Bolleyvall can't show on Roku; the app's OK sends 'menu', which must end the game.
+await post(`/api/tv/key?tv=${tv}&k=ok`); await wait(300);
+state.selected !== 'volley' && phones[0].send('{"t":"pick","game":"volley"}'); await wait(300);
+phones[0].send('{"t":"start","game":"volley"}'); await wait(300);
+phones[0].send('{"t":"deal"}'); await wait(800);
+const volleyPhase = state.phase, kind = state.g && state.g.kind;
+await post(`/api/tv/key?tv=${tv}&k=menu`); await wait(800);
+console.log('volley:', volleyPhase, kind, '-> after menu:', state.phase);
+if (volleyPhase !== 'game' || state.phase === 'game') { console.log('FAIL: menu did not leave Bolleyvall'); process.exit(1); }
 stop = true; process.exit(0);
