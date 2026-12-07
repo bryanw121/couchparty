@@ -32,7 +32,7 @@ export function assetType(path) {
     ? 'text/javascript; charset=utf-8'
     : ['audio/kart-instrumental-preview.wav','audio/kart-countdown-preview.wav','audio/kart-driver-voices-preview.wav'].includes(path) ? 'audio/wav'
     : /^audio\/(?:volley-(?:match|victory)|kart-(?:meadow|sunset|frosty|neon|menu|victory)|lobby|main-menu|airport-lounge|card(?:Fan1|Place[12]|Shove1|Shuffle|Slide[123]))\.mp3$/.test(path)
-      ? 'audio/mpeg' : ['public/art-review/four-player-lighting-study.png','public/art-review/presentation-study.png'].includes(path) ? 'image/png'
+      ? 'audio/mpeg' : (['public/art-review/four-player-lighting-study.png','public/art-review/presentation-study.png'].includes(path)||/^public\/app-icon-(?:180|192|512)\.png$/.test(path)) ? 'image/png'
       : /^public\/models\/(?:drivers|karts|items|courses)\/[a-z0-9_-]+\.glb$/.test(path) ? 'model/gltf-binary'
       : /^public\/textures\/[a-z0-9_-]+\.jpg$/.test(path) ? 'image/jpeg'
       : /^public\/textures\/[a-z0-9_-]+\.png$/.test(path) ? 'image/png' : null;

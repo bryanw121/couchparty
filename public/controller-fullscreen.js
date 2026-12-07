@@ -25,7 +25,26 @@
       if (operation && operation.catch) operation.catch(explain);
     } catch (e) { explain(); }
   }
-  window.CPControllerFullscreen = { toggle: toggle,active:active };
+  // For a tap that already means "start playing" (Join): phones only, and it never shows the help box.
+  function enterQuiet() {
+    if (window.parent !== window || standalone() || active()) return;
+    if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
+    var enter = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!enter) return;
+    try { var operation = enter.call(root); if (operation && operation.catch) operation.catch(function () {}); } catch (e) {}
+  }
+  // Keep the TV and phones from dimming or locking mid-game. Browsers drop the lock when the tab is hidden, so take it again on return.
+  var wakeLock = null, wakePending = false;
+  function stayAwake() {
+    if (window.parent !== window || !navigator.wakeLock || wakeLock || wakePending || document.hidden) return;
+    wakePending = true;
+    navigator.wakeLock.request('screen').then(function (lock) { wakePending = false; wakeLock = lock; lock.addEventListener('release', function () { wakeLock = null; }); }, function () { wakePending = false; });
+  }
+  document.addEventListener('visibilitychange', stayAwake);
+  document.addEventListener('pointerdown', stayAwake, true);
+  document.addEventListener('keydown', stayAwake, true);
+  stayAwake();
+  window.CPControllerFullscreen = { toggle: toggle, active: active, enterQuiet: enterQuiet };
   for (var i = 0; i < buttons.length; i++) { buttons[i].type = 'button'; buttons[i].onclick = toggle; buttons[i].addEventListener('keydown',function(event){if(event.key==='Enter'||event.key===' ')event.stopPropagation();}); }
   for (var j = 0; j < 2; j++) document.addEventListener(j ? 'webkitfullscreenchange' : 'fullscreenchange', function () { release(); update(); });
   function parentChanged(){release();update();}
