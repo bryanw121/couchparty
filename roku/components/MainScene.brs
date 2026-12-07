@@ -214,18 +214,18 @@ sub render(s as object)
         m.top.findNode("toast").text = s.notice
         m.toastTimer.control = "start"
     end if
-    if s.phase = "lobby" then
+    if s.phase = "lobby" or s.phase = "setup" then
         renderLobby(s)
     else if s.phase = "final" then
         renderFinal(s)
     else if s.g <> invalid and s.g.kind = "poker" then
         m.kartNotice = false
         renderTable(s.g)
-    else if s.g <> invalid and s.g.kind = "kart" then
-        ' 3D races need a TV browser; tell everyone and let OK back out.
+    else if s.g <> invalid then
+        ' Kart Racer and Bolleyvall are 3D and need a TV browser; tell everyone and let OK back out.
         showScreen("lobby")
         m.kartNotice = true
-        m.top.findNode("toast").text = "Kart Racer needs a Fire TV or browser TV. Press OK to go back."
+        m.top.findNode("toast").text = "This game needs a Fire TV, browser TV or laptop. Press OK to go back."
     end if
     if s.phase <> "game" then m.kartNotice = false
 end sub
