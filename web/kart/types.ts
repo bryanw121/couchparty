@@ -34,6 +34,7 @@ export interface RacerState {
   bumpX?: number; bumpZ?: number; // sideways shove from a bump, decays quickly
   bumpedAt?: number;
   scrapeAt?: number;
+  wallContactAt?: number; // still touching scenery since this time (ms): only the first touch costs speed
   wallHit?: { at: number; power: number; normalX: number; normalZ: number }; // last scenery impact, for sound, buzz and TV flash
   hopT?: number;
   airHeight?: number;
