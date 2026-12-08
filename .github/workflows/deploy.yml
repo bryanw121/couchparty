@@ -86,8 +86,13 @@ jobs:
       - name: Check live
         if: steps.key.outputs.ok == 'true'
         run: |
-          served=$(curl -s -D - -o /dev/null "$LIVE_URL/tv" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-couchparty-pages"{print $2}')
-          echo "Live serves pages at $served"
+          # A new deployment takes a little while to take over, so keep asking for up to 3 minutes.
+          for i in $(seq 1 36); do
+            served=$(curl -s -D - -o /dev/null "$LIVE_URL/tv?live-check=$i" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-couchparty-pages"{print $2}')
+            echo "Live serves pages at ${served:-nothing yet} (try $i)"
+            [ "$served" = "$PAGES_REF" ] && break
+            sleep 5
+          done
           [ "$served" = "$PAGES_REF" ]
           node scripts/verify-release.mjs "$LIVE_URL"
           echo "Deployed $PAGES_REF to $LIVE_URL" >> "$GITHUB_STEP_SUMMARY"
