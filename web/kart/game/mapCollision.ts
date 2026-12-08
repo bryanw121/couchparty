@@ -63,45 +63,77 @@ export class MapCollision {
       }
     return solid;
   }
-  resolve(position:{x:number;y:number;z:number}, previous:{x:number;z:number}, radius=1.35) {
-    const candidates=new Set<Solid>();
-    for(let x=Math.floor((Math.min(previous.x,position.x)-radius)/12);x<=Math.floor((Math.max(previous.x,position.x)+radius)/12);x++)
-      for(let z=Math.floor((Math.min(previous.z,position.z)-radius)/12);z<=Math.floor((Math.max(previous.z,position.z)+radius)/12);z++)
-        for(const b of this.cells.get(x+','+z)||[])candidates.add(b);
-    let hit=false;this.lastHit=null;
-    // Sweep instead of testing only the endpoint: boosted karts cannot tunnel
-    // through a thin sponsor panel between frames.
-    for(const solid of candidates){
-      const b=solid.bounds;
-      if(position.y+1.8<b.min.y||position.y+STEP_HEIGHT>b.max.y)continue;
-      const localStart=new THREE.Vector3(previous.x,position.y,previous.z).applyMatrix4(solid.inverse);
-      const localEnd=new THREE.Vector3(position.x,position.y,position.z).applyMatrix4(solid.inverse);
-      const lo=[solid.local.min.x-radius/solid.scale.x,solid.local.min.z-radius/solid.scale.z],hi=[solid.local.max.x+radius/solid.scale.x,solid.local.max.z+radius/solid.scale.z];
-      const start=[localStart.x,localStart.z],end=[localEnd.x,localEnd.z];
-      let entry=0,exit=1,axis=-1,normal=0,valid=true;
-      for(let a=0;a<2;a++){
-        const d=end[a]-start[a];
-        if(Math.abs(d)<1e-9){if(start[a]<lo[a]||start[a]>hi[a])valid=false;continue;}
-        const t1=(lo[a]-start[a])/d,t2=(hi[a]-start[a])/d;
-        const near=Math.min(t1,t2),far=Math.max(t1,t2);
-        if(near>=entry){entry=near;axis=a;normal=d>0?-1:1;}
-        exit=Math.min(exit,far);
+  /**
+   * Keep a kart out of solid scenery. The kart is a rounded shape (one circle,
+   * or a capsule of two circles along its heading), so it glides around box
+   * corners instead of catching on them, and only the part of the move that
+   * points into a wall is removed: the rest keeps the kart sliding along it.
+   * Long moves are split into short steps so a boosted kart cannot tunnel
+   * through a thin panel between frames.
+   */
+  resolve(position:{x:number;y:number;z:number}, previous:{x:number;z:number}, radius=1.35, heading=0, reach=0) {
+    const pad=radius+reach;
+    const candidates:Solid[]=[];const seen=new Set<Solid>();
+    for(let x=Math.floor((Math.min(previous.x,position.x)-pad)/12);x<=Math.floor((Math.max(previous.x,position.x)+pad)/12);x++)
+      for(let z=Math.floor((Math.min(previous.z,position.z)-pad)/12);z<=Math.floor((Math.max(previous.z,position.z)+pad)/12);z++)
+        for(const b of this.cells.get(x+','+z)||[]){
+          if(seen.has(b))continue;seen.add(b);
+          if(position.y+1.8<b.bounds.min.y||position.y+STEP_HEIGHT>b.bounds.max.y)continue;
+          candidates.push(b);
+        }
+    this.lastHit=null;
+    if(!candidates.length)return false;
+    const moveX=position.x-previous.x,moveZ=position.z-previous.z;
+    const fx=Math.sin(heading)*reach,fz=Math.cos(heading)*reach;
+    // Something the kart was already overlapping (spawned or shoved into it)
+    // only blocks moves that go deeper, so the kart can always drive out.
+    const startInside=new Set<Solid>();
+    for(const solid of candidates)if(this.push(solid,previous.x,previous.z,radius,fx,fz))startInside.add(solid);
+    const steps=Math.min(80,Math.max(1,Math.ceil(Math.hypot(moveX,moveZ)/(radius*.5))));
+    let offsetX=0,offsetZ=0,sumX=0,sumZ=0,hit=false;
+    for(let i=1;i<=steps;i++){
+      let x=previous.x+moveX*i/steps+offsetX,z=previous.z+moveZ*i/steps+offsetZ;
+      // A couple of passes settle karts wedged between two solids.
+      for(let pass=0;pass<3;pass++){
+        let moved=false;
+        for(const solid of candidates){
+          const out=this.push(solid,x,z,radius,fx,fz);if(!out)continue;
+          if(startInside.has(solid)&&out.x*moveX+out.z*moveZ>=0)continue;
+          x+=out.x;z+=out.z;offsetX+=out.x;offsetZ+=out.z;sumX+=out.x;sumZ+=out.z;moved=hit=true;
+        }
+        if(!moved)break;
       }
-      if(!valid||entry>exit||exit<0||entry>1)continue;
-      if(axis<0){
-        // Spawn/push overlaps escape by the shortest route.
-        if(end[0]<lo[0]||end[0]>hi[0]||end[1]<lo[1]||end[1]>hi[1])continue;
-        const gaps=[end[0]-lo[0],hi[0]-end[0],end[1]-lo[1],hi[1]-end[1]];
-        const side=gaps.indexOf(Math.min(...gaps));axis=Math.floor(side/2);normal=side%2?1:-1;
-        end[axis]=(normal<0?lo[axis]:hi[axis])+normal*.002;
-      }else end[axis]=start[axis]+(end[axis]-start[axis])*entry+normal*.002;
-      localEnd.set(end[0],localEnd.y,end[1]).applyMatrix4(solid.world);
-      position.x=localEnd.x;position.z=localEnd.z;hit=true;
-      // Face normal in world space, for the bounce.
-      const n=new THREE.Vector3(axis===0?normal:0,0,axis===1?normal:0).transformDirection(solid.world);
-      this.lastHit={normalX:n.x,normalZ:n.z};
     }
-    return hit;
+    if(!hit)return false;
+    position.x=previous.x+moveX+offsetX;position.z=previous.z+moveZ+offsetZ;
+    const length=Math.hypot(sumX,sumZ)||1;
+    this.lastHit={normalX:sumX/length,normalZ:sumZ/length};
+    return true;
+  }
+  /** How far to move a kart centred at x,z to clear one solid, or null if clear. */
+  private push(solid:Solid,x:number,z:number,radius:number,fx:number,fz:number){
+    let best:{x:number;z:number}|null=null,bestDepth=0;
+    const circles=fx||fz?[[x+fx,z+fz],[x-fx,z-fz],[x,z]]:[[x,z]];
+    for(const [cx,cz] of circles){
+      const local=new THREE.Vector3(cx,solid.local.min.y,cz).applyMatrix4(solid.inverse);
+      const l=solid.local,inside=local.x>l.min.x&&local.x<l.max.x&&local.z>l.min.z&&local.z<l.max.z;
+      let nx:number,nz:number,depth:number;
+      if(inside){
+        // Centre inside the box: leave through the nearest face (in world metres).
+        const gaps=[(local.x-l.min.x)*solid.scale.x,(l.max.x-local.x)*solid.scale.x,(local.z-l.min.z)*solid.scale.z,(l.max.z-local.z)*solid.scale.z];
+        const side=gaps.indexOf(Math.min(...gaps));
+        const n=new THREE.Vector3(side===0?-1:side===1?1:0,0,side===2?-1:side===3?1:0).transformDirection(solid.world);
+        nx=n.x;nz=n.z;depth=gaps[side]+radius+.002;
+      }else{
+        // Nearest point on the box: corners are round, so karts glance off them.
+        const near=new THREE.Vector3(THREE.MathUtils.clamp(local.x,l.min.x,l.max.x),local.y,THREE.MathUtils.clamp(local.z,l.min.z,l.max.z)).applyMatrix4(solid.world);
+        const dx=cx-near.x,dz=cz-near.z,distance=Math.hypot(dx,dz);
+        if(distance>=radius||distance<1e-9)continue;
+        nx=dx/distance;nz=dz/distance;depth=radius-distance+.002;
+      }
+      if(depth>bestDepth){bestDepth=depth;best={x:nx*depth,z:nz*depth};}
+    }
+    return best;
   }
 }
 

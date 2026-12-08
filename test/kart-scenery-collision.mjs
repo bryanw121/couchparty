@@ -39,6 +39,28 @@ const config={id:'t',name:'T',isPlayer:false,color:'#e22c30',accentColor:'#fff',
 const state=(x,y,z,heading)=>({config,position:{x,y,z},rotation:{y:heading,pitch:0,roll:0},speed:30,angularVelocity:0,steerAngle:0,isDrifting:false,driftDirection:0,driftTime:0,driftLevel:0,boostTimer:0,boostMultiplier:1,currentLap:1,checkpointIndex:0,splineProgress:0,totalDistance:0,lapTimes:[],currentLapTime:0,bestLapTime:null,totalRaceTime:0,rank:1,isFinished:false,invulnerableTimer:0,spinOutTimer:0});
 const gas={throttle:true,brake:false,steer:0,drift:false};
 
+// 7. Brushing a wall is not a stop: a kart that hits a long wall at 30 degrees
+// with the gas held turns to run along it and keeps most of its speed, and
+// one that clips a box corner glances off instead of sticking.
+{const scene=new THREE.Scene(),track=new M.TrackSystem(scene,'meadow');track.solids=new M.MapCollision();
+ const wall=new THREE.Mesh(new THREE.BoxGeometry(.6,2,400));wall.position.set(0,track.getDrivingElevation(0,0)+1,0);wall.updateMatrixWorld(true);track.solids.add(wall);
+ const physics=new M.KartPhysicsEngine(track,{emitTireSmoke(){},emitBoostFlames(){},emitDriftSparks(){}}),kart=M.createKartMesh(config);
+ let clock=0;const realNow=performance.now;performance.now=()=>clock;
+ const run=(x,z,heading,frames)=>{const s=state(x,track.getDrivingElevation(x,z)+.1,z,heading);s.speed=36;const z0=s.position.z;let min=Infinity;
+  for(let i=0;i<frames;i++){clock+=1000/60;physics.updateRacer(s,gas,kart,1/60,[s]);if(i>20)min=Math.min(min,s.speed);}return {s,z0,min};};
+ // Heading 30 degrees toward the wall (+x) while driving down +z.
+ const glance=run(-4,-60,Math.PI/6,150);
+ assert.ok(glance.s.position.x<-.3-.8,'kart stays on its side of the wall');
+ assert.ok(glance.min>36*.75,'glancing hit keeps most speed (lowest '+glance.min.toFixed(1)+')');
+ assert.ok(glance.s.position.z-glance.z0>60,'kart runs along the wall instead of sticking');
+ // Nose clips the end of a short panel: glance past, don't stop dead.
+ track.solids=new M.MapCollision();const post=new THREE.Mesh(new THREE.BoxGeometry(2,2,2));post.position.set(1.9,track.getDrivingElevation(1.9,0)+1,0);post.updateMatrixWorld(true);track.solids.add(post);
+ const corner=run(0,-20,0,120);
+ assert.ok(corner.s.position.z>20,'kart glances off a corner and carries on');
+ assert.ok(corner.min>20,'corner clip costs little speed (lowest '+corner.min.toFixed(1)+')');
+ performance.now=realNow;
+ console.log(`PASS wall slide keeps ${(glance.min/36*100).toFixed(0)}% speed, corner clip keeps ${(corner.min/36*100).toFixed(0)}%`);}
+
 for(const id of ['meadow','sunset','frosty','neon']){
   const scene=new THREE.Scene(),track=new M.TrackSystem(scene,id);
   // Boxes are taken at registration: batching detaches the meshes afterwards.
@@ -72,7 +94,10 @@ for(const id of ['meadow','sunset','frosty','neon']){
   const startX=c.x-(half+12),y=track.getDrivingElevation(startX,c.z)+.1,s=state(startX,y,c.z,Math.PI/2);
   const physics=new M.KartPhysicsEngine(track,{emitTireSmoke(){},emitBoostFlames(){},emitDriftSparks(){}});const kart=M.createKartMesh(config);
   for(let i=0;i<120;i++)physics.updateRacer(s,gas,kart,1/60,[s]);
-  const inside=s.position.x>box.min.x&&s.position.x<box.max.x&&s.position.z>box.min.z&&s.position.z<box.max.z;
+  // Test against the solid's own (possibly rotated) box, not its world bounds:
+  // the empty corners of a turned building's world box are open road.
+  const local=new THREE.Vector3(s.position.x,box.min.y,s.position.z).applyMatrix4(target.matrixWorld.clone().invert()),own=target.geometry.boundingBox;
+  const inside=local.x>own.min.x&&local.x<own.max.x&&local.z>own.min.z&&local.z<own.max.z;
   assert.equal(inside,false,id+': kart did not drive into '+(target.parent?.name||target.geometry.type));
   assert.ok(s.wallHit&&s.wallHit.power>0,id+': impact recorded for sound, buzz and flash');
   console.log(`PASS ${id}: ${solids} reachable solids, 0 see-through, road open, kart stops at ${target.geometry.type}`);

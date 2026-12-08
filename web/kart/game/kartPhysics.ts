@@ -12,6 +12,16 @@ import {animateKartMotion} from './kartMotion';
 import {animateDriverReaction} from './driverAnimation';
 import {clampDriverWheel} from './driverGrip';
 
+// Scenery hitbox: two circles of this radius, this far ahead of and behind the
+// kart's centre (plus one in the middle).
+const SCENERY_RADIUS = 0.9;
+const SCENERY_REACH = 0.55;
+// Hits squarer than this (about 60 degrees to the wall) stop and rebound;
+// shallower ones turn the kart to slide along.
+const HEAD_ON = 0.85;
+// Contact within this many ms of the last counts as the same scrape.
+const WALL_CONTACT_GAP = 220;
+
 export class KartPhysicsEngine {
   public totalLaps = 3;
   private track: TrackSystem;
@@ -305,9 +315,11 @@ export class KartPhysicsEngine {
 
     // 8. Kart-to-Kart Collisions
     this.handleKartCollisions(state, allRacers);
-    if(this.track.solids?.resolve(state.position,previousPosition)){
-      this.bounceOffScenery(state,heading);
-    }
+    // Scenery hitbox: a slim capsule along the kart (its body is ~1.9 m wide,
+    // ~2.9 m long), so side-swipes forgive the wheels and bumpers.
+    if(this.track.solids?.resolve(state.position,previousPosition,SCENERY_RADIUS,state.rotation.y,SCENERY_REACH)){
+      this.bounceOffScenery(state,heading,delta);
+    }else if(state.wallContactAt!==undefined&&performance.now()-state.wallContactAt>WALL_CONTACT_GAP)state.wallContactAt=undefined;
 
     // 9. Particle emissions for boost & exhaust
     if (state.boostTimer > 0) {
@@ -338,27 +350,49 @@ export class KartPhysicsEngine {
     }
   }
 
-  // Scenery is solid: kill the speed going into it (head-on stops, a glancing
-  // scrape keeps most of it), push the kart back a little, and record the hit
-  // so the TV, phone and speakers can react.
-  private bounceOffScenery(state: RacerState, heading: number) {
+  // Scenery is solid, but brushing it should not stop you. Only the first
+  // touch costs speed (a square hit a lot, a glancing one almost none); staying
+  // against a wall never bleeds more, and the kart turns to run along it, so
+  // holding the gas slides you off instead of grinding to a halt. Head-on hits
+  // bounce you back a little so you can steer away.
+  private bounceOffScenery(state: RacerState, heading: number, delta: number) {
     const hit = this.track.solids?.lastHit;
-    state.bumpX = state.bumpZ = 0;
-    if (!hit) { state.speed *= 0.9; return; }
-    const into = -(Math.sin(heading) * hit.normalX + Math.cos(heading) * hit.normalZ) * Math.sign(state.speed || 1);
+    const now = performance.now();
+    if (!hit) return;
+    const fresh = state.wallContactAt === undefined || now - state.wallContactAt > WALL_CONTACT_GAP;
+    state.wallContactAt = now;
+    const sign = Math.sign(state.speed || 1);
+    const dirX = Math.sin(heading) * sign, dirZ = Math.cos(heading) * sign;
+    const into = -(dirX * hit.normalX + dirZ * hit.normalZ); // 0 = parallel, 1 = square on
     if (into <= 0) return; // moving away already
     const impact = Math.abs(state.speed) * into;
     if (impact <= 3 && Math.abs(state.speed) > 8 && state.config.isPlayer && !state.isFinished) {
-      const now = performance.now();
       if (!state.scrapeAt || now - state.scrapeAt > 120) { state.scrapeAt = now; sfx.scrape(Math.abs(state.speed) / 43); }
     }
-    // Glancing hits keep their momentum and slide along the wall; only a
-    // square hit stops hard (head-on loses 55%, a 30-degree scrape about 5%).
-    state.speed *= 1 - 0.55 * into * into;
-    state.bumpX = hit.normalX * Math.min(10, impact * 0.35);
-    state.bumpZ = hit.normalZ * Math.min(10, impact * 0.35);
-    const now = performance.now();
-    if (impact > 3 && (!state.wallHit || now - state.wallHit.at > 250)) {
+    if (into > HEAD_ON) {
+      // Square hit: stop, rebound a touch, and let the player pick a way out.
+      // Pushing on into it only creeps sideways; don't build up speed to
+      // fling the kart off the end of the wall.
+      if (!fresh) state.speed = Math.min(state.speed, 6);
+      if (fresh) {
+        state.speed *= -0.18;
+        state.bumpX = hit.normalX * Math.min(8, impact * 0.3);
+        state.bumpZ = hit.normalZ * Math.min(8, impact * 0.3);
+      }
+    } else {
+      // Glancing: keep the speed that runs along the wall and turn to follow it.
+      if (fresh) state.speed *= 1 - 0.3 * into * into;
+      const tx = dirX + hit.normalX * into, tz = dirZ + hit.normalZ * into;
+      if (Math.hypot(tx, tz) > 1e-4) {
+        const along = Math.atan2(tx * sign, tz * sign);
+        const turn = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
+        state.rotation.y += turn * response(14, delta);
+      }
+      // A little push off so the kart is not left rubbing the wall.
+      state.bumpX = hit.normalX * Math.min(3, 1 + impact * 0.1);
+      state.bumpZ = hit.normalZ * Math.min(3, 1 + impact * 0.1);
+    }
+    if (fresh && impact > 3 && (!state.wallHit || now - state.wallHit.at > 250)) {
       state.wallHit = { at: now, power: Math.min(1, impact / 30), normalX: hit.normalX, normalZ: hit.normalZ };
       if (state.config.isPlayer && !state.isFinished) sfx.wall(state.wallHit.power);
     }
