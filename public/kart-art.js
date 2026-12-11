@@ -14,11 +14,12 @@ var KA = (function () {
       case 'antenna': return '<path d="M50 22 L50 6" stroke="' + INK + '" stroke-width="3"/><circle cx="50" cy="6" r="6" fill="#fff15a" stroke="' + INK + '" stroke-width="3"/>';
       case 'cap': return '<path d="M24 36 C24 14 76 14 76 36 Z" fill="#3b5bdb" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/><path d="M50 36 L88 36 C88 42 70 44 50 40 Z" fill="#3b5bdb" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/><circle cx="50" cy="20" r="3" fill="#fff"/>';
       case 'bear': return '<circle cx="26" cy="24" r="12" fill="' + c + '" stroke="' + INK + '" stroke-width="3"/><circle cx="74" cy="24" r="12" fill="' + c + '" stroke="' + INK + '" stroke-width="3"/><circle cx="26" cy="24" r="6" fill="#ffc9d6"/><circle cx="74" cy="24" r="6" fill="#ffc9d6"/>';
+      case 'block': return '<rect x="18" y="14" width="64" height="22" fill="#422814" stroke="' + INK + '" stroke-width="3"/>';
     }
     return '';
   }
   // Pre-rendered from the same 3D models used in the race (scripts/render-kart-portraits.mjs); SVG fallback.
-  var PORTRAIT_IDS = { cap: 'ace', cat: 'tabby', bow: 'lulu', bunny: 'bunbun', horns: 'rex', antenna: 'zippy', crown: 'duke', bear: 'grizz' };
+  var PORTRAIT_IDS = { cap: 'ace', cat: 'tabby', bow: 'lulu', bunny: 'bunbun', horns: 'rex', antenna: 'zippy', crown: 'duke', bear: 'grizz', block: 'steve' };
   function portraitSource(d) {
     var id = d.id || PORTRAIT_IDS[d.topper] || 'ace';
     return typeof KART_PORTRAITS !== 'undefined' ? KART_PORTRAITS[id] || KART_PORTRAITS[PORTRAIT_IDS[d.topper]] || '' : '';

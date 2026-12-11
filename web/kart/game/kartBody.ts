@@ -27,6 +27,73 @@ export function createKartBody(body: THREE.Group, config: RacerConfig) {
   function rounded(m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number,r=.08){return mesh(new RoundedBoxGeometry(w,h,d,3,Math.min(r,h/2-.001,w/2-.001,d/2-.001)),m,x,y,z);}
   function ellipsoid(m:THREE.Material,x:number,y:number,z:number,sx:number,sy:number,sz:number){const o=mesh(sphere,m,x,y,z);o.scale.set(sx,sy,sz);return o;}
 
+  if(character==='steve'){
+    // Authentic blocky Minecraft Iron Minecart with steel rim rails, corner brackets, rivets, glowstone headlights, and rear furnace booster.
+    const iron=mat(0x88909c,.36,.58),ironBright=mat(0xb2bac6,.28,.66),ironDark=mat(0x4a505a,.48,.46),ironFloor=mat(0x2c3038,.72,.28);
+    const stone=mat(0x6c7076,.82,.04),stoneDark=mat(0x363940,.85,.06),ember=emissiveMat(0xff9838,0xff5212,.85,.3);
+    const glowstone=emissiveMat(0xffe680,0xffc83d,.75,.25),redstone=emissiveMat(0xff3030,0xe01818,.8,.2);
+    const oak=mat(0x8c6234,.72,.02),grass=mat(0x52a83c,.72,.02),dirt=mat(0x7c5332,.8,.02),diamond=mat(0x3ce6e0,.18,.35);
+    const box=(m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number,name?:string)=>{
+      const o=mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z);if(name)o.name=name;return o;
+    };
+    // Lower undercarriage frame & hollow minecart floor (open top so Steve sits inside!).
+    box(ironDark,0,.22,0,1.26,.14,2.28,'chassis');
+    box(ironFloor,0,.32,0,1.28,.10,2.08,'sculpted-body-shell');
+    // Four genuine hollow iron walls around the minecart cockpit.
+    for(const s of [-1,1])box(iron,s*.61,.52,0,.11,.36,2.14);
+    for(const z of [-1.01,1.01])box(iron,0,.52,z,1.32,.36,.12);
+    // Chunky bright iron top rim rails wrapping all four sides.
+    for(const s of [-1,1])box(ironBright,s*.63,.72,0,.14,.09,2.22);
+    for(const z of [-1.04,1.04])box(ironBright,0,.72,z,1.38,.09,.14);
+    // Dark steel corner brackets, side ribs, and pixel rivets along the minecart hull.
+    for(const s of [-1,1]){
+      for(const z of [-1.02,1.02])box(ironDark,s*.655,.50,z,.07,.46,.16);
+      for(const z of [-.52,0,.52]){
+        box(ironDark,s*.668,.50,z,.04,.40,.08);
+        box(ironBright,s*.685,.60,z,.025,.055,.055);
+        box(ironBright,s*.685,.40,z,.025,.055,.055);
+      }
+      // Side iron rail fenders and axle mounts.
+      box(ironDark,s*.68,.30,.85,.12,.10,.36);
+      box(ironDark,s*.68,.30,-.85,.12,.10,.36);
+      // Front glowstone headlights + iron frames.
+      box(ironDark,s*.42,.54,1.09,.22,.20,.06);
+      box(glowstone,s*.42,.54,1.12,.14,.12,.04);
+      // Rear redstone taillights + iron frames.
+      box(ironDark,s*.46,.55,-1.09,.18,.16,.06);
+      box(redstone,s*.46,.55,-1.12,.12,.10,.04);
+    }
+    // Front & rear iron rail bumpers + wooden minecart seat bench.
+    box(ironBright,0,.27,1.20,1.40,.14,.18);
+    box(ironDark,0,.27,-1.18,1.36,.12,.16);
+    box(oak,0,.54,-.38,.86,.10,.36);
+    box(oak,0,.72,-.54,.84,.28,.10);
+    // Rear Minecart Furnace booster with glowing embers & dual iron exhaust chimneys.
+    box(stone,0,.56,-1.02,.56,.44,.42);
+    box(stoneDark,0,.49,-1.235,.36,.16,.04);
+    box(ember,0,.49,-1.248,.28,.10,.03);
+    box(stoneDark,0,.67,-1.235,.38,.08,.04);
+    for(const s of [-1,1]){
+      box(ironDark,s*.24,.38,-1.28,.13,.13,.34);
+      box(ironFloor,s*.24,.38,-1.455,.09,.09,.02);
+    }
+    // Iconic mini Minecraft Grass & Diamond emblem on the front nose.
+    const emblem=new THREE.Group();emblem.name='steve-emblem';emblem.position.set(0,.54,1.09);body.add(emblem);
+    const badge=(w:number,h:number,d:number,m:THREE.Material,x=0,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;emblem.add(o);};
+    badge(.24,.24,.06,dirt,0,-.02,0);
+    badge(.245,.08,.065,grass,0,.07,0);
+    badge(.06,.06,.07,diamond,-.05,-.03,.005);
+    badge(.05,.05,.07,diamond,.06,.01,.005);
+    // Rear blocky race-number plate.
+    const plate=new THREE.Group();plate.position.set(0,.78,-1.14);plate.rotation.y=Math.PI;body.add(plate);
+    plate.add(new THREE.Mesh(new THREE.BoxGeometry(.26,.19,.03),ironBright));
+    const segments:Record<number,number[]>={1:[1,2],2:[0,1,6,4,3],3:[0,1,6,2,3],4:[5,6,1,2],5:[0,5,6,2,3],6:[0,5,6,4,2,3],7:[0,1,2],8:[0,1,2,3,4,5,6],9:[0,1,2,3,5,6],0:[0,1,2,3,4,5]};
+    const positions=[[0,.06],[.04,.03],[.04,-.03],[0,-.06],[-.04,-.03],[-.04,.03],[0,0]];
+    for(const i of segments[config.number%10]||segments[0]){const horiz=i===0||i===3||i===6;const o=new THREE.Mesh(new THREE.BoxGeometry(horiz?.055:.012,horiz?.012:.045,.01),ironFloor);o.position.set(positions[i][0],positions[i][1],.02);plate.add(o);}
+    body.userData.character=character;
+    return {paint,secondary:ironBright,dark:ironDark,chrome:iron,trim:ironBright,character,heavy:false};
+  }
+
   if(character==='mario'&&hasHeroAsset('kart')){
     addHeroAsset(body,'kart');
     // Add signature swept twin chrome exhaust headers and glowing lights to Mario's hero kart.

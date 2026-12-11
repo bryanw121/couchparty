@@ -20,7 +20,7 @@ const portraits = {};
 vm.runInNewContext(fs.readFileSync('public/kart-portraits.js', 'utf8'), portraits);
 const art = { ...portraits };
 vm.runInNewContext(fs.readFileSync('public/kart-art.js', 'utf8').replace('/*KART_PORTRAITS*/', ''), art);
-const expected = ['Luigi', 'Daisy', 'Bowser', 'Yoshi', 'Peach', 'Toad', 'Mario', 'Donkey Kong'];
+const expected = ['Luigi', 'Daisy', 'Bowser', 'Yoshi', 'Peach', 'Toad', 'Mario', 'Donkey Kong', 'Steve'];
 assert.equal(meta.name, 'Kario Mart');
 assert.deepEqual(DRIVERS.map(d => d.name), expected);
 

@@ -40,14 +40,32 @@ export function createKartMesh(config: RacerConfig): KartMeshHandles {
   driverHead.userData.gripColumn=column;driverHead.userData.gripHub=steeringHub;
   const royal=appearance.character==='peach'||appearance.character==='daisy';
   const buggy=appearance.character==='yoshi'||appearance.character==='toad';
-  const tireMat=new THREE.MeshStandardMaterial({color:0x151b24,roughness:.82,metalness:.05});
-  const treadMat=new THREE.MeshStandardMaterial({color:0x2b3240,roughness:.88,metalness:.04});
+  const minecart=appearance.character==='steve';
+  const tireMat=new THREE.MeshStandardMaterial({color:minecart?0x3a404a:0x151b24,roughness:minecart?.42:.82,metalness:minecart?.65:.05});
+  const treadMat=new THREE.MeshStandardMaterial({color:minecart?0x58606d:0x2b3240,roughness:minecart?.36:.88,metalness:minecart?.72:.04});
   const whitewallMat=new THREE.MeshPhysicalMaterial({color:0xfff7e8,roughness:.35,clearcoat:.4});
-  applySurfaceDetails(tireMat,'rubber',.22,3);
+  if(!minecart)applySurfaceDetails(tireMat,'rubber',.22,3);
   tireMat.userData.preserveShading=treadMat.userData.preserveShading=whitewallMat.userData.preserveShading=true;
   const spokeMat=royal||appearance.character==='bowser'?appearance.trim:appearance.chrome;
   function wheel(radius:number,width:number):THREE.Group {
     const group=new THREE.Group(),rotor=new THREE.Group();group.add(rotor);
+    if(minecart){
+      // Chunky forged iron minecart rail wheels with inner rail flange, metallic rim, and 4 bolts.
+      const rimGeo=new THREE.CylinderGeometry(radius*.92,radius*.92,width*.82,12);rimGeo.rotateZ(Math.PI/2);
+      const rim=new THREE.Mesh(rimGeo,tireMat);rim.castShadow=true;rotor.add(rim);
+      const flangeGeo=new THREE.CylinderGeometry(radius*1.04,radius*1.04,width*.22,12);flangeGeo.rotateZ(Math.PI/2);
+      const flange=new THREE.Mesh(flangeGeo,treadMat);flange.position.x=0;flange.castShadow=true;rotor.add(flange);
+      const hubGeo=new THREE.BoxGeometry(width+.05,radius*.52,radius*.52);
+      rotor.add(new THREE.Mesh(hubGeo,appearance.trim));
+      const boltParts:THREE.BufferGeometry[]=[];
+      for(const side of [-1,1])for(let i=0;i<4;i++){
+        const a=i*Math.PI/2+Math.PI/4;
+        const bolt=new THREE.BoxGeometry(.035,radius*.22,radius*.22);
+        bolt.translate(side*(width*.42),Math.cos(a)*radius*.52,Math.sin(a)*radius*.52);boltParts.push(bolt);
+      }
+      rotor.add(new THREE.Mesh(mergeGeometries(boltParts),appearance.chrome));boltParts.forEach(g=>g.dispose());
+      return group;
+    }
     // Child zero is the entire rotating assembly, including rim, tread and spokes.
     const profile=[[radius*.58,-width/2-.006],[radius*.86,-width/2],[radius,-width*.28],[radius,width*.28],[radius*.86,width/2],[radius*.58,width/2+.006]].map(([x,y])=>new THREE.Vector2(x,y));
     const tireGeo=new THREE.LatheGeometry(profile,22);tireGeo.rotateZ(Math.PI/2);

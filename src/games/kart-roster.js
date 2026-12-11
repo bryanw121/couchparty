@@ -9,6 +9,7 @@ export const DRIVERS = [
   { id: 'zippy', name: 'Toad', color: '#3478D8', topper: 'antenna', spd: 4, acc: 4, hnd: 3 },
   { id: 'ace', name: 'Mario', color: '#E22C30', topper: 'cap', spd: 4, acc: 3, hnd: 4 },
   { id: 'grizz', name: 'Donkey Kong', color: '#74391C', topper: 'bear', spd: 5, acc: 2, hnd: 2 },
+  { id: 'steve', name: 'Steve', color: '#2FA8B8', topper: 'block', spd: 4, acc: 3, hnd: 4 },
 ];
 
 export function resolveDriver(driver, topper) {

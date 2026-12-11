@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-const personality:Record<string,{bounce:number;tempo:number}>={mario:{bounce:1,tempo:7},luigi:{bounce:.85,tempo:6},peach:{bounce:.65,tempo:5},daisy:{bounce:1.15,tempo:8},yoshi:{bounce:1.3,tempo:9},toad:{bounce:1.4,tempo:10},bowser:{bounce:.5,tempo:4},donkeykong:{bounce:.8,tempo:5.5}};
+const personality:Record<string,{bounce:number;tempo:number}>={mario:{bounce:1,tempo:7},luigi:{bounce:.85,tempo:6},peach:{bounce:.65,tempo:5},daisy:{bounce:1.15,tempo:8},yoshi:{bounce:1.3,tempo:9},toad:{bounce:1.4,tempo:10},bowser:{bounce:.5,tempo:4},donkeykong:{bounce:.8,tempo:5.5},steve:{bounce:.9,tempo:6.5}};
 export function animateDriverReaction(head:THREE.Group,delta:number,options:{hit?:boolean;boost?:boolean;air?:boolean;celebrate?:boolean;steer?:number}={}){
   const character=head.userData.character||'mario',profile=personality[character]||personality.mario;
   const time=(head.userData.reactionTime||0)+delta;head.userData.reactionTime=time;
