@@ -149,10 +149,10 @@ function loadGlb(name, onLoaded) {
     onLoaded(root);
   }, undefined, () => { /* keep procedural fallback */ });
 }
-loadGlb('stitch-doll.glb', (root) => { playerGroups[0].clear(); playerGroups[0].add(root.clone()); });
-loadGlb('patch-doll.glb', (root) => { playerGroups[1].clear(); playerGroups[1].add(root.clone()); });
-loadGlb('vacuum-boss.glb', (root) => { bossModelSlot.clear(); bossModelSlot.add(root.clone()); });
-loadGlb('nail-prop.glb', () => {});
+loadGlb('lumen-sprite.glb', (root) => { playerGroups[0].clear(); playerGroups[0].add(root.clone()); });
+loadGlb('tide-sprite.glb', (root) => { playerGroups[1].clear(); playerGroups[1].add(root.clone()); });
+loadGlb('tempest-boss.glb', (root) => { bossModelSlot.clear(); bossModelSlot.add(root.clone()); });
+loadGlb('prism-prop.glb', () => {});
 
 // Dynamic chapter geometry container
 const levelGroup = new THREE.Group();
@@ -249,7 +249,7 @@ if (!embedded) {
   }
   $('begin').onclick = () => {
     unlockAudio();
-    adventure = createAdventure([{ id: 'solo-stitch', name: 'Stitch' }], selectedChapter);
+    adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter);
     activeRole = 0;
     adventure.players[0].bot = false; adventure.players[1].bot = true;
     state = snapshot(adventure);
@@ -368,11 +368,12 @@ function tick(now) {
     g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : 0;
   }
 
-  // Sync nails, sparks & pings
+  // Sync Light-Prisms, sparks & pings
   fxGroup.clear();
   for (const n of state.nails || []) {
-    const obj = gltfTemplates['nail-prop.glb'] ? gltfTemplates['nail-prop.glb'].clone() : fallbackNail();
+    const obj = gltfTemplates['prism-prop.glb'] ? gltfTemplates['prism-prop.glb'].clone() : fallbackNail();
     obj.position.set(n.x, n.y, n.z);
+    obj.rotation.y = now * 0.0025;
     fxGroup.add(obj);
   }
   for (const sp of state.sparks || []) {

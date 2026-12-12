@@ -1,6 +1,6 @@
 import { createAdventure, setInput, step, snapshot, adventureResults } from './coop-sim.js';
 
-export const meta = { id: 'coop', name: 'Stitch & Patch', min: 1, max: 2, blurb: '2-player co-op adventure · Nail & Hammer' };
+export const meta = { id: 'coop', name: 'Lumen & Tide', min: 1, max: 2, blurb: '2-player co-op adventure · Sun-Beam & Tidal Bell' };
 export const OPTIONS = { chapter: [1, 2, 3] };
 export const DEFAULTS = { chapter: 1 };
 

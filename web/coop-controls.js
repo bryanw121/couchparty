@@ -109,12 +109,12 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
       end.hidden = !you?.isHost;
       if (pause) pause.disabled = !playing;
       $('controls').classList.toggle('spectator', !playing);
-      const isStitch = role === 'stitch';
-      $('identity').textContent = p ? (isStitch ? `${p.name} · STITCH (NAIL)` : `${p.name} · PATCH (HAMMER)`) : 'SPECTATING · 2 PLAYERS MAX';
-      $('roleHint').textContent = isStitch ? 'PIN LATCHES, PEGBOARDS & BOSS SNOUT' : 'SMASH SEESAWS, JARS, LATCHES & BOSS CORE';
-      $('power').textContent = isStitch ? 'NAIL' : 'SMASH';
-      $('power').classList.toggle('patch', !isStitch);
-      $('alt').textContent = isStitch ? 'RECALL' : 'PING';
+      const isLumen = role === 'stitch';
+      $('identity').textContent = p ? (isLumen ? `${p.name} · LUMEN (SUN-BEAM)` : `${p.name} · TIDE (TIDAL BELL)`) : 'SPECTATING · 2 PLAYERS MAX';
+      $('roleHint').textContent = isLumen ? 'PLANT LIGHT-PRISMS & BLIND TEMPEST-9' : 'RING WAVE GEYSERS, SHATTER ICE & DOUSE CORE';
+      $('power').textContent = isLumen ? 'BEAM' : 'WAVE';
+      $('power').classList.toggle('patch', !isLumen);
+      $('alt').textContent = isLumen ? 'RECALL' : 'PING';
     },
     stop() {
       if (stopped) return;

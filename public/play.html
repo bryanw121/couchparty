@@ -775,7 +775,7 @@ function renderLobby() {
   const setup = S.phase === 'setup';
   $('gameOpts').hidden = setup;
   $('tableSetupIntro').hidden = !setup;
-  if(setup){const v=S.selected==='volley',c=S.selected==='coop';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike.</p>':c?'<div class="party-eyebrow">Stitch &amp; Patch · Co-op Adventure</div><h1 class="party-title">Nail &amp; Hammer.</h1><p class="party-copy">2-player co-op across 3 workshop chapters + Suck-O-Matic 3000 boss. AI partner fills slot 2 when playing solo.</p>':pokerSetupMarkup;}
+  if(setup){const v=S.selected==='volley',c=S.selected==='coop';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike.</p>':c?'<div class="party-eyebrow">Lumen &amp; Tide · The Clockwork Lighthouse</div><h1 class="party-title">Sun-Beam &amp; Tidal Bell.</h1><p class="party-copy">2-player co-op across 3 lighthouse chapters + Tempest-9 Storm Boss. AI partner fills slot 2 when playing solo.</p>':pokerSetupMarkup;}
   $('setupBack').hidden = !setup;
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';

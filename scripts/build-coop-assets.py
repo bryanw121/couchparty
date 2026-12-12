@@ -1,5 +1,5 @@
 """
-Author and export PBR 3D GLB assets for Stitch & Patch (CouchParty Co-op Adventure).
+Author and export original PBR 3D GLB assets for Lumen & Tide: The Clockwork Lighthouse.
 Run via: blender --background --python-exit-code 1 --python scripts/build-coop-assets.py
 """
 import math
@@ -9,7 +9,7 @@ from mathutils import Euler, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT_GLB = os.path.join(ROOT, 'public', 'coop-assets')
-ART_DIR = os.path.join(ROOT, 'art-source', 'coop-workshop')
+ART_DIR = os.path.join(ROOT, 'art-source', 'coop-lighthouse')
 RENDER_DIR = os.path.join(ART_DIR, 'renders')
 os.makedirs(OUT_GLB, exist_ok=True)
 os.makedirs(RENDER_DIR, exist_ok=True)
@@ -19,7 +19,7 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_mat(name, color, roughness=0.5, metallic=0.0, emission=None, emission_strength=0.0):
+def make_mat(name, color, roughness=0.45, metallic=0.0, emission=None, emission_strength=0.0):
     m = bpy.data.materials.new(name=name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get('Principled BSDF')
@@ -86,7 +86,7 @@ def add_box(name, loc, size, mat, rot=(0, 0, 0), bevel=0.02):
     return o
 
 
-def add_torus(name, loc, major_r, minor_r, mat, rot=(0, 0, 0), major_seg=20, minor_seg=10):
+def add_torus(name, loc, major_r, minor_r, mat, rot=(0, 0, 0), major_seg=22, minor_seg=10):
     bpy.ops.mesh.primitive_torus_add(
         major_radius=major_r, minor_radius=minor_r,
         major_segments=major_seg, minor_segments=minor_seg,
@@ -112,234 +112,153 @@ def export_glb(path):
     print(f'Exported {os.path.basename(path)} ({os.path.getsize(path) // 1024} KB)')
 
 
-def build_stitch():
-    """Cloth & button-eyed doll in teal patchwork, red knitted scarf, holding giant Iron Nail."""
-    # Blender Z-up -> glTF Y-up (+Y in Blender becomes -Z, -Y becomes +Z forward!)
-    # We build facing -Y in Blender so after export_yup=True it faces +Z in Three.js!
-    linen = make_mat('StitchLinen', (0.93, 0.85, 0.74), roughness=0.78)
-    teal = make_mat('StitchTeal', (0.14, 0.62, 0.64), roughness=0.76)
-    teal_patch = make_mat('StitchPatch', (0.28, 0.78, 0.72), roughness=0.72)
-    scarf = make_mat('StitchScarf', (0.86, 0.22, 0.24), roughness=0.82)
-    denim = make_mat('StitchDenim', (0.20, 0.30, 0.52), roughness=0.80)
-    boots = make_mat('StitchBoots', (0.26, 0.16, 0.12), roughness=0.65)
-    yarn = make_mat('StitchYarn', (0.52, 0.18, 0.14), roughness=0.86)
-    button = make_mat('StitchButton', (0.12, 0.16, 0.24), roughness=0.22, metallic=0.1)
-    thread = make_mat('StitchThread', (0.98, 0.94, 0.84), roughness=0.6)
-    iron = make_mat('NailIron', (0.64, 0.70, 0.78), roughness=0.30, metallic=0.85)
-    iron_dark = make_mat('NailIronDark', (0.36, 0.40, 0.46), roughness=0.40, metallic=0.82)
+def build_lumen():
+    """Lumen: Golden Lantern-Sprite wearing a brass lighthouse keeper's cloak & wielding a Sun-Beam Prism."""
+    cloak = make_mat('LumenCloak', (0.94, 0.62, 0.16), roughness=0.62)
+    cloak_trim = make_mat('LumenTrim', (0.98, 0.84, 0.42), roughness=0.35, metallic=0.45)
+    brass = make_mat('LumenBrass', (0.86, 0.64, 0.20), roughness=0.24, metallic=0.88)
+    glow = make_mat('LumenGlow', (1.0, 0.90, 0.48), roughness=0.14, emission=(1.0, 0.78, 0.22), emission_strength=1.8)
+    ink = make_mat('LumenInk', (0.10, 0.12, 0.18), roughness=0.18)
+    boots = make_mat('LumenBoots', (0.34, 0.20, 0.12), roughness=0.58)
+    prism = make_mat('SunPrism', (1.0, 0.94, 0.56), roughness=0.10, emission=(1.0, 0.85, 0.25), emission_strength=2.6)
 
-    # Legs & boots
+    # Boots & hooded golden cape body
     for s in (-1, 1):
-        add_cyl(f'Leg_{s}', (s * 0.11, 0.0, 0.20), 0.068, 0.24, denim)
-        add_sphere(f'Boot_{s}', (s * 0.11, -0.04, 0.075), (0.085, 0.12, 0.075), boots)
+        add_sphere(f'Boot_{s}', (s * 0.11, -0.02, 0.08), (0.08, 0.11, 0.08), boots)
+    add_cone('CloakBody', (0.0, 0.0, 0.38), 0.27, 0.14, 0.52, cloak, verts=20)
+    add_torus('CloakHem', (0.0, 0.0, 0.14), 0.26, 0.032, cloak_trim)
+    add_torus('Collar', (0.0, 0.0, 0.63), 0.15, 0.04, brass)
 
-    # Torso + stitched patch pocket
-    add_sphere('Torso', (0.0, 0.0, 0.47), (0.21, 0.17, 0.23), teal)
-    add_box('Pocket', (-0.08, -0.15, 0.43), (0.11, 0.04, 0.10), teal_patch, bevel=0.01)
-    for i in (-1, 0, 1):
-        add_box(f'StitchMark_{i}', (0.08, -0.16, 0.44 + i * 0.04), (0.06, 0.015, 0.012), thread, bevel=0.002)
-
-    # Knitted red scarf + trailing tail
-    add_torus('ScarfRing', (0.0, 0.0, 0.65), 0.145, 0.052, scarf)
-    add_box('ScarfTail', (0.11, -0.13, 0.54), (0.08, 0.04, 0.20), scarf, rot=(0.18, 0.0, -0.25), bevel=0.015)
-
-    # Head (plush cloth sphere)
-    add_sphere('Head', (0.0, 0.0, 0.86), (0.22, 0.21, 0.22), linen, segs=22, rings=16)
-
-    # Oversized button eyes + cross-stitch thread
+    # Glowing lantern-glass head inside a brass lighthouse cap!
+    add_sphere('HeadGlow', (0.0, 0.0, 0.85), (0.21, 0.20, 0.21), glow, segs=22, rings=16)
     for s in (-1, 1):
-        add_cyl(f'EyeButton_{s}', (s * 0.088, -0.195, 0.88), 0.055, 0.025, button, rot=(math.pi / 2, 0, s * 0.18))
-        add_box(f'EyeCrossA_{s}', (s * 0.088, -0.212, 0.88), (0.042, 0.012, 0.010), thread, rot=(0, 0.78, 0), bevel=0.002)
-        add_box(f'EyeCrossB_{s}', (s * 0.088, -0.212, 0.88), (0.042, 0.012, 0.010), thread, rot=(0, -0.78, 0), bevel=0.002)
+        add_sphere(f'Eye_{s}', (s * 0.08, -0.185, 0.86), (0.034, 0.02, 0.046), ink)
+    # Brass lantern roof hat + finial spire
+    add_cone('LanternRoof', (0.0, 0.0, 1.08), 0.27, 0.07, 0.20, brass, verts=8)
+    add_torus('RoofRim', (0.0, 0.0, 0.99), 0.25, 0.03, brass, major_seg=16)
+    add_sphere('Finial', (0.0, 0.0, 1.21), (0.055, 0.055, 0.055), prism)
 
-    # Stitched yarn hair tufts on top & sides
-    for i, (x, y, z, rx, ry) in enumerate([
-        (0.0, 0.02, 1.07, 0.2, 0.0),
-        (-0.11, 0.03, 1.04, 0.15, -0.45),
-        (0.11, 0.03, 1.04, 0.15, 0.45),
-        (-0.17, 0.06, 0.94, 0.25, -0.85),
-        (0.17, 0.06, 0.94, 0.25, 0.85),
-        (0.0, 0.14, 0.99, 0.65, 0.0),
-    ]):
-        add_sphere(f'Yarn_{i}', (x, y, z), (0.095, 0.085, 0.075), yarn, rot=(rx, ry, 0))
-
-    # Arms
-    add_cyl('ArmLeft', (-0.24, -0.04, 0.50), 0.055, 0.24, teal, rot=(0.25, 0.45, 0.0))
-    add_sphere('HandLeft', (-0.30, -0.09, 0.40), (0.062, 0.062, 0.062), linen)
-    add_cyl('ArmRight', (0.24, -0.07, 0.51), 0.055, 0.24, teal, rot=(-0.35, -0.55, 0.0))
-    add_sphere('HandRight', (0.31, -0.15, 0.46), (0.062, 0.062, 0.062), linen)
-
-    # Giant Iron Nail held in right hand (pointing forward -Y)
-    add_cyl('NailShaft', (0.34, -0.24, 0.49), 0.028, 0.52, iron, rot=(math.pi / 2 + 0.12, 0, 0))
-    add_cone('NailTip', (0.34, -0.55, 0.45), 0.028, 0.002, 0.14, iron, rot=(-math.pi / 2 + 0.12, 0, 0))
-    add_cyl('NailHead', (0.34, 0.03, 0.52), 0.078, 0.038, iron_dark, rot=(math.pi / 2 + 0.12, 0, 0))
+    # Arms + Sun-Beam Prism Staff
+    add_cyl('ArmL', (-0.23, -0.04, 0.48), 0.052, 0.22, cloak, rot=(0.2, 0.45, 0))
+    add_cyl('ArmR', (0.23, -0.07, 0.50), 0.052, 0.22, cloak, rot=(-0.35, -0.5, 0))
+    add_cyl('Staff', (0.33, -0.18, 0.55), 0.026, 0.64, brass, rot=(0.25, 0, 0))
+    add_cone('PrismTop', (0.33, -0.27, 0.92), 0.09, 0.005, 0.16, prism, verts=6, rot=(0.25, 0, 0))
+    add_cone('PrismBot', (0.33, -0.23, 0.78), 0.09, 0.005, 0.14, prism, verts=6, rot=(math.pi + 0.25, 0, 0))
 
 
-def build_patch():
-    """Carved wooden doll in amber overalls & knit beanie, wielding chunky Brass Hammer."""
-    wood = make_mat('PatchWood', (0.82, 0.62, 0.42), roughness=0.48)
-    wood_dark = make_mat('PatchWoodDark', (0.56, 0.38, 0.22), roughness=0.55)
-    overalls = make_mat('PatchOveralls', (0.90, 0.58, 0.16), roughness=0.72)
-    shirt = make_mat('PatchShirt', (0.95, 0.90, 0.78), roughness=0.76)
-    beanie = make_mat('PatchBeanie', (0.82, 0.34, 0.14), roughness=0.84)
-    brass = make_mat('HammerBrass', (0.92, 0.72, 0.24), roughness=0.22, metallic=0.88)
-    brass_dark = make_mat('HammerBrassDark', (0.64, 0.46, 0.14), roughness=0.34, metallic=0.82)
-    ink = make_mat('PatchInk', (0.10, 0.12, 0.16), roughness=0.2)
-    white = make_mat('PatchWhite', (0.98, 0.98, 0.98), roughness=0.18)
+def build_tide():
+    """Tide: Sea-Glass Wave-Sprite in deep teal mariner poncho & coral crest, carrying a resonant Tidal Bell."""
+    sea = make_mat('TideSea', (0.14, 0.74, 0.82), roughness=0.22, metallic=0.12)
+    poncho = make_mat('TidePoncho', (0.12, 0.36, 0.58), roughness=0.68)
+    foam = make_mat('TideFoam', (0.86, 0.98, 1.0), roughness=0.35, emission=(0.45, 0.90, 1.0), emission_strength=0.6)
+    coral = make_mat('TideCoral', (0.96, 0.42, 0.36), roughness=0.45)
+    bell_metal = make_mat('TidalBell', (0.48, 0.86, 0.94), roughness=0.18, metallic=0.82, emission=(0.12, 0.58, 0.75), emission_strength=0.6)
+    ink = make_mat('TideInk', (0.08, 0.12, 0.20), roughness=0.15)
+    white = make_mat('TideWhite', (0.98, 0.99, 1.0), roughness=0.15)
 
-    # Sturdy legs & boots
+    # Flipper-boots & wave poncho
     for s in (-1, 1):
-        add_cyl(f'Leg_{s}', (s * 0.12, 0.0, 0.21), 0.075, 0.26, overalls)
-        add_box(f'Boot_{s}', (s * 0.12, -0.04, 0.075), (0.15, 0.21, 0.14), wood_dark, bevel=0.03)
+        add_sphere(f'Foot_{s}', (s * 0.12, -0.04, 0.075), (0.09, 0.13, 0.07), poncho)
+    add_sphere('Body', (0.0, 0.0, 0.44), (0.23, 0.20, 0.26), poncho)
+    add_torus('FoamCollar', (0.0, 0.0, 0.64), 0.16, 0.052, foam)
 
-    # Torso: cream shirt + amber overalls + brass buttons
-    add_box('Torso', (0.0, 0.0, 0.49), (0.38, 0.28, 0.38), overalls, bevel=0.07)
-    add_box('ShirtUpper', (0.0, 0.0, 0.61), (0.36, 0.27, 0.14), shirt, bevel=0.05)
+    # Translucent sea-glass droplet head + sweeping wave-crest fin + expressive eyes
+    add_sphere('Head', (0.0, 0.0, 0.86), (0.22, 0.21, 0.22), sea, segs=22, rings=16)
+    add_cone('WaveCrest', (0.0, 0.06, 1.12), 0.14, 0.015, 0.28, foam, verts=12, rot=(-0.45, 0, 0))
     for s in (-1, 1):
-        add_cyl(f'Button_{s}', (s * 0.10, -0.145, 0.55), 0.028, 0.02, brass, rot=(math.pi / 2, 0, 0))
+        add_sphere(f'CoralEar_{s}', (s * 0.22, 0.0, 0.88), (0.065, 0.055, 0.095), coral, rot=(0, s * 0.35, 0))
+        add_sphere(f'EyeW_{s}', (s * 0.084, -0.19, 0.88), (0.046, 0.022, 0.054), white)
+        add_sphere(f'EyeP_{s}', (s * 0.084, -0.208, 0.88), (0.026, 0.014, 0.034), ink)
 
-    # Carved wooden head + wooden nose + painted eyes
-    add_sphere('Head', (0.0, 0.0, 0.89), (0.22, 0.20, 0.22), wood, segs=22, rings=16)
-    add_sphere('Nose', (0.0, -0.21, 0.87), (0.045, 0.055, 0.042), wood_dark)
+    # Arms + Resonant Tidal Bell held at right side
+    add_cyl('ArmL', (-0.25, -0.04, 0.48), 0.055, 0.22, poncho, rot=(0.2, 0.45, 0))
+    add_cyl('ArmR', (0.25, -0.09, 0.50), 0.055, 0.22, poncho, rot=(-0.4, -0.5, 0))
+    add_cone('BellBody', (0.35, -0.22, 0.64), 0.16, 0.06, 0.26, bell_metal, verts=18, rot=(0.35, 0, 0))
+    add_torus('BellRim', (0.35, -0.18, 0.52), 0.16, 0.028, foam, rot=(0.35, 0, 0))
+    add_sphere('BellClapper', (0.35, -0.17, 0.48), (0.055, 0.055, 0.055), coral)
+
+
+def build_tempest_boss():
+    """Tempest-9: Hovering brass-and-stormcloud lightning automaton hoarding the Lighthouse's Thunder Core."""
+    brass_dark = make_mat('StormBrass', (0.24, 0.28, 0.36), roughness=0.34, metallic=0.82)
+    gold = make_mat('StormGold', (0.86, 0.66, 0.24), roughness=0.22, metallic=0.90)
+    cloud = make_mat('StormCloud', (0.22, 0.26, 0.34), roughness=0.85)
+    bolt = make_mat('StormBolt', (0.32, 0.88, 1.0), roughness=0.14, emission=(0.18, 0.82, 1.0), emission_strength=2.8)
+    eye = make_mat('StormEye', (1.0, 0.86, 0.20), roughness=0.12, emission=(1.0, 0.72, 0.12), emission_strength=3.0)
+    core = make_mat('ThunderCore', (1.0, 0.22, 0.48), roughness=0.14, emission=(1.0, 0.18, 0.42), emission_strength=2.6)
+
+    # Hovering storm-cloud skirt underneath
+    for i in range(8):
+        a = i * math.pi * 2 / 8
+        add_sphere(f'Cloud_{i}', (math.cos(a) * 0.85, math.sin(a) * 0.85, 0.48), (0.55, 0.55, 0.36), cloud)
+
+    # Central brass astrolabe hull + spinning lightning rings
+    add_sphere('Hull', (0.0, 0.0, 1.25), (1.05, 1.05, 0.92), brass_dark, segs=24, rings=16)
+    add_torus('EquatorRing', (0.0, 0.0, 1.25), 1.28, 0.085, gold, major_seg=28)
+    add_torus('ArcRing', (0.0, 0.0, 1.25), 1.44, 0.05, bolt, rot=(0.45, 0.25, 0), major_seg=28)
+
+    # Glowing cyclops/twin storm-visor eyes + angular brass crown
     for s in (-1, 1):
-        add_sphere(f'EyeW_{s}', (s * 0.082, -0.188, 0.91), (0.042, 0.022, 0.048), white)
-        add_sphere(f'EyeP_{s}', (s * 0.082, -0.205, 0.91), (0.024, 0.015, 0.030), ink)
+        add_sphere(f'Eye_{s}', (s * 0.42, -0.96, 1.38), (0.18, 0.12, 0.18), eye)
+        add_box(f'Brow_{s}', (s * 0.42, -1.04, 1.56), (0.44, 0.14, 0.09), gold, rot=(0, s * 0.3, 0), bevel=0.02)
+        # Side Tesla coil arms
+        add_cyl(f'Coil_{s}', (s * 1.32, -0.15, 1.35), 0.14, 0.95, brass_dark, rot=(0.25, s * 0.35, 0))
+        add_sphere(f'CoilOrb_{s}', (s * 1.48, -0.28, 1.82), (0.20, 0.20, 0.20), bolt)
 
-    # Knit beanie + pom-pom
-    add_sphere('BeanieDome', (0.0, 0.02, 1.00), (0.23, 0.22, 0.16), beanie)
-    add_torus('BeanieCuff', (0.0, 0.01, 0.98), 0.205, 0.042, beanie)
-    add_sphere('BeaniePom', (0.0, 0.05, 1.17), (0.068, 0.068, 0.068), shirt)
-
-    # Arms
-    add_cyl('ArmLeft', (-0.25, -0.04, 0.52), 0.060, 0.25, shirt, rot=(0.2, 0.42, 0.0))
-    add_sphere('HandLeft', (-0.31, -0.08, 0.41), (0.065, 0.065, 0.065), wood)
-    add_cyl('ArmRight', (0.25, -0.08, 0.54), 0.060, 0.25, shirt, rot=(-0.4, -0.52, 0.0))
-    add_sphere('HandRight', (0.33, -0.17, 0.48), (0.065, 0.065, 0.065), wood)
-
-    # Chunky Brass & Oak Hammer held upright/forward in right hand
-    add_cyl('HammerHandle', (0.36, -0.22, 0.58), 0.030, 0.54, wood_dark, rot=(0.35, 0.0, 0.0))
-    add_box('HammerHead', (0.36, -0.32, 0.84), (0.18, 0.34, 0.17), brass, rot=(0.35, 0.0, 0.0), bevel=0.025)
-    add_cyl('HammerCapF', (0.36, -0.49, 0.78), 0.088, 0.04, brass_dark, rot=(math.pi / 2 + 0.35, 0, 0))
-    add_cyl('HammerCapB', (0.36, -0.15, 0.90), 0.088, 0.04, brass_dark, rot=(math.pi / 2 + 0.35, 0, 0))
+    # Top glowing magenta-red Thunder Core (weak point!)
+    add_cyl('CoreSocket', (0.0, 0.0, 2.12), 0.42, 0.22, gold, verts=20)
+    add_sphere('ThunderCore', (0.0, 0.0, 2.34), (0.34, 0.34, 0.34), core, segs=20, rings=14)
 
 
-def build_vacuum_boss():
-    """Grumpy retro canister Vacuum Boss (Suck-O-Matic 3000) with glowing eyes, chrome snout & red power core."""
-    body_red = make_mat('VacRed', (0.78, 0.14, 0.16), roughness=0.28, metallic=0.35)
-    chrome = make_mat('VacChrome', (0.82, 0.86, 0.92), roughness=0.16, metallic=0.92)
-    dark_metal = make_mat('VacDark', (0.16, 0.18, 0.22), roughness=0.45, metallic=0.65)
-    rubber = make_mat('VacRubber', (0.10, 0.11, 0.13), roughness=0.85, metallic=0.05)
-    eye_glow = make_mat('VacEyeGlow', (1.0, 0.85, 0.25), roughness=0.12, emission=(1.0, 0.55, 0.08), emission_strength=2.8)
-    core_red = make_mat('VacCoreRed', (1.0, 0.16, 0.14), roughness=0.18, emission=(1.0, 0.12, 0.08), emission_strength=2.2)
-    vortex = make_mat('VacVortex', (0.25, 0.85, 1.0), roughness=0.2, emission=(0.18, 0.78, 1.0), emission_strength=1.8)
-
-    # Main canister body
-    add_cyl('Canister', (0.0, 0.0, 1.05), 1.05, 1.65, body_red, verts=28, rot=(math.pi / 2, 0, 0))
-    add_sphere('FrontDome', (0.0, -0.82, 1.05), (1.04, 0.55, 1.04), body_red, segs=24, rings=16)
-    add_sphere('RearDome', (0.0, 0.82, 1.05), (1.04, 0.45, 1.04), dark_metal, segs=24, rings=16)
-    # Chrome ribs
-    for y in (-0.65, 0.0, 0.65):
-        add_torus(f'Rib_{y}', (0.0, y, 1.05), 1.06, 0.065, chrome, rot=(math.pi / 2, 0, 0), major_seg=28)
-
-    # Oversized rubber side wheels + chrome hubcaps
-    for s in (-1, 1):
-        add_cyl(f'Wheel_{s}', (s * 1.22, 0.12, 0.62), 0.62, 0.28, rubber, verts=24, rot=(0, math.pi / 2, 0))
-        add_cyl(f'Hub_{s}', (s * 1.35, 0.12, 0.62), 0.30, 0.08, chrome, verts=18, rot=(0, math.pi / 2, 0))
-
-    # Front chrome intake snout / nozzle + glowing suction vortex ring
-    add_cone('Snout', (0.0, -1.48, 0.88), 0.44, 0.28, 0.72, chrome, verts=22, rot=(-math.pi / 2, 0, 0))
-    add_torus('SnoutRim', (0.0, -1.84, 0.88), 0.44, 0.075, dark_metal, rot=(math.pi / 2, 0, 0))
-    add_torus('VortexRing', (0.0, -1.86, 0.88), 0.33, 0.045, vortex, rot=(math.pi / 2, 0, 0))
-
-    # Angry glowing headlight eyes + slanted furrowed chrome eyebrows
-    for s in (-1, 1):
-        add_sphere(f'Eye_{s}', (s * 0.46, -1.16, 1.48), (0.20, 0.14, 0.20), eye_glow)
-        add_torus(f'EyeRim_{s}', (s * 0.46, -1.18, 1.48), 0.21, 0.045, chrome, rot=(math.pi / 2, 0, s * 0.2))
-        add_box(f'Brow_{s}', (s * 0.45, -1.24, 1.68), (0.48, 0.16, 0.11), dark_metal, rot=(0.0, s * 0.34, 0.0), bevel=0.02)
-
-    # Top glowing red Power Core weak-point button + chrome collar
-    add_cyl('CoreBase', (0.0, -0.05, 2.08), 0.42, 0.22, chrome, verts=22)
-    add_sphere('PowerCore', (0.0, -0.05, 2.24), (0.34, 0.34, 0.22), core_red, segs=20, rings=12)
-
-    # Rear chrome exhaust stacks
-    for s in (-1, 1):
-        add_cyl(f'Exhaust_{s}', (s * 0.55, 0.92, 1.82), 0.14, 0.75, chrome, verts=14, rot=(0.35, s * 0.15, 0))
-
-
-def build_nail_prop():
-    """Standalone giant forged Iron Nail for Stitch's thrown pegs."""
-    iron = make_mat('PropIron', (0.72, 0.78, 0.86), roughness=0.26, metallic=0.88)
-    head_mat = make_mat('PropIronHead', (0.95, 0.78, 0.28), roughness=0.24, metallic=0.85)
-    add_cyl('Shaft', (0.0, 0.0, 0.0), 0.055, 0.90, iron, rot=(math.pi / 2, 0, 0))
-    add_cone('Tip', (0.0, -0.55, 0.0), 0.055, 0.004, 0.22, iron, rot=(-math.pi / 2, 0, 0))
-    add_cyl('Head', (0.0, 0.46, 0.0), 0.15, 0.075, head_mat, rot=(math.pi / 2, 0, 0))
-
-
-def build_toolbox_prop():
-    """Giant red enamel workshop toolbox landmark."""
-    red = make_mat('BoxRed', (0.76, 0.16, 0.14), roughness=0.30, metallic=0.35)
-    brass = make_mat('BoxBrass', (0.88, 0.68, 0.22), roughness=0.24, metallic=0.85)
-    dark = make_mat('BoxDark', (0.20, 0.22, 0.26), roughness=0.45, metallic=0.6)
-    add_box('LowerBox', (0.0, 0.0, 0.65), (2.8, 1.5, 1.3), red, bevel=0.06)
-    add_box('Lid', (0.0, 0.0, 1.48), (2.84, 1.54, 0.36), red, bevel=0.06)
-    add_box('Rim', (0.0, 0.0, 1.30), (2.90, 1.60, 0.08), dark, bevel=0.02)
-    for s in (-1, 1):
-        add_box(f'Latch_{s}', (s * 0.85, -0.78, 1.28), (0.24, 0.08, 0.30), brass, bevel=0.015)
-    add_cyl('HandleBar', (0.0, 0.0, 1.88), 0.07, 1.1, dark, rot=(0, math.pi / 2, 0))
-    for s in (-1, 1):
-        add_box(f'HandlePost_{s}', (s * 0.52, 0.0, 1.76), (0.10, 0.12, 0.26), brass, bevel=0.015)
+def build_prism_prop():
+    """Glowing golden Sun-Prism crystal planted by Lumen."""
+    prism = make_mat('PropPrism', (1.0, 0.92, 0.45), roughness=0.12, emission=(1.0, 0.80, 0.18), emission_strength=2.2)
+    gold = make_mat('PropGold', (0.88, 0.68, 0.22), roughness=0.22, metallic=0.88)
+    add_cone('CrystalTop', (0.0, 0.0, 0.22), 0.22, 0.01, 0.44, prism, verts=6)
+    add_cone('CrystalBot', (0.0, 0.0, -0.16), 0.22, 0.01, 0.32, prism, verts=6, rot=(math.pi, 0, 0))
+    add_torus('CrystalRing', (0.0, 0.0, 0.02), 0.24, 0.038, gold, major_seg=18)
 
 
 def render_studio_preview():
-    """Assemble Stitch, Patch, and Suck-O-Matic 3000 in one .blend & render a studio preview PNG."""
     clear_scene()
-    # Import the three hero GLBs into a studio stage for visual inspection & .blend archival.
     for path, x, y, rot_z in [
-        (os.path.join(OUT_GLB, 'stitch-doll.glb'), -1.55, -0.8, 0.35),
-        (os.path.join(OUT_GLB, 'patch-doll.glb'), 1.55, -0.8, -0.35),
-        (os.path.join(OUT_GLB, 'vacuum-boss.glb'), 0.0, 1.6, 0.0),
+        (os.path.join(OUT_GLB, 'lumen-sprite.glb'), -1.6, -0.8, 0.35),
+        (os.path.join(OUT_GLB, 'tide-sprite.glb'), 1.6, -0.8, -0.35),
+        (os.path.join(OUT_GLB, 'tempest-boss.glb'), 0.0, 1.7, 0.0),
     ]:
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=path)
-        roots = [o for o in bpy.data.objects if o not in before and o.parent is None]
-        for r in roots:
+        for r in [o for o in bpy.data.objects if o not in before and o.parent is None]:
             r.location.x += x
             r.location.y += y
             r.rotation_euler.z += rot_z
 
-    # Workbench wooden floor plane
-    floor_mat = make_mat('BenchFloor', (0.58, 0.40, 0.24), roughness=0.62)
-    bpy.ops.mesh.primitive_plane_add(size=18.0, location=(0, 0, 0))
+    floor_mat = make_mat('PierStone', (0.26, 0.32, 0.40), roughness=0.68)
+    bpy.ops.mesh.primitive_plane_add(size=20.0, location=(0, 0, 0))
     bpy.context.active_object.data.materials.append(floor_mat)
 
-    # Studio lighting
-    bpy.ops.object.light_add(type='AREA', location=(-4.0, -5.0, 5.5))
+    bpy.ops.object.light_add(type='AREA', location=(-4.0, -5.5, 5.5))
     key = bpy.context.active_object
-    key.data.energy = 650
-    key.data.size = 4.0
+    key.data.energy = 600; key.data.size = 4.0
     key.rotation_euler = Euler((math.radians(48), 0, math.radians(-35)))
 
     bpy.ops.object.light_add(type='AREA', location=(4.5, -3.5, 4.0))
     fill = bpy.context.active_object
-    fill.data.energy = 320
-    fill.data.color = (0.78, 0.90, 1.0)
-    fill.data.size = 4.0
+    fill.data.energy = 300; fill.data.color = (0.68, 0.90, 1.0); fill.data.size = 4.0
     fill.rotation_euler = Euler((math.radians(55), 0, math.radians(45)))
 
-    # Camera framing all 3 characters
-    bpy.ops.object.camera_add(location=(0.0, -5.8, 2.35))
+    bpy.ops.object.camera_add(location=(0.0, -6.2, 2.45))
     cam = bpy.context.active_object
-    direction = Vector((0.0, 0.4, 1.05)) - cam.location
-    cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+    cam.rotation_euler = (Vector((0.0, 0.5, 1.15)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
     bpy.context.scene.camera = cam
 
     scene = bpy.context.scene
-    scene.world = bpy.data.worlds.new('WorkshopWorld')
+    scene.world = bpy.data.worlds.new('LighthouseSky')
     scene.world.use_nodes = True
     bg = scene.world.node_tree.nodes.get('Background')
     if bg:
-        bg.inputs['Color'].default_value = (0.09, 0.13, 0.20, 1.0)
-        bg.inputs['Strength'].default_value = 0.7
+        bg.inputs['Color'].default_value = (0.06, 0.10, 0.18, 1.0)
+        bg.inputs['Strength'].default_value = 0.8
 
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
@@ -347,20 +266,19 @@ def render_studio_preview():
     scene.cycles.use_denoising = False
     scene.render.resolution_x = 960
     scene.render.resolution_y = 540
-    scene.render.filepath = os.path.join(RENDER_DIR, 'coop-cast-preview.png')
+    scene.render.filepath = os.path.join(RENDER_DIR, 'lumen-tide-preview.png')
 
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART_DIR, 'coop-workshop.blend'))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ART_DIR, 'clockwork-lighthouse.blend'))
     bpy.ops.render.render(write_still=True)
-    print('Rendered studio preview to', scene.render.filepath)
+    print('Rendered original cast preview to', scene.render.filepath)
 
 
 def main():
     assets = [
-        ('stitch-doll.glb', build_stitch),
-        ('patch-doll.glb', build_patch),
-        ('vacuum-boss.glb', build_vacuum_boss),
-        ('nail-prop.glb', build_nail_prop),
-        ('toolbox-prop.glb', build_toolbox_prop),
+        ('lumen-sprite.glb', build_lumen),
+        ('tide-sprite.glb', build_tide),
+        ('tempest-boss.glb', build_tempest_boss),
+        ('prism-prop.glb', build_prism_prop),
     ]
     for filename, builder in assets:
         clear_scene()

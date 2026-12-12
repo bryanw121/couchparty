@@ -16,9 +16,9 @@ export function cleanInput(m = {}) {
 }
 
 export const CHAPTER_INFO = {
-  1: { title: 'Ch. 1 · The Cluttered Workbench', intro: "Stitch: 'We fell off the shelf!' · Patch: 'Stand on the washers together!'", goalX: 25.5 },
-  2: { title: 'Ch. 2 · Pegboard & Spring Abyss', intro: "Stitch: 'I'll pin nails into the pegboard!' · Patch: 'I'll smash that fuse jar!'", goalX: 26.5 },
-  3: { title: 'Ch. 3 · Suck-O-Matic 3000', intro: "Suck-O-Matic: 'LOOSE TOYS DETECTED!' · Stitch pins the snout, Patch smashes the core!", goalX: 0 },
+  1: { title: 'Ch. 1 · The Foggy Pier', intro: "Lumen: 'The lighthouse beacon shattered!' · Tide: 'Ring the twin tide-bells together to raise the pier!'", goalX: 25.5 },
+  2: { title: 'Ch. 2 · The Crystal Spiral', intro: "Lumen: 'Tempest-9 froze the stairs! I'll plant Light-Prisms!' · Tide: 'I'll shatter that Storm-Ice Shard!'", goalX: 26.5 },
+  3: { title: 'Ch. 3 · The Storm Crown (Tempest-9)', intro: "Tempest-9: 'THE SKY BELONGS TO THE STORM!' · Lumen blinds its shield, Tide grounds the Thunder Core!", goalX: 0 },
 };
 
 function makeChapter(chapter) {
@@ -121,10 +121,10 @@ export function createAdventure(humans = [], startChapter = 1) {
   const ch = [1, 2, 3].includes(Number(startChapter)) ? Number(startChapter) : 1;
   const level = makeChapter(ch);
   const players = [0, 1].map((i) => ({
-    id: humans[i]?.id || (i === 0 ? 'bot-stitch' : 'bot-patch'),
-    name: humans[i]?.name || (i === 0 ? 'Stitch' : 'Patch'),
+    id: humans[i]?.id || (i === 0 ? 'bot-lumen' : 'bot-tide'),
+    name: humans[i]?.name || (i === 0 ? 'Lumen' : 'Tide'),
     role: i === 0 ? 'stitch' : 'patch',
-    color: i === 0 ? '#2FA8B8' : '#F29938',
+    color: i === 0 ? '#F5B841' : '#2CC4D6',
     bot: !humans[i],
     x: level.spawn[i].x, y: level.spawn[i].y, z: level.spawn[i].z,
     vx: 0, vy: 0, vz: 0,
@@ -210,7 +210,7 @@ function fireNail(s, stitch) {
     if (!l.locked && Math.hypot(l.x - stitch.x, l.z - stitch.z) < 7.5) {
       tx = l.x; ty = l.y; tz = l.z; targetId = l.id;
       l.pinned = true;
-      say(s, 'Latch pinned!', "Stitch: 'Pinned it! Patch, smash it with your hammer!'");
+      say(s, 'Solar lock charged!', "Lumen: 'Charged the lock! Tide, ring your Tidal Bell to open it!'");
       break;
     }
   }
@@ -222,7 +222,7 @@ function fireNail(s, stitch) {
       b.stateTimer = 7.0;
       b.suctionActive = false;
       stitch.stats.combos++;
-      say(s, 'Vacuum jammed!', "Stitch: 'Hose is jammed! Patch, smash the red core on top!'");
+      say(s, 'Storm-shield blinded!', "Lumen: 'Shield overloaded! Tide, leap up and douse the Thunder Core!'");
     }
   }
   if (!targetId && level.pegWall) {
@@ -233,7 +233,7 @@ function fireNail(s, stitch) {
       ty = idx === 0 ? 1.85 : 3.25;
       tz = pw.z + 0.55;
       targetId = 'peg-' + idx;
-      say(s, 'Nail ledge placed!', "Stitch: 'Hop across my nails, Patch!'");
+      say(s, 'Light-Prism placed!', "Lumen: 'Hop up my Light-Prisms, Tide!'");
     }
   }
   s.nails.push({ id: s.nextNailId++, x: tx, y: ty, z: tz, pinned: true, driven: false, targetId, age: 0 });
@@ -256,42 +256,42 @@ function hammerSmash(s, patch) {
       if (Math.abs(stitch.x - (sw.x + 1.4)) < 2.5 && Math.abs(stitch.z - sw.z) < 2.2) {
         stitch.vy = 14.8; stitch.vx = 3.2; stitch.grounded = false;
         patch.stats.combos++; stitch.stats.combos++;
-        say(s, 'Catapult launch!', "Patch: 'Up you go, Stitch!'");
+        say(s, 'Geyser launch!', "Tide: 'Ride the wave up to the Bell-Tower, Lumen!'");
       } else {
-        say(s, 'Seesaw slammed!', "Patch: 'Stand on the other end, Stitch!'");
+        say(s, 'Geyser rung!', "Tide: 'Stand on the far end of the plank, Lumen!'");
       }
     }
   }
 
-  // 2. Drive pinned latches flush!
+  // 2. Ring charged Solar Locks open!
   for (const l of level.latches) {
     if (l.pinned && !l.locked && Math.hypot(l.x - patch.x, l.z - patch.z) < 3.4) {
       l.locked = true;
       level.goal.unlocked = true;
       patch.stats.combos++; stitch.stats.combos++;
       for (const n of s.nails) if (n.targetId === l.id) n.driven = true;
-      say(s, 'Gate unlocked!', "Patch: 'Nailed it! Literally! Let's head through the goal!'");
+      say(s, 'Star-Shard recovered!', "Tide: 'Sea-gate is open! Let's climb higher!'");
     }
   }
 
-  // 3. Shatter cracked glass jars / crates!
+  // 3. Shatter Storm-Ice crystal!
   for (const c of level.crates) {
     if (!c.broken && Math.hypot(c.x - patch.x, c.z - patch.z) < 2.6 && Math.abs(c.y - patch.y) < 2.2) {
       c.broken = true;
       const plat = level.platforms.find((pl) => pl.id === c.opens);
       if (plat) plat.active = true;
       patch.stats.combos++;
-      say(s, 'Power Fuse freed!', "Patch: 'Smashed the jar! Bridge is active — onward to the relay!'");
+      say(s, 'Storm-Ice shattered!', "Tide: 'Shard freed! The crystal bridge is active!'");
     }
   }
 
-  // 4. Smash jammed Vacuum Boss Power Core!
+  // 4. Douse blinded Tempest-9 Thunder Core!
   const b = level.boss;
   if (b && b.state === 'jammed' && Math.hypot(b.x - patch.x, b.z - patch.z) < 3.4 && patch.y > 0.7) {
     b.hp = Math.max(0, b.hp - 1);
     patch.stats.combos++; stitch.stats.combos++;
     s.nails = s.nails.filter((n) => n.targetId !== 'boss-latch');
-    s.sparks.push({ x: b.x, y: b.coreY, z: b.z, color: '#ff5c4d', ttl: 0.75 });
+    s.sparks.push({ x: b.x, y: b.coreY, z: b.z, color: '#ff4da6', ttl: 0.75 });
     patch.vy = 8.5; patch.vz = 5.0;
     if (b.hp <= 0) {
       b.state = 'defeated';
@@ -299,11 +299,11 @@ function hammerSmash(s, patch) {
       level.goal.unlocked = true;
       s.phase = 'victory';
       s.phaseTime = 0;
-      say(s, 'Suck-O-Matic defeated!', "Stitch & Patch: 'We did it! Back to the Music Box Shelf!'");
+      say(s, 'Lighthouse Beacon Restored!', "Lumen & Tide: 'Tempest-9 is calmed — the harbor ships are safe!'");
     } else {
       b.state = 'hurt';
       b.stateTimer = 1.8;
-      say(s, `Direct hit! (${b.hp} left)`, `Patch: 'Boom! ${b.hp} more hit${b.hp > 1 ? 's' : ''} to go!'`);
+      say(s, `Thunder Core struck! (${b.hp} left)`, `Tide: 'Splashdown! ${b.hp} more wave${b.hp > 1 ? 's' : ''} to calm the storm!'`);
     }
   }
 }
@@ -480,7 +480,7 @@ export function step(s, dt = 1 / 60) {
     if (inp.alt && !p.prev.alt) {
       if (p.role === 'stitch') {
         s.nails = [];
-        say(s, 'Nails recalled!', "Stitch: 'Got my nails back!'");
+        say(s, 'Prisms recalled!', "Lumen: 'Light-Prisms returned!'");
       } else {
         s.pings.push({ x: p.x, y: p.y + 1.3, z: p.z, color: p.color, ttl: 1.8 });
         say(s, `${p.name}: Over here!`);
@@ -520,7 +520,7 @@ export function step(s, dt = 1 / 60) {
         sw.triggered = true;
         const plat = level.platforms.find((pl) => pl.id === sw.opens);
         if (plat) plat.active = true;
-        say(s, 'Ramp lowered!', "Stitch: 'Ramp is down! Come on up, Patch!'");
+        say(s, 'Walkway lowered!', "Lumen: 'The tower walkway is down — come on up, Tide!'");
       }
     }
 
@@ -550,7 +550,7 @@ export function step(s, dt = 1 / 60) {
       if (bridge && !bridge.active) {
         bridge.active = true;
         s.players[0].stats.combos++; s.players[1].stats.combos++;
-        say(s, 'Drawbridge lowered!', "Patch: 'Nice teamwork! Now let's use that ruler seesaw!'");
+        say(s, 'Pier raised!', "Tide: 'Great teamwork! Now hop onto the Geyser Seesaw!'");
       }
     }
   }
@@ -577,7 +577,7 @@ export function step(s, dt = 1 / 60) {
     if (bothAtGoal) {
       s.phase = 'chapterClear';
       s.phaseTime = 2.6;
-      say(s, `Chapter ${s.chapter} Complete!`, "Stitch & Patch: 'Onward to the next shelf!'");
+      say(s, `Chapter ${s.chapter} Complete!`, "Lumen & Tide: 'Star-Shard secured! Higher up the lighthouse!'");
     }
   }
 }
@@ -618,7 +618,7 @@ export function adventureResults(s) {
   const totalCombos = s.players.reduce((n, p) => n + p.stats.combos, 0);
   return s.players.map((p) => ({
     id: p.id,
-    name: `${p.name} (${p.role === 'stitch' ? 'Nail' : 'Hammer'})`,
+    name: `${p.name} (${p.role === 'stitch' ? 'Sun-Beam' : 'Tidal Bell'})`,
     color: p.color,
     bot: p.bot,
     score: p.stats.combos + p.stats.nails + p.stats.smashes,

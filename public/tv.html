@@ -183,7 +183,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 </div>
 <div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Bolleyvall · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
-<div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Stitch &amp; Patch · Co-op Adventure</div></div><div class="tv-table-setup"><div><div class="party-eyebrow">Two tiny dolls. One giant workshop.</div><h1>Nail &amp; Hammer.<br>Work together.</h1><p class="party-copy">Stitch pins nails into latches, pegboards, and Suck-O-Matic 3000. Patch smashes seesaws, glass jars, and the boss core. 1–2 players (AI partner fills slot 2).</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
+<div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Lumen &amp; Tide · The Clockwork Lighthouse</div></div><div class="tv-table-setup"><div><div class="party-eyebrow">The Starlight Beacon has shattered.</div><h1>Sun-Beam &amp; Tidal Bell.<br>Restore the light.</h1><p class="party-copy">Lumen plants Light-Prisms and blinds Tempest-9's storm-shield. Tide rings wave geysers, shatters storm-ice, and douses the Thunder Core. 1–2 players (AI partner fills slot 2).</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
 <div id="coop" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="poker" class="screen">
   <div class="row between">
@@ -445,8 +445,8 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function renderCoopSetup(s){
     show('coopSetup');
     var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
-    var names={1:'Workbench',2:'Pegboard',3:'Vacuum Boss'};
-    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+ch+' · '+(names[ch]||'')+'</b></div><div><small>HEROES</small><b>Stitch &amp; Patch</b></div><div><small>TOOLS</small><b>Nail &amp; Hammer</b></div>';
+    var names={1:'Foggy Pier',2:'Crystal Spiral',3:'Storm Crown'};
+    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+ch+' · '+(names[ch]||'')+'</b></div><div><small>SPIRITS</small><b>Lumen &amp; Tide</b></div><div><small>POWERS</small><b>Sun-Beam &amp; Bell</b></div>';
     $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined · First 2 play · AI partner fills empty slot';
   }
   function renderCoop(g){
@@ -711,7 +711,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : s.selected==='coop' ? 'Stitch & Patch · Co-op Adventure' : "Texas Hold'em";
+    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : s.selected==='coop' ? 'Lumen & Tide · Clockwork Lighthouse' : "Texas Hold'em";
   }
 
   /* ---------- Poker ---------- */
