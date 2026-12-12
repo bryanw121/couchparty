@@ -18,8 +18,8 @@ fs.writeFileSync('dist/play.html', mini(inc(fs.readFileSync('public/play.html', 
 fs.writeFileSync('dist/kart-art-review.html',mini(inc(fs.readFileSync('public/kart-art-review.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/kart-solo.html',mini(inc(fs.readFileSync('public/kart-solo.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/phone-test.html',mini(inc(fs.readFileSync('public/phone-test.html','utf8')),'es2018'));
-fs.writeFileSync('dist/volley.html',mini(inc(fs.readFileSync('public/volley.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
-fs.writeFileSync('dist/coop.html',mini(inc(fs.readFileSync('public/coop.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
+fs.writeFileSync('dist/volley.html',mini(inc(fs.readFileSync('public/volley.html','utf8')).replaceAll('__KART_REF__',kartRef),'es2018'));
+fs.writeFileSync('dist/coop.html',mini(inc(fs.readFileSync('public/coop.html','utf8')).replaceAll('__KART_REF__',kartRef),'es2018'));
 // Same pages go to web-dist/pages for the public repo; the server fetches them at PAGES_REF.
 fs.mkdirSync('web-dist/pages', { recursive: true });
 for (const n of ['tv', 'play']) fs.copyFileSync(`dist/${n}.html`, `web-dist/pages/${n}.html`);

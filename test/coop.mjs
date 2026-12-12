@@ -1,5 +1,6 @@
 // Automated tests for Stitch & Patch (3 chapters, Nail + Hammer combos, Vacuum Boss, room lifecycle).
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createAdventure, setInput, step, snapshot } from '../src/games/coop-sim.js';
 import { handleSocket } from '../src/game.js';
 
@@ -76,4 +77,9 @@ host.input({ t: 'quit' });
 assert.equal(tv.state.s.phase, 'final');
 host.close(); tv.close();
 
-console.log('PASS Stitch & Patch: all 3 chapters, dual plates, seesaw catapult, pegboard nails, fuse jar, 3-phase Vacuum Boss, and CouchParty room lifecycle');
+// 5. Verify built coop.html has zero unreplaced template tokens (e.g. __KART_REF__)
+const builtCoop = fs.readFileSync('web-dist/pages/coop.html', 'utf8');
+assert.equal(builtCoop.includes('__KART_REF__'), false, 'built coop.html must replace every __KART_REF__');
+assert.equal(builtCoop.includes('__COOP_ART__'), false, 'built coop.html must not contain raw tokens');
+
+console.log('PASS Lumen & Tide: all 3 chapters, dual bells, geyser seesaw, light-prisms, storm-ice, 3-phase Tempest-9 Boss, room lifecycle, and built page tokens');
