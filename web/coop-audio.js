@@ -14,6 +14,34 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
   const voiceCache = new Map(); // id -> AudioBuffer
   const voicePending = new Map(); // id -> Promise<AudioBuffer | null>
   let activeVoice = null; // { src, gain }
+  // Voice director: lines never talk over each other. A busy voice makes new lines wait (only the most
+  // important waiting line is kept, and it is dropped if it waited too long); intros/clears/victory and
+  // the boss may cut in; the same line is not repeated within a few seconds.
+  let voiceBusyUntil = 0, voicePrio = 0, waiting = null, waitTimer = null;
+  const lastSaid = new Map();
+  const VOICE_GAP = 0.3, VOICE_STALE = 3.0, VOICE_REPEAT = 8.0;
+  const voicePrioOf = (id, speaker) => (/_(intro|clear|victory)$/.test(id || '') ? 3 : speaker === 'boss' ? 2 : 1);
+  function sayLine(id, buf, speaker) {
+    if (!ctx || !buf) return;
+    const now = ctx.currentTime, prio = voicePrioOf(id, speaker);
+    if (now - (lastSaid.get(id) ?? -99) < VOICE_REPEAT) return;
+    if (now >= voiceBusyUntil || prio > voicePrio) { startLine(id, buf, speaker, prio); return; }
+    if (!waiting || prio >= waiting.prio) waiting = { id, buf, speaker, prio, at: now };
+    if (waitTimer) clearTimeout(waitTimer);
+    waitTimer = setTimeout(flushWaiting, Math.max(50, (voiceBusyUntil + VOICE_GAP - now) * 1000));
+  }
+  function flushWaiting() {
+    waitTimer = null;
+    const w = waiting; waiting = null;
+    if (!w || !ctx || ctx.currentTime - w.at > VOICE_STALE) return;
+    sayLine(w.id, w.buf, w.speaker);
+  }
+  function startLine(id, buf, speaker, prio) {
+    lastSaid.set(id, ctx.currentTime);
+    voicePrio = prio; voiceBusyUntil = ctx.currentTime + buf.duration;
+    if (waiting && waiting.prio <= prio) waiting = null;
+    playVoiceBuffer(buf, speaker);
+  }
   let duckTimer = null;
 
   // Maritime D-major adventure progression (harp melody + warm string pad + bass)
@@ -353,12 +381,12 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       if (!enabled || !ctx) return;
       if (voiceId && voiceUrl) {
         const cached = voiceCache.get(voiceId);
-        if (cached) { playVoiceBuffer(cached, speaker); return; }
-        loadVoiceBuffer(voiceId).then((buf) => { if (buf) playVoiceBuffer(buf, speaker); });
+        if (cached) { sayLine(voiceId, cached, speaker); return; }
+        loadVoiceBuffer(voiceId).then((buf) => { if (buf) sayLine(voiceId, buf, speaker); });
         return;
       }
-      // Subtle melodic chirp fallback only when no voiceId exists
-      this.voice(speaker);
+      // Subtle melodic chirp fallback only when no voiceId exists (and nobody is talking)
+      if (ctx.currentTime >= voiceBusyUntil) this.voice(speaker);
     },
     voice(who) {
       if (!enabled || !ctx) return;
