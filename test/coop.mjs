@@ -49,7 +49,7 @@ setInput(c1, 'p1', { power: true }); step(c1); setInput(c1, 'p1', {});
 assert.equal(c1.level.latches[0].pinned, true, 'Beat 4: Lumen BEAM charges Solar Lock');
 setInput(c1, 'p2', { power: true }); step(c1); setInput(c1, 'p2', {});
 assert.equal(c1.level.latches[0].locked, true, 'Beat 4: Tide WAVE unlocks Solar Lock');
-assert.equal(c1.level.goal.unlocked, true, 'Chapter 1 goal unlocks after co-op Solar Lock combo');
+assert.equal(c1.level.walls.find((w) => w.id === 'seaGate').open, true, 'Co-op Solar Lock combo opens the Sea-Gate');
 
 // Verify compactFrame is dramatically smaller than full snapshot
 const fullBytes = JSON.stringify(snapshot(c1)).length;
@@ -137,7 +137,7 @@ for (const id of [
   assert.equal(assetType(p), 'audio/mpeg', `${p} must be allowed by assetType()`);
   assert.ok(fs.statSync(p).size > 5000, `${p} must be a valid non-empty MP3`);
 }
-assert.equal(c1.voiceId, 'ch1_gate_open', 'Ch. 1 gate unlock sets voiceId');
+assert.equal(c1.call, 'Sea-Gate open!', 'Ch. 1 Solar Lock opens the Sea-Gate toward the tide pool');
 assert.equal(c3.voiceId, 'ch3_victory', 'Ch. 3 victory sets voiceId');
 
 // 7. Verify Air-Dash, Rideable Clockwork Gears, Tag-Team Enemies, and 3 Prototype Variations!

@@ -66,7 +66,37 @@ function makeChapter(chapter) {
         { id: 'towerShelf', x: 10.8, y: 3.6, z: -1.4, w: 5.8, h: 0.7, d: 4.4, kind: 'stone' },
         { id: 'ramp1', x: 14.0, y: -0.21, z: 0, w: 5.8, h: 0.42, d: 4.4, kind: 'light', active: false },
         { id: 'gateDeck', x: 23.0, y: -0.5, z: 0, w: 12.5, h: 1.0, d: 7.6, kind: 'wood' },
+        // Tide Lift: crates float up out of the tide pool for a few seconds after a WAVE at a pump.
+        { id: 'float1', x: 30.8, y: -0.21, z: 0, w: 1.8, h: 0.42, d: 3.0, kind: 'float', active: false },
+        { id: 'float2', x: 33.4, y: -0.21, z: 0, w: 1.8, h: 0.42, d: 3.0, kind: 'float', active: false },
+        { id: 'float3', x: 36.0, y: -0.21, z: 0, w: 1.8, h: 0.42, d: 3.0, kind: 'float', active: false },
+        { id: 'float4', x: 38.6, y: -0.21, z: 0, w: 1.8, h: 0.42, d: 3.0, kind: 'float', active: false },
+        { id: 'float5', x: 41.2, y: -0.21, z: 0, w: 1.8, h: 0.42, d: 3.0, kind: 'float', active: false },
+        { id: 'farPier', x: 45.25, y: -0.5, z: 0, w: 4.0, h: 1.0, d: 7.6, kind: 'wood' },
+        // Split Pier: two lanes split by a tall railing. North lane (z < 0) is Lumen's, south lane is Tide's.
+        { id: 'laneDeck', x: 56.0, y: -0.5, z: 0, w: 17.5, h: 1.0, d: 7.6, kind: 'wood' },
+        { id: 'exitDeck', x: 69.4, y: -0.5, z: 0, w: 9.3, h: 1.0, d: 7.6, kind: 'wood' },
       ],
+      pool: { x: 36.25, z: 0, w: 14.0, d: 7.6, y: -0.6 },
+      liftTimer: 0,
+      liftTime: 4.5,
+      pumps: [
+        { id: 'pumpA', x: 28.3, y: 0, z: 2.8 },
+        { id: 'pumpB', x: 44.2, y: 0, z: 2.8 },
+      ],
+      // Solid walls. only: role that may walk through. breakBy: role whose power removes it.
+      walls: [
+        { id: 'seaGate', x: 27.7, y: 0, z: 0, w: 0.6, h: 8, d: 7.6, kind: 'gate', open: false },
+        { id: 'divider', x: 56.0, y: 0, z: 0, w: 17.5, h: 8, d: 0.4, kind: 'rail' },
+        { id: 'sunEntry', x: 47.6, y: 0, z: -2.0, w: 0.4, h: 8, d: 3.6, kind: 'sunGate', only: 'stitch' },
+        { id: 'tideEntry', x: 47.6, y: 0, z: 2.0, w: 0.4, h: 8, d: 3.6, kind: 'tideGate', only: 'patch' },
+        { id: 'ice1', x: 50.0, y: 0, z: -2.0, w: 0.6, h: 8, d: 3.6, kind: 'ice', breakBy: 'patch', open: false },
+        { id: 'dark1', x: 54.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
+        { id: 'ice2', x: 58.0, y: 0, z: -2.0, w: 0.6, h: 8, d: 3.6, kind: 'ice', breakBy: 'patch', open: false },
+        { id: 'dark2', x: 62.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
+      ],
+      goalNeeds: ['ice1', 'dark1', 'ice2', 'dark2'],
+      noCheckpoint: [[29.0, 44.0], [47.0, 65.0]],
       // Solo Lumen Beam tutorial crystal!
       crystals: [
         { id: 'sunTut', x: -7.2, y: 1.35, z: -1.4, r: 1.2, charged: false, opens: 'bridge0', label: 'LUMEN: TAP BEAM' },
@@ -79,7 +109,7 @@ function makeChapter(chapter) {
         { id: 'bell1', x: 12.2, y: 4.2, z: -1.4, r: 1.2, triggered: false, opens: 'ramp1', label: 'RING TOWER BELL' },
       ],
       latches: [
-        { id: 'gate1', x: 20.4, y: 1.65, z: 0, r: 1.3, pinned: false, locked: false, phase: 0 },
+        { id: 'gate1', x: 20.4, y: 1.65, z: 0, r: 1.3, pinned: false, locked: false, phase: 0, opens: 'seaGate' },
       ],
       springs: [
         { id: 'sp1', x: 10.2, y: 0.1, z: 2.2, r: 1.0, power: 13.4 },
@@ -104,7 +134,7 @@ function makeChapter(chapter) {
       ],
       pegSockets: [],
       pegWall: null,
-      goal: { x: 26.6, y: 0.2, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 71.0, y: 0.2, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
@@ -119,13 +149,42 @@ function makeChapter(chapter) {
         { id: 'springIsle', x: 12.2, y: 0.2, z: 0, w: 6.0, h: 0.8, d: 6.4, kind: 'metal' },
         { id: 'bridge2', x: 18.2, y: 0.39, z: 0, w: 6.2, h: 0.42, d: 4.2, kind: 'light', active: false },
         { id: 'liftDeck', x: 25.0, y: 0.1, z: 0, w: 8.0, h: 1.0, d: 7.2, kind: 'wood' },
+        // Mirror Turn room, then the dark Lantern Stairs up to the beacon.
+        { id: 'mirrorDeck', x: 35.5, y: 0.1, z: 0, w: 13.0, h: 1.0, d: 8.4, kind: 'stone' },
+        { id: 'darkBase', x: 44.2, y: 0.1, z: 0, w: 4.4, h: 1.0, d: 6.0, kind: 'stone' },
+        { id: 's1', x: 48.0, y: 1.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
+        { id: 's2', x: 50.5, y: 2.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
+        { id: 's3', x: 53.0, y: 3.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
+        { id: 's4', x: 55.5, y: 4.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
+        { id: 'beaconTop', x: 61.5, y: 5.1, z: 0, w: 9.0, h: 1.0, d: 6.0, kind: 'stone' },
       ],
+      walls: [
+        { id: 'relayGate', x: 29.4, y: 0.6, z: 0, w: 0.6, h: 8, d: 8.4, kind: 'gate', open: false },
+        { id: 'mirrorExit', x: 41.7, y: 0.6, z: 0, w: 0.6, h: 8, d: 8.4, kind: 'gate', open: false },
+      ],
+      // Lumen BEAMs from the sun-pad; mirrors bend it. o: 0 = '/', 1 = '\\'. Tide's WAVE flips the nearest mirror.
+      mirrorRig: {
+        padX: 30.6, padZ: 0, y: 1.6,
+        mirrors: [
+          { id: 'mA', x: 33.0, z: 0, o: 1 },
+          { id: 'mB', x: 33.0, z: -3.0, o: 1 },
+          { id: 'mC', x: 33.0, z: 3.0, o: 1 },
+        ],
+        lock: { x: 39.5, z: -3.0, lit: false, opens: 'mirrorExit' },
+        storm: { x: 39.5, z: 3.0, tripped: false, spawns: 'stormCrab' },
+      },
+      lanternRadius: 4.8,
+      bells: [
+        { id: 'bell1', x: 50.5, y: 3.4, z: -1.0, rung: false, lights: ['s1', 's2'] },
+        { id: 'bell2', x: 55.5, y: 5.4, z: -1.0, rung: false, lights: ['s3', 's4'] },
+      ],
+      goalNeeds: ['bell2'],
       crystals: [],
       plates: [],
       seesaws: [],
       switches: [],
       latches: [
-        { id: 'relay2', x: 23.0, y: 1.85, z: -1.2, r: 1.3, pinned: false, locked: false, phase: 0 },
+        { id: 'relay2', x: 23.0, y: 1.85, z: -1.2, r: 1.3, pinned: false, locked: false, phase: 0, opens: 'relayGate' },
       ],
       springs: [
         { id: 'sp2a', x: 4.8, y: 0.1, z: 1.5, r: 1.1, power: 13.4 },
@@ -146,13 +205,15 @@ function makeChapter(chapter) {
       enemies: [
         { id: 'crab2a', x: 2.2, y: 0.0, z: 1.8, minX: -0.8, maxX: 3.6, vx: 1.75, facing: 0, state: 'patrol', timer: 0, shield: 'lumen' },
         { id: 'crab2b', x: 12.2, y: 0.6, z: -1.6, minX: 10.4, maxX: 14.0, vx: -1.85, facing: Math.PI, state: 'patrol', timer: 0, shield: 'tide' },
+        // Wakes up if the mirror beam hits the storm crystal.
+        { id: 'stormCrab', x: 37.0, y: 0.6, z: 1.6, minX: 34.6, maxX: 40.4, vx: 2.1, facing: 0, state: 'hidden', timer: 0, shield: 'lumen' },
       ],
       pegSockets: [
         { x: 0.6, y: 1.85, z: -2.65 },
         { x: 2.7, y: 3.25, z: -2.65 },
       ],
       pegWall: { xMin: -2.0, xMax: 5.2, yMin: 0.8, yMax: 4.4, z: -3.2 },
-      goal: { x: 26.8, y: 0.7, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 63.0, y: 5.8, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
@@ -198,6 +259,8 @@ function makeChapter(chapter) {
       latchX: 0, latchY: 1.25, latchZ: -0.7,
       coreY: 2.35,
       strikeTimer: 3.6,
+      strikeCount: 0,
+      big: null, // Save Your Partner: { target, x, z, r, ttl } big charged strike on one hero
       hazards: [], // { x, z, r, ttl, struck }
     },
   };
@@ -219,6 +282,7 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     grounded: false, coyote: 0, jumpBuf: 0, canDoubleJump: true,
     powerCd: 0, powerAnim: 0,
     dashCd: 0, dashTimer: 0, dashAnim: 0, dashDx: 1, dashDz: 0, recallHold: 0,
+    stun: 0, bubble: 0, lantern: false, lanternHold: 0,
     input: cleanInput(), prev: cleanInput(), lastInput: -100,
     stats: { nails: 0, smashes: 0, combos: 0, falls: 0 },
   }));
@@ -280,6 +344,7 @@ function loadChapter(s, ch) {
     const p = s.players[i];
     p.x = level.spawn[i].x; p.y = level.spawn[i].y; p.z = level.spawn[i].z;
     p.vx = p.vy = p.vz = 0; p.grounded = false; p.powerAnim = 0; p.dashTimer = 0; p.dashAnim = 0;
+    p.stun = 0; p.bubble = 0; p.lantern = false; p.lanternHold = 0; p.botClimb = null;
   }
 }
 
@@ -318,6 +383,14 @@ export function currentObjective(s) {
     const g = l.latches[0];
     if (!g.pinned) return { x: g.x, y: g.y + 1.2, z: g.z, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE LOCK' };
     if (!g.locked) return { x: g.x, y: g.y + 1.2, z: g.z, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE THE LOCK!' };
+    const p0 = s.players[0], p1 = s.players[1];
+    if (Math.min(p0.x, p1.x) < 43.3) {
+      if (l.liftTimer > 0) return { x: 45.25, y: 1.4, z: 0, who: 'both', action: 'GO', label: 'CRATES UP — CROSS NOW!' };
+      const pump = p1.x > 43.3 ? l.pumps[1] : l.pumps[0];
+      return { x: pump.x, y: 1.6, z: pump.z, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE THE PUMP WHEN LUMEN IS READY' };
+    }
+    const next = l.walls.find((w) => w.breakBy && !w.open);
+    if (next) return { x: next.x, y: 2.2, z: next.z, who: next.breakBy === 'patch' ? 'tide' : 'lumen', action: next.breakBy === 'patch' ? 'WAVE' : 'BEAM', label: next.breakBy === 'patch' ? "TIDE: SMASH LUMEN'S ICE" : "LUMEN: BURN TIDE'S DARK DOOR" };
     return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: ENTER PORTAL' };
   }
   if (s.chapter === 2) {
@@ -333,15 +406,71 @@ export function currentObjective(s) {
     const relay = l.latches[0];
     if (!relay.pinned) return { x: relay.x, y: relay.y + 1.2, z: relay.z, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE RELAY' };
     if (!relay.locked) return { x: relay.x, y: relay.y + 1.2, z: relay.z, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE THE RELAY!' };
-    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: RIDE BEACON LIFT' };
+    const rig = l.mirrorRig;
+    if (rig && !rig.lock.lit) {
+      const solved = traceMirrorBeam(rig).hit === 'lock';
+      return solved
+        ? { x: rig.padX, y: 1.8, z: rig.padZ, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM FROM THE SUN-PAD' }
+        : { x: 33.0, y: 2.6, z: 0, who: 'tide', action: 'WAVE', label: 'TIDE: TURN MIRRORS TO AIM THE BEAM' };
+    }
+    const bell = (l.bells || []).find((b) => !b.rung);
+    if (bell) return { x: bell.x, y: bell.y + 0.8, z: bell.z, who: 'both', action: 'HOLD', label: 'LUMEN: HOLD BEAM FOR LIGHT · TIDE: CLIMB & RING' };
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: REACH THE BEACON' };
   }
   const b = l.boss;
   if (b && b.state !== 'defeated') {
+    if (b.big) {
+      const t = s.players[b.big.target];
+      return { x: t.x, y: t.y + 2.0, z: t.z, who: 'both', action: 'SAVE', label: t.role === 'stitch' ? 'SAVE LUMEN: TIDE BUBBLE OR LUMEN BEAM!' : 'SAVE TIDE: LUMEN BEAM OR TIDE BUBBLE!' };
+    }
     if (b.state === 'jammed') return { x: b.x, y: b.coreY + 1.2, z: b.z, who: 'tide', action: 'WAVE', label: 'TIDE: JUMP & WAVE THE CORE!' };
     if (b.state === 'hurt') return { x: b.x, y: b.coreY + 1.2, z: b.z, who: 'both', action: 'WAIT', label: 'TEMPEST-9 STUNNED — GET READY!' };
     return { x: b.latchX, y: b.latchY + 1.1, z: b.latchZ, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM STORM-SHIELD!' };
   }
   return null;
+}
+
+// ---------- Co-op puzzle helpers ----------
+const wallSolidFor = (w, p) => !w.open && w.only !== p.role;
+// Distance from a point to a wall's footprint (x/z), 0 when inside it.
+function wallDist(w, x, z) {
+  const dx = Math.max(0, Math.abs(x - w.x) - w.w / 2), dz = Math.max(0, Math.abs(z - w.z) - w.d / 2);
+  return Math.hypot(dx, dz);
+}
+function openWall(s, id) {
+  const w = (s.level.walls || []).find((q) => q.id === id);
+  if (w) w.open = true;
+  return w;
+}
+function goalCheck(s) {
+  const l = s.level;
+  if (!l.goalNeeds || l.goal.unlocked) return;
+  const done = (id) => (l.walls || []).find((w) => w.id === id)?.open || (l.bells || []).find((b) => b.id === id)?.rung;
+  if (l.goalNeeds.every(done)) l.goal.unlocked = true;
+}
+// Trace Lumen's beam from the sun-pad through the mirrors. Returns { segs, hit: 'lock' | 'storm' | null }.
+export function traceMirrorBeam(rig) {
+  let x = rig.padX, z = rig.padZ, dx = 1, dz = 0;
+  const segs = [];
+  for (let bounce = 0; bounce < 8; bounce++) {
+    let best = null, bestT = 40;
+    for (const m of rig.mirrors) {
+      const t = dx ? (m.x - x) / dx : (m.z - z) / dz;
+      const off = dx ? Math.abs(m.z - z) : Math.abs(m.x - x);
+      if (t > 0.05 && off < 0.4 && t < bestT) { best = { kind: 'mirror', m }; bestT = t; }
+    }
+    for (const [kind, o] of [['lock', rig.lock], ['storm', rig.storm]]) {
+      const t = dx ? (o.x - x) / dx : (o.z - z) / dz;
+      const off = dx ? Math.abs(o.z - z) : Math.abs(o.x - x);
+      if (t > 0.05 && off < 0.6 && t < bestT) { best = { kind }; bestT = t; }
+    }
+    const nx = x + dx * bestT, nz = z + dz * bestT;
+    segs.push({ x0: x, z0: z, x1: nx, z1: nz });
+    if (!best || best.kind !== 'mirror') return { segs, hit: best ? best.kind : null };
+    x = nx; z = nz;
+    [dx, dz] = best.m.o === 0 ? [-dz, -dx] : [dz, dx];
+  }
+  return { segs, hit: null };
 }
 
 function fireSunBeam(s, lumen) {
@@ -354,6 +483,53 @@ function fireSunBeam(s, lumen) {
   let ty = lumen.y + 0.7;
   let tz = lumen.z + Math.sin(lumen.facing) * 5.0;
   let targetId = null;
+
+  // 0a. Save Your Partner: Lumen blinds Tempest-9's big strike, but the beam needs a long rest after.
+  const boss = level.boss;
+  if (boss && boss.big && Math.hypot(boss.x - lumen.x, boss.z - lumen.z) < 9.0) {
+    const target = s.players[boss.big.target];
+    s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: boss.x, y1: boss.coreY, z1: boss.z, ttl: 0.42 });
+    s.sparks.push({ x: boss.big.x, y: 0.4, z: boss.big.z, color: '#ffe875', ttl: 0.6 });
+    boss.big = null;
+    lumen.powerCd = 2.5;
+    lumen.stats.combos++;
+    s.fx.beam++;
+    say(s, 'Strike blinded!', target === lumen ? "Not today, Tempest!" : "I've got you, Tide! My beam needs a moment now.", 'lumen', null);
+    return;
+  }
+  // 0b. Mirror Turn: BEAM from the sun-pad bounces through the mirrors.
+  const rig = level.mirrorRig;
+  if (rig && Math.hypot(rig.padX - lumen.x, rig.padZ - lumen.z) < 1.8) {
+    const { segs, hit } = traceMirrorBeam(rig);
+    for (const g of segs) s.beams.push({ x0: g.x0, y0: rig.y, z0: g.z0, x1: g.x1, y1: rig.y, z1: g.z1, ttl: 0.7 });
+    const end = segs[segs.length - 1];
+    s.sparks.push({ x: end.x1, y: rig.y, z: end.z1, color: hit === 'storm' ? '#ff466e' : '#ffe875', ttl: 0.6 });
+    s.fx.beam++;
+    if (hit === 'lock' && !rig.lock.lit) {
+      rig.lock.lit = true; openWall(s, rig.lock.opens); lumen.stats.combos++;
+      say(s, 'Mirror lock lit!', "The mirrors sent my light right into the lock! Door's open!", 'lumen', null);
+    } else if (hit === 'storm' && !rig.storm.tripped) {
+      rig.storm.tripped = true;
+      const crab = (level.enemies || []).find((e) => e.id === rig.storm.spawns);
+      if (crab) crab.state = 'patrol';
+      say(s, 'Storm crystal hit!', "Oops, that was the storm crystal! Turn a different mirror, Tide!", 'lumen', null);
+    } else if (!hit) {
+      say(s, 'Beam went nowhere', "Tide, turn the mirrors so my beam reaches the lock!", 'lumen', null);
+    }
+    return;
+  }
+  // 0c. Split Pier: burn away a dark door Lumen can reach (through the railing).
+  for (const w of level.walls || []) {
+    if (!w.open && w.breakBy === 'stitch' && wallDist(w, lumen.x, lumen.z) < 3.2) {
+      w.open = true; lumen.stats.combos++;
+      s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: w.x, y1: 1.2, z1: clamp(lumen.z, w.z - w.d / 2, w.z + w.d / 2), ttl: 0.42 });
+      s.sparks.push({ x: w.x, y: 1.2, z: w.z, color: '#ffe875', ttl: 0.6 });
+      s.fx.beam++;
+      say(s, 'Dark door burned!', "Your path's clear, Tide! Now get that ice for me!", 'lumen', null);
+      goalCheck(s);
+      return;
+    }
+  }
 
   // 1. Solo Tutorial Solar Crystal (Ch. 1)
   for (const cr of level.crystals || []) {
@@ -442,6 +618,54 @@ function ringTidalWave(s, tide) {
   const level = s.level;
   const lumen = s.players[0];
 
+  // 0a. Save Your Partner: a bubble over whoever Tempest-9 is aiming at (if Tide can reach them).
+  const boss = level.boss;
+  if (boss && boss.big) {
+    const target = s.players[boss.big.target];
+    if (target === tide || Math.hypot(target.x - tide.x, target.z - tide.z) < 3.2) {
+      target.bubble = 2.8;
+      tide.powerCd = 2.5;
+      tide.stats.combos++;
+      s.sparks.push({ x: target.x, y: target.y + 0.8, z: target.z, color: '#5ce8ff', ttl: 0.7 });
+      say(s, 'Bubble shield!', target === tide ? "Bubble up! Can't touch me!" : "Bubble's on you, Lumen! I'll catch the next core.", 'tide', null);
+      return;
+    }
+  }
+  // 0b. Tide Lift pumps.
+  for (const pump of level.pumps || []) {
+    if (Math.hypot(pump.x - tide.x, pump.z - tide.z) < 2.2) {
+      level.liftTimer = level.liftTime || 4.5;
+      tide.stats.combos++;
+      say(s, 'Crates up!', "Crates are up! Go go go!", 'tide', null);
+    }
+  }
+  // 0c. Mirror Turn: flip the nearest mirror.
+  if (level.mirrorRig) {
+    let best = null, bd = 2.0;
+    for (const m of level.mirrorRig.mirrors) { const d = Math.hypot(m.x - tide.x, m.z - tide.z); if (d < bd) { bd = d; best = m; } }
+    if (best) { best.o = 1 - best.o; tide.stats.combos++; s.sparks.push({ x: best.x, y: 1.6, z: best.z, color: '#9cf6ff', ttl: 0.45 }); }
+  }
+  // 0d. Split Pier: shatter ice Tide can reach (through the railing).
+  for (const w of level.walls || []) {
+    if (!w.open && w.breakBy === 'patch' && wallDist(w, tide.x, tide.z) < 2.2) {
+      w.open = true; tide.stats.combos++;
+      s.sparks.push({ x: w.x, y: 1.0, z: w.z, color: '#9cf6ff', ttl: 0.6 });
+      say(s, 'Ice smashed!', "Ice is gone, Lumen! Now light up my dark door!", 'tide', null);
+      goalCheck(s);
+    }
+  }
+  // 0e. Lantern Stairs bells.
+  for (const b of level.bells || []) {
+    if (!b.rung && Math.hypot(b.x - tide.x, b.z - tide.z) < 2.4 && Math.abs(b.y - (tide.y + 0.8)) < 1.6) {
+      b.rung = true;
+      for (const id of b.lights) { const st = level.platforms.find((pl) => pl.id === id); if (st) st.lit = true; }
+      tide.stats.combos++;
+      s.sparks.push({ x: b.x, y: b.y, z: b.z, color: '#ffe875', ttl: 0.7 });
+      say(s, 'Lantern rest lit!', b.id === 'bell1' ? "Bell rung! Those steps stay lit now. Come up, Lumen!" : "Last bell! The way to the beacon is lit!", 'tide', null);
+      goalCheck(s);
+    }
+  }
+
   // 1. Geyser Seesaw launch!
   for (const sw of level.seesaws) {
     if (sw.cooldown <= 0 && Math.abs(tide.x - (sw.x - 1.4)) < 2.4 && Math.abs(tide.z - sw.z) < 2.2) {
@@ -460,10 +684,12 @@ function ringTidalWave(s, tide) {
   for (const l of level.latches) {
     if (l.pinned && !l.locked && Math.hypot(l.x - tide.x, l.z - tide.z) < 3.8) {
       l.locked = true;
-      level.goal.unlocked = true;
+      if (l.opens) openWall(s, l.opens); else level.goal.unlocked = true;
       tide.stats.combos++; lumen.stats.combos++;
       for (const n of s.nails) if (n.targetId === l.id) n.driven = true;
-      say(s, 'Star-Shard recovered!', "Gate unlocked! Race you into the portal!", 'tide', 'ch1_gate_open');
+      if (l.opens === 'seaGate') say(s, 'Sea-Gate open!', "Gate's open! The tide pool's next — I'll work the pump!", 'tide', null);
+      else if (l.opens === 'relayGate') say(s, 'Relay open!', "Relay's lit! Mirrors ahead — you aim, I'll turn them!", 'tide', null);
+      else say(s, 'Star-Shard recovered!', "Gate unlocked! Race you into the portal!", 'tide', 'ch1_gate_open');
     }
   }
 
@@ -508,7 +734,7 @@ function ringTidalWave(s, tide) {
 
   // 5. Smash / launch stunned Enemies (or cyan-shielded Neon enemies!)
   for (const e of level.enemies || []) {
-    if (e.state !== 'ko' && Math.hypot(e.x - tide.x, e.z - tide.z) < 3.4) {
+    if (e.state !== 'ko' && e.state !== 'hidden' && Math.hypot(e.x - tide.x, e.z - tide.z) < 3.4) {
       if (e.state === 'stunned' || (s.variant === 'neon' && e.shield === 'tide')) {
         e.state = 'ko'; e.timer = 9.0;
         tide.stats.combos += 2; lumen.stats.combos++;
@@ -527,7 +753,7 @@ function botAI(s, p) {
   const level = s.level;
   let gx = other.x + (p.role === 'stitch' ? -1.4 : 1.4);
   let gz = other.z;
-  let wantJump = false, wantPower = false, aim = null;
+  let wantJump = false, wantPower = false, aim = null, holdPower = false;
 
   if (s.chapter === 1) {
     const sun = level.crystals[0];
@@ -552,6 +778,34 @@ function botAI(s, p) {
       gx = l.x - 1.8; gz = l.z;
       if (p.role === 'stitch' && !l.pinned && Math.abs(p.x - l.x) < 6.0) wantPower = true;
       if (p.role === 'patch' && l.pinned && Math.abs(p.x - l.x) < 3.0) wantPower = true;
+    } else if (Math.min(p.x, other.x) < 43.3) {
+      // Tide Lift: Lumen waits at the edge; Tide pumps when Lumen is ready, then both cross.
+      const edgeNear = 28.7, edgeFar = 44.0;
+      if (level.liftTimer > 0.6 || (level.liftTimer > 0 && p.x > 29.2)) {
+        // Line up with the crates before stepping off the edge.
+        gz = 0; gx = Math.abs(p.z) > 0.7 && (p.x < 29.4 || (p.x > 43.0 && p.x < 44.4)) ? (p.x < 36 ? 28.9 : 43.6) : (p.x < 36 ? 45.4 : 45.4);
+        if (other.x < 29 && p.x > 43.3) gx = 45.4; // already across: wait on the far pier
+      }
+      else if (p.role === 'stitch') { gx = p.x > 43.3 ? 45.4 : edgeNear; gz = 0; }
+      else {
+        const pump = p.x > 43.3 ? level.pumps[1] : level.pumps[0];
+        const lumenReady = Math.abs(other.x - edgeNear) < 0.8 && other.grounded;
+        if (p.x > 43.3 && other.x > 43.3) { gx = 45.4; gz = 0.6; }
+        else { gx = pump.x; gz = pump.z; if (Math.hypot(p.x - pump.x, p.z - pump.z) < 1.2 && (lumenReady || p.x > 43.3 || other.x > 43.3)) wantPower = true; }
+        if (p.x > 43.3 && other.x < 43.3 && level.liftTimer <= 0) { gx = level.pumps[1].x; gz = level.pumps[1].z; if (Math.hypot(p.x - gx, p.z - gz) < 1.2) wantPower = true; }
+        void edgeFar;
+      }
+    } else if (!level.goal.unlocked) {
+      // Split Pier leapfrog: each hero clears the partner's next block, then waits at their own.
+      const lane = p.role === 'stitch' ? -1 : 1;
+      const mine = level.walls.filter((w) => w.breakBy && Math.sign(w.z) === lane && !w.open);
+      const theirs = level.walls.filter((w) => w.breakBy && Math.sign(w.z) === -lane && !w.open);
+      const myBlock = mine.length ? Math.min(...mine.map((w) => w.x)) : 64.5;
+      const help = theirs.find((w) => w.x < myBlock);
+      gz = lane * 0.6;
+      if (help) { gx = help.x; if (Math.abs(p.x - help.x) < 1.0 && Math.abs(p.z - gz) < 0.5) wantPower = true; }
+      else gx = myBlock - 0.9;
+      if (p.x < 47.0 && Math.abs(p.z - gz) > 0.4) gx = 46.4; // line up with your own lane first
     } else {
       gx = level.goal.x; gz = level.goal.z;
     }
@@ -587,9 +841,47 @@ function botAI(s, p) {
         if (p.role === 'stitch' && !l.pinned && Math.abs(p.x - l.x) < 6.0) wantPower = true;
         if (p.role === 'patch' && l.pinned && Math.abs(p.x - l.x) < 3.0) wantPower = true;
       }
+    } else if (level.mirrorRig && !level.mirrorRig.lock.lit) {
+      // Mirror Turn: Tide flips the wrong mirrors (A and B must be '/'), Lumen fires from the pad once it's right.
+      const rig = level.mirrorRig;
+      const solved = traceMirrorBeam(rig).hit === 'lock';
+      if (p.role === 'stitch') {
+        gx = rig.padX; gz = rig.padZ;
+        if (solved && Math.hypot(p.x - gx, p.z - gz) < 0.6) wantPower = true;
+      } else {
+        const wrong = solved ? null : rig.mirrors.slice(0, 2).find((m) => m.o !== 0);
+        if (wrong) { gx = wrong.x - 1.2; gz = wrong.z; if (Math.hypot(p.x - gx, p.z - gz) < 0.4) wantPower = true; }
+        else { gx = rig.padX + 1.0; gz = 1.4; }
+      }
+    } else if ((level.bells || []).some((b) => !b.rung)) {
+      // Lantern Stairs: Lumen holds the light at the top of the lit part; Tide climbs and rings the next bell.
+      const steps = level.platforms.filter((pl) => pl.dark);
+      const bell = level.bells.find((b) => !b.rung);
+      const top = (pl) => pl.y + pl.h / 2;
+      const litSteps = steps.filter((pl) => pl.lit);
+      const perch = litSteps.length ? litSteps[litSteps.length - 1] : { x: 44.2, y: 0.1, h: 1.0, w: 4.4 };
+      if (p.role === 'stitch') {
+        const spotX = perch.x + perch.w / 2 - 0.25;
+        if (Math.abs(p.y - top(perch)) > 0.3) { const r = botClimb(p, steps.filter((pl) => pl.lit), perch); gx = r.gx; gz = 0; wantJump = r.jump; }
+        else { gx = spotX; gz = 0; if (Math.abs(p.x - spotX) < 0.35 && p.grounded) holdPower = true; }
+      } else {
+        const target = steps.find((pl) => pl.id === bell.lights[bell.lights.length - 1]);
+        const lanternOn = other.lantern || target.lit;
+        if (Math.abs(p.y - top(target)) < 0.3 && p.grounded) { gx = bell.x; gz = target.z; if (Math.hypot(p.x - bell.x, p.z - bell.z) < 2.2) wantPower = true; }
+        else if (!lanternOn && p.y < top(perch) + 0.3) { gx = perch.x + Math.min(0.3, perch.w / 2 - 0.4); gz = 0.8; }
+        else { const r = botClimb(p, steps.filter((pl) => pl.active), target); gx = r.gx; gz = 0; wantJump = r.jump; }
+      }
     } else {
       gx = level.goal.x; gz = level.goal.z;
+      if (p.y < 5.0 && p.x > 44) { const steps = level.platforms.filter((pl) => pl.dark && pl.active); const top = level.platforms.find((pl) => pl.id === 'beaconTop'); const r = botClimb(p, steps, top); gx = r.gx > 57 ? level.goal.x : r.gx; gz = 0; wantJump = r.jump; }
     }
+  } else if (s.chapter === 3 && level.boss && level.boss.big) {
+    // Save Your Partner: Lumen blinds strikes aimed at itself; Tide bubbles Lumen... or itself if Lumen can't help.
+    const b = level.boss, target = s.players[b.big.target];
+    if (p.role === 'stitch') {
+      if (target === p || other.bubble <= 0) { gx = p.x; gz = p.z; if (Math.hypot(p.x - b.x, p.z - b.z) < 8.5 && p.powerCd <= 0) wantPower = true; else { gx = b.x - 4; gz = b.z + 4; } }
+    } else if (target !== p) { gx = target.x + 1.0; gz = target.z; if (Math.hypot(p.x - target.x, p.z - target.z) < 2.6 && (other.bot ? other.powerCd > 0.5 : b.big.ttl < 1.3)) wantPower = true; }
+    else { gx = p.x; gz = p.z; }
   } else if (s.chapter === 3 && level.boss) {
     const b = level.boss;
     if (p.role === 'stitch') {
@@ -624,9 +916,18 @@ function botAI(s, p) {
     x: ix,
     z: iz,
     jump: jumpWanted && !p.prev.jump && (p.grounded || p.coyote > 0 || (p.canDoubleJump && p.vy < 1.5)),
-    power: wantPower && !p.prev.power,
+    power: holdPower || (wantPower && !p.prev.power),
     alt: false,
   };
+}
+
+// Bot helper: hop up a staircase of platforms toward `goal`, one step at a time.
+function botClimb(p, steps, goal) {
+  const top = (pl) => pl.y + pl.h / 2;
+  const next = [...steps, goal].filter((pl) => top(pl) > p.y + 0.3).sort((a, b) => top(a) - top(b))[0] || goal;
+  const near = Math.abs(p.x - next.x) < next.w / 2 + 1.9;
+  const jump = (p.grounded && near) || (!p.grounded && p.vy < 0 && p.y < top(next) - 0.1 && near);
+  return { gx: next.x, jump };
 }
 
 function activeColliders(s) {
@@ -669,6 +970,14 @@ export function step(s, dt = 1 / 60) {
   }
 
   const level = s.level;
+
+  // Tide Lift crates and Lantern Stairs steps come and go.
+  if (level.liftTimer > 0) level.liftTimer = Math.max(0, level.liftTimer - dt);
+  const lumenP = s.players.find((q) => q.role === 'stitch');
+  for (const pl of level.platforms) {
+    if (pl.kind === 'float') pl.active = level.liftTimer > 0;
+    if (pl.dark) pl.active = !!pl.lit || (!!lumenP?.lantern && Math.hypot(pl.x - lumenP.x, pl.z - lumenP.z) < (level.lanternRadius || 4.2));
+  }
   const boxes = activeColliders(s);
 
   // Spin rideable Clockwork Gears
@@ -699,7 +1008,15 @@ export function step(s, dt = 1 / 60) {
 
   for (const p of s.players) {
     const other = s.players.find((q) => q !== p);
-    const inp = p.bot ? botAI(s, p) : (s.time - p.lastInput > 0.7 ? cleanInput() : p.input);
+    let inp = p.bot ? botAI(s, p) : (s.time - p.lastInput > 0.7 ? cleanInput() : p.input);
+    p.stun = Math.max(0, (p.stun || 0) - dt);
+    p.bubble = Math.max(0, (p.bubble || 0) - dt);
+    if (p.stun > 0) inp = cleanInput();
+    // Lantern: Lumen holding BEAM in a dark area becomes a slow-moving light that makes dark steps solid.
+    if (p.role === 'stitch' && level.bells?.length) {
+      p.lanternHold = inp.power && p.grounded ? p.lanternHold + dt : (inp.power && p.lantern ? p.lanternHold : 0);
+      p.lantern = p.lanternHold > 0.3;
+    } else { p.lantern = false; p.lanternHold = 0; }
     p.powerCd = Math.max(0, p.powerCd - dt);
     p.powerAnim = Math.max(0, p.powerAnim - dt);
     p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
@@ -712,7 +1029,7 @@ export function step(s, dt = 1 / 60) {
     if (moving) p.facing = Math.atan2(inp.z, inp.x);
 
     // Snappy Air-Dash / Wave-Surf (dedicated dash key OR pressing ALT while moving/airborne!)
-    const wantDash = (inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded));
+    const wantDash = !p.lantern && ((inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded)));
     if (wantDash && p.dashCd <= 0) {
       p.dashCd = 0.52;
       p.dashTimer = 0.17;
@@ -735,8 +1052,9 @@ export function step(s, dt = 1 / 60) {
       s.trails.push({ x: p.x, y: p.y + 0.45, z: p.z, color: p.color, ttl: 0.24 });
     } else {
       const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
-      p.vx += (inp.x * moveSpd - p.vx) * rate;
-      p.vz += (inp.z * moveSpd - p.vz) * rate;
+      const spd = p.lantern ? moveSpd * 0.45 : moveSpd;
+      p.vx += (inp.x * spd - p.vx) * rate;
+      p.vz += (inp.z * spd - p.vz) * rate;
     }
 
     // Boss gale pull
@@ -750,6 +1068,7 @@ export function step(s, dt = 1 / 60) {
       }
     }
 
+    if (p.lantern) p.jumpBuf = 0;
     if (p.jumpBuf > 0 && (p.coyote > 0 || p.canDoubleJump)) {
       const second = p.coyote <= 0;
       if (second) p.canDoubleJump = false;
@@ -791,6 +1110,27 @@ export function step(s, dt = 1 / 60) {
       if (!c.broken && c.id === 'saltTut' && Math.abs(p.x - c.x) < 1.1 && p.y < 4.8) {
         if (p.x < c.x) p.x = c.x - 1.1;
       }
+    }
+
+    // Solid walls (gates, railings, ice, dark doors). Push out along the shallower side.
+    for (const w of level.walls || []) {
+      if (!wallSolidFor(w, p) || p.y > w.y + w.h || p.y + 1.2 < w.y) continue;
+      const ox = w.w / 2 + 0.3 - Math.abs(p.x - w.x), oz = w.d / 2 + 0.3 - Math.abs(p.z - w.z);
+      if (ox > 0 && oz > 0) {
+        if (ox < oz) { p.x += Math.sign(p.x - w.x || -1) * ox; p.vx = 0; }
+        else { p.z += Math.sign(p.z - w.z || 1) * oz; p.vz = 0; }
+      }
+    }
+    // Tempest-9's body is solid below its core.
+    const bb = level.boss;
+    if (bb && bb.state !== 'defeated' && p.y < bb.coreY - 0.3) {
+      const dx = p.x - bb.x, dz = p.z - bb.z, d = Math.hypot(dx, dz);
+      if (d < 1.3) { const k = d > 0.01 ? 1.3 / d : 0; p.x = bb.x + (d > 0.01 ? dx * k : 1.3); p.z = bb.z + dz * k; }
+    }
+    // Heroes don't stand inside each other.
+    if (other && Math.abs(p.y - other.y) < 0.9) {
+      const dx = p.x - other.x, dz = p.z - other.z, d = Math.hypot(dx, dz);
+      if (d < 0.6) { const push = (0.6 - d) / 2, ux = d > 0.01 ? dx / d : (p.role === 'stitch' ? -1 : 1), uz = d > 0.01 ? dz / d : 0; p.x += ux * push; p.z += uz * push; }
     }
 
     for (const box of boxes) {
@@ -837,7 +1177,7 @@ export function step(s, dt = 1 / 60) {
 
     // Enemy interactions: Dash-stun, Head-stomp KO, or gentle bump!
     for (const e of level.enemies || []) {
-      if (e.state === 'ko') continue;
+      if (e.state === 'ko' || e.state === 'hidden') continue;
       const d = Math.hypot(p.x - e.x, p.z - e.z);
       if (d < 1.05 && Math.abs(p.y - e.y) < 1.25) {
         const stomping = p.vy < -1.2 && prevY > e.y + 0.55;
@@ -883,7 +1223,8 @@ export function step(s, dt = 1 / 60) {
       }
     }
 
-    if (p.grounded && p.y < 1.5 && p.x > level.checkpoint.x + 6) {
+    const cpBlocked = (level.noCheckpoint || []).some(([a, b]) => p.x > a && p.x < b) || (other && other.x < p.x - 8);
+    if (p.grounded && p.y < 1.5 && p.x > level.checkpoint.x + 6 && !cpBlocked) {
       level.checkpoint = { x: p.x, y: p.y + 0.5, z: clamp(p.z, -1.8, 1.8) };
     }
 
@@ -903,16 +1244,40 @@ export function step(s, dt = 1 / 60) {
       b.angle = Math.sin(s.time * (1.2 + (3 - b.hp) * 0.45)) * 0.9;
       b.suctionActive = true;
       b.strikeTimer -= dt;
-      if (b.strikeTimer <= 0) {
+      if (b.strikeTimer <= 0 && !b.big) {
         b.strikeTimer = Math.max(1.8, 3.4 - (3 - b.hp) * 0.65);
-        const target = s.players[Math.floor(s.time) % 2];
-        b.hazards.push({ x: clamp(target.x, -8, 8), z: clamp(target.z, -1, 4.5), r: 1.5, ttl: 1.35, struck: false });
+        b.strikeCount = (b.strikeCount || 0) + 1;
+        const ti = Math.floor(s.time) % 2, target = s.players[ti];
+        if (b.strikeCount % 3 === 0) {
+          // Save Your Partner: a big charged strike that follows its target until the last moment.
+          b.big = { target: ti, x: target.x, z: target.z, r: 2.4, ttl: 2.4 };
+          say(s, `Big strike on ${target.role === 'stitch' ? 'Lumen' : 'Tide'}!`, target.role === 'stitch' ? "Lumen, it's charging at you! Tide — bubble or beam, quick!" : "It's aiming at Tide! Lumen, blind it — or Tide, bubble up!", 'boss', null);
+        } else {
+          b.hazards.push({ x: clamp(target.x, -8, 8), z: clamp(target.z, -1, 4.5), r: 1.5, ttl: 1.35, struck: false });
+        }
       }
     } else {
       b.stateTimer -= dt;
       if (b.stateTimer <= 0) {
         b.state = 'sweep'; b.suctionActive = true;
         s.nails = s.nails.filter((n) => n.targetId !== 'boss-latch');
+      }
+    }
+    if (b.big) {
+      const big = b.big, target = s.players[big.target];
+      big.ttl -= dt;
+      if (big.ttl > 0.8) { big.x = target.x; big.z = target.z; }
+      if (big.ttl <= 0) {
+        b.big = null;
+        if (target.bubble > 0) {
+          s.sparks.push({ x: target.x, y: target.y + 0.8, z: target.z, color: '#5ce8ff', ttl: 0.6 });
+          say(s, 'Blocked!', "The bubble held!", 'tide', null);
+        } else if (Math.hypot(target.x - big.x, target.z - big.z) < big.r && target.y < 1.6) {
+          target.stun = 1.6; target.vy = 7.5; target.vz = 5.5;
+          if (b.hp < b.maxHp && b.state === 'sweep') b.hp++;
+          s.sparks.push({ x: big.x, y: 0.4, z: big.z, color: '#ff466e', ttl: 0.7 });
+          say(s, 'Direct hit!', "HA! The storm feeds on your mistakes!", 'boss', null);
+        }
       }
     }
     for (let i = b.hazards.length - 1; i >= 0; i--) {
@@ -956,8 +1321,9 @@ export function snapshot(s) {
     event: s.event,
     call: s.call,
     objective: currentObjective(s),
-    players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim, stats }) => ({
+    players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim, stats, stun, bubble, lantern }) => ({
       id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim: dashAnim || 0, stats: { ...stats },
+      stun: stun || 0, bubble: bubble || 0, lantern: !!lantern,
     })),
     level: {
       platforms: s.level.platforms.map((p) => ({ ...p })),
@@ -974,7 +1340,18 @@ export function snapshot(s) {
       pegSockets: (s.level.pegSockets || []).map((p) => ({ ...p })),
       pegWall: s.level.pegWall ? { ...s.level.pegWall } : null,
       goal: { ...s.level.goal },
-      boss: s.level.boss ? { ...s.level.boss, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
+      walls: (s.level.walls || []).map((w) => ({ ...w })),
+      pumps: (s.level.pumps || []).map((q) => ({ ...q })),
+      pool: s.level.pool ? { ...s.level.pool } : null,
+      liftTimer: s.level.liftTimer || 0,
+      liftTime: s.level.liftTime || 0,
+      mirrorRig: s.level.mirrorRig ? {
+        ...s.level.mirrorRig, mirrors: s.level.mirrorRig.mirrors.map((m) => ({ ...m })),
+        lock: { ...s.level.mirrorRig.lock }, storm: { ...s.level.mirrorRig.storm },
+      } : null,
+      bells: (s.level.bells || []).map((b) => ({ ...b, lights: [...b.lights] })),
+      lanternRadius: s.level.lanternRadius || 0,
+      boss: s.level.boss ? { ...s.level.boss, big: s.level.boss.big ? { ...s.level.boss.big } : null, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
     },
     nails: s.nails.map((n) => ({ ...n })),
     beams: s.beams.map((b) => ({ ...b })),
@@ -1007,7 +1384,13 @@ export function compactFrame(s) {
       id: p.id, role: p.role, bot: p.bot,
       x: r(p.x), y: r(p.y), z: r(p.z), vx: r(p.vx), vy: r(p.vy), vz: r(p.vz),
       facing: r(p.facing), grounded: p.grounded, powerAnim: r(p.powerAnim), dashAnim: r(p.dashAnim || 0),
+      stun: r(p.stun || 0), bubble: r(p.bubble || 0), lantern: !!p.lantern,
     })),
+    walls: (s.level.walls || []).map((w) => !!w.open),
+    liftTimer: r(s.level.liftTimer || 0),
+    mirrors: s.level.mirrorRig ? s.level.mirrorRig.mirrors.map((m) => m.o) : [],
+    mirrorLock: s.level.mirrorRig ? [s.level.mirrorRig.lock.lit, s.level.mirrorRig.storm.tripped] : null,
+    bells: (s.level.bells || []).map((b) => b.rung),
     activePlats: s.level.platforms.filter((p) => p.active !== false).map((p) => p.id),
     crystals: (s.level.crystals || []).map((c) => c.charged),
     seesaws: s.level.seesaws.map((sw) => r(sw.tilt)),
@@ -1021,6 +1404,7 @@ export function compactFrame(s) {
     boss: s.level.boss ? {
       hp: s.level.boss.hp, maxHp: s.level.boss.maxHp, angle: r(s.level.boss.angle),
       state: s.level.boss.state, suctionActive: s.level.boss.suctionActive,
+      big: s.level.boss.big ? { target: s.level.boss.big.target, x: r(s.level.boss.big.x), z: r(s.level.boss.big.z), r: s.level.boss.big.r, ttl: r(s.level.boss.big.ttl) } : null,
       hazards: s.level.boss.hazards.map((h) => ({ x: r(h.x), z: r(h.z), r: h.r, ttl: r(h.ttl), struck: h.struck })),
     } : null,
     nails: s.nails.map((n) => ({ id: n.id, x: r(n.x), y: r(n.y), z: r(n.z) })),
