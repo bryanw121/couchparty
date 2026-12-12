@@ -81,16 +81,19 @@ function coastalStoneTex(rx, ry) {
 
 function coastalOceanTex() {
   return makeCanvasTex('coastal-ocean', 256, (g, s) => {
-    const grd = g.createLinearGradient(0, 0, s, s);
-    grd.addColorStop(0, '#189ab4'); grd.addColorStop(0.5, '#1282a2'); grd.addColorStop(1, '#1bc2c8');
-    g.fillStyle = grd; g.fillRect(0, 0, s, s);
-    // Stylized Ghibli / Wind-Waker foam cells
-    g.strokeStyle = 'rgba(225,252,255,0.42)'; g.lineWidth = 3;
-    for (let i = 0; i < 22; i++) {
-      const x = (i * 53) % s, y = (i * 89) % s, r = 14 + (i % 4) * 7;
-      g.beginPath(); g.ellipse(x, y, r * 1.4, r * 0.65, 0.2, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#1598b5'; g.fillRect(0, 0, s, s);
+    // Seamless wrapped Ghibli / Wind-Waker foam cells (zero tile seams!)
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 53) % s, y = (i * 89) % s, r = 14 + (i % 4) * 6;
+      g.strokeStyle = i % 3 === 0 ? 'rgba(160,242,250,0.35)' : 'rgba(225,252,255,0.42)';
+      g.lineWidth = 2.6;
+      for (const ox of [-s, 0, s]) {
+        for (const oy of [-s, 0, s]) {
+          g.beginPath(); g.ellipse(x + ox, y + oy, r * 1.35, r * 0.65, 0.2, 0, Math.PI * 2); g.stroke();
+        }
+      }
     }
-  }, 14, 12);
+  }, 12, 10);
 }
 
 // ---------- 2. SPLIT-SYNTH NEON TEXTURES ----------
@@ -396,10 +399,10 @@ export function buildThemedPlatform(pl, variant) {
     );
     under.position.y = -pl.h / 2 - 1.35;
     const trim = new THREE.Mesh(
-      new THREE.BoxGeometry(pl.w + 0.14, 0.12, pl.d + 0.14),
+      new THREE.BoxGeometry(pl.w + 0.16, 0.12, pl.d + 0.16),
       new THREE.MeshBasicMaterial({ color: pl.kind === 'stone' ? '#ff2e97' : '#00f0ff' })
     );
-    trim.position.y = pl.h / 2 - 0.04;
+    trim.position.y = pl.h / 2 - 0.08;
     g.add(body, under, trim);
     return g;
   }
