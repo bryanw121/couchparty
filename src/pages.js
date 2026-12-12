@@ -9,6 +9,13 @@ let artCache={ref:null,page:null};
 let soloCache={ref:null,page:null};
 let testCache={ref:null,page:null};
 let volleyCache={ref:null,page:null};
+let coopCache={ref:null,page:null};
+export async function getCoop(){
+  const ref=String(process.env.PAGES_REF||'').trim();
+  if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
+  if(coopCache.ref===ref&&coopCache.page)return coopCache.page;
+  try{const response=await fetch(CDN+ref+'/web-dist/pages/coop.html');if(!response.ok)return WAIT('Stitch & Patch is loading…');const page=await response.text();coopCache={ref,page};return page;}catch{return WAIT('Stitch & Patch is loading…');}
+}
 export async function getVolley(){
   const ref=String(process.env.PAGES_REF||'').trim();
   if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;

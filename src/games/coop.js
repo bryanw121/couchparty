@@ -1,0 +1,53 @@
+import { createAdventure, setInput, step, snapshot, adventureResults } from './coop-sim.js';
+
+export const meta = { id: 'coop', name: 'Stitch & Patch', min: 1, max: 2, blurb: '2-player co-op adventure · Nail & Hammer' };
+export const OPTIONS = { chapter: [1, 2, 3] };
+export const DEFAULTS = { chapter: 1 };
+
+export function start(ctx) {
+  const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1);
+  let stopped = false, last = performance.now(), nextBroadcast = last, lastEvent = -1, lastPhone = 0, accumulator = 0, resultsAt = null;
+  const results = () => adventureResults(s);
+  const timer = setInterval(() => {
+    if (stopped) return;
+    const now = performance.now(), elapsed = (now - last) / 1000;
+    last = now;
+    if (s.paused) return;
+    if (elapsed > 0.6) for (const p of s.players) if (!p.bot) p.lastInput = -100;
+    accumulator += Math.min(0.25, elapsed);
+    while (accumulator >= 1 / 60) { step(s, 1 / 60); accumulator -= 1 / 60; }
+    if (now >= nextBroadcast) {
+      if (now - nextBroadcast > 1000 / 15) nextBroadcast = now;
+      nextBroadcast += 1000 / 30;
+      const snap = snapshot(s);
+      if (s.event !== lastEvent || now - lastPhone >= 400) {
+        lastEvent = s.event; lastPhone = now;
+        ctx.broadcast();
+      } else {
+        ctx.toTv({ t: 'coop:frame', g: snap });
+      }
+    }
+    if (s.phase === 'victory') {
+      if (resultsAt === null) resultsAt = now + 4200;
+      if (now >= resultsAt) { stop(); ctx.end(results()); }
+    }
+  }, 1000 / 60);
+  timer.unref?.();
+  function stop() { stopped = true; clearInterval(timer); }
+  return {
+    pub: () => snapshot(s),
+    priv: (p) => {
+      const q = s.players.find((r) => r.id === p.id);
+      return { playing: !!q, role: q?.role || null };
+    },
+    input(p, m) { if (m.t === 'coop:input') setInput(s, p.id, m); },
+    leave(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = true; q.input = {}; } },
+    join(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = false; q.lastInput = -100; q.input = {}; } },
+    quit() { stop(); ctx.end(results()); },
+    stop,
+    setPaused(value) {
+      s.paused = value; last = performance.now(); accumulator = 0; resultsAt = null;
+      for (const p of s.players) { p.input = {}; p.lastInput = -100; p.vx = p.vz = 0; }
+    },
+  };
+}

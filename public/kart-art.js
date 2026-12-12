@@ -73,11 +73,14 @@ var KA = (function () {
   }
   // Lobby pictures for each game (original art)
   function game(id) {
+    if(id==='coop'){
+      return '<span class="cp-menu-art"><svg viewBox="0 0 320 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Stitch and Patch co-op toy workshop"><defs><linearGradient id="cgCoop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22364a"/><stop offset="1" stop-color="#5e3d24"/></linearGradient></defs><rect width="320" height="180" fill="url(#cgCoop)"/><rect y="128" width="320" height="52" fill="#8b5a32"/><rect x="18" y="124" width="284" height="10" rx="4" fill="#f2c144"/><circle cx="102" cy="86" r="24" fill="#edd9be" stroke="#182230" stroke-width="4"/><circle cx="94" cy="84" r="5" fill="#1b2638"/><circle cx="110" cy="84" r="5" fill="#1b2638"/><rect x="82" y="108" width="40" height="24" rx="10" fill="#2fa8b8"/><rect x="122" y="96" width="34" height="6" rx="3" fill="#c0ccd8"/><circle cx="218" cy="86" r="24" fill="#d49e6a" stroke="#182230" stroke-width="4"/><path d="M194 78 Q218 52 242 78 Z" fill="#d85a26"/><rect x="198" y="108" width="40" height="24" rx="10" fill="#f29938"/><rect x="172" y="88" width="16" height="26" rx="4" fill="#f0c43c"/><text x="160" y="38" text-anchor="middle" fill="#ffe6a8" font-family="system-ui,sans-serif" font-weight="900" font-size="22">STITCH &amp; PATCH</text></svg></span>';
+    }
     var cover=id==='volley'?'__VOLLEY_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
     var alt=id==='volley'?'Beach volleyball court and players':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
     var kind=id==='volley'?'volley':id==='poker'?'poker':'kart';
     return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref=__MENU_REF__"></video></span>';
   }
-  var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'} };
+  var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'},coop:{tag:'2-player co-op adventure · Nail & Hammer',players:'1–2 players + AI partner'} };
   return { item: item, driver: driver, mode: mode, speed: speed, course: course, bars: bars, game: game, info: function (id) { return GAMEINFO[id] || { tag: '', players: '' }; } };
 })();

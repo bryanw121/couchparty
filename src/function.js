@@ -12,7 +12,7 @@ const db = process.env.DATABASE_URL ? neonHttp(process.env.DATABASE_URL) : null;
 const relay = db ? createRelay({ sql: db, game, log: console.error }) : null;
 const attach = relay ? relay.attach : game.handleSocket;
 const tvApi = relay ? relay.tvApi : memTvApi;
-import { getPages,getArtReview,getSolo,getPhoneTest,getVolley } from './pages.js';
+import { getPages,getArtReview,getSolo,getPhoneTest,getVolley,getCoop } from './pages.js';
 
 function publicUrl(request) {
   const url = new URL(request.url);
@@ -30,6 +30,7 @@ const handler = {
     if(url.pathname.replace(/\/+$/,'')==='/test')return new Response(await getPhoneTest(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.startsWith('/game-assets/'))return gameAsset(url,request);
     if(['/volley','/volley-solo'].includes(url.pathname.replace(/\/+$/,'')))return new Response(await getVolley(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
+    if(['/coop','/coop-solo'].includes(url.pathname.replace(/\/+$/,'')))return new Response(await getCoop(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-solo')return new Response(await getSolo(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-art')return new Response(await getArtReview(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if (url.pathname === '/ws') {

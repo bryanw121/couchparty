@@ -183,6 +183,8 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 </div>
 <div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Bolleyvall · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
+<div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Stitch &amp; Patch · Co-op Adventure</div></div><div class="tv-table-setup"><div><div class="party-eyebrow">Two tiny dolls. One giant workshop.</div><h1>Nail &amp; Hammer.<br>Work together.</h1><p class="party-copy">Stitch pins nails into latches, pegboards, and Suck-O-Matic 3000. Patch smashes seesaws, glass jars, and the boss core. 1–2 players (AI partner fills slot 2).</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
+<div id="coop" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="poker" class="screen">
   <div class="row between">
     <div class="logo">Card Club · <span id="pkStreet">Preflop</span></div>
@@ -398,6 +400,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
       else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
+      else if(m.t==='coop:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='coop'){S.g=m.g;renderCoop(m.g);}
       else if (m.t === 'fx' && FX[m.n]) FX[m.n]();
       else if (m.t === 'kin' && KART.engine) {if(kartDirect)kartDirect.server(m);else KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });}
     };
@@ -413,13 +416,15 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
-    else if (s.phase === 'setup') {if(s.selected==='volley')renderVolleySetup(s);else renderPokerSetup(s);}
+    else if (s.phase === 'setup') {if(s.selected==='volley')renderVolleySetup(s);else if(s.selected==='coop')renderCoopSetup(s);else renderPokerSetup(s);}
     else if (s.phase === 'final') renderFinal(s);
     else if (s.g && s.g.kind === 'poker') renderPoker(s.g);
     else if (s.g && s.g.kind === 'kart') renderKart(s.g);
     else if (s.g && s.g.kind === 'volley') renderVolley(s.g);
+    else if (s.g && s.g.kind === 'coop') renderCoop(s.g);
     if (!(s.g && s.g.kind === 'kart')) stopKart();
     if (!(s.g && s.g.kind === 'volley')) stopVolley();
+    if (!(s.g && s.g.kind === 'coop')) stopCoop();
     if(KART.engine)KART.engine.setPaused(!!s.paused);
     if(!s.paused&&musicOn)music(true);
   }
@@ -436,6 +441,21 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     volleyFrame.contentWindow.postMessage({t:'volley:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
+  var coopFrame=null;
+  function renderCoopSetup(s){
+    show('coopSetup');
+    var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
+    var names={1:'Workbench',2:'Pegboard',3:'Vacuum Boss'};
+    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+ch+' · '+(names[ch]||'')+'</b></div><div><small>HEROES</small><b>Stitch &amp; Patch</b></div><div><small>TOOLS</small><b>Nail &amp; Hammer</b></div>';
+    $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined · First 2 play · AI partner fills empty slot';
+  }
+  function renderCoop(g){
+    show('coop');
+    if(!coopFrame){coopFrame=document.createElement('iframe');coopFrame.title='Stitch and Patch 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
+    coopFrame.contentWindow.postMessage({t:'coop:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
+  }
+  function stopCoop(){if(coopFrame){coopFrame.remove();coopFrame=null;}}
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&coopFrame&&e.source===coopFrame.contentWindow&&e.data&&e.data.t==='coop:ready'&&S&&S.g&&S.g.kind==='coop')renderCoop(S.g);});
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data?.t==='volley:audio')music(e.data.enabled===true);});
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);if(AC&&AC.state==='running')volleySound();gameMsg({t:'tv:game',a:'volley:ready'});}});
@@ -691,7 +711,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : "Texas Hold'em";
+    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : s.selected==='coop' ? 'Stitch & Patch · Co-op Adventure' : "Texas Hold'em";
   }
 
   /* ---------- Poker ---------- */
