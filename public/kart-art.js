@@ -73,13 +73,11 @@ var KA = (function () {
   }
   // Lobby pictures for each game (original art)
   function game(id) {
-    if(id==='coop'){
-      return '<span class="cp-menu-art"><svg viewBox="0 0 320 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Lumen and Tide Clockwork Lighthouse co-op"><defs><linearGradient id="cgCoop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#112038"/><stop offset="1" stop-color="#1c4460"/></linearGradient></defs><rect width="320" height="180" fill="url(#cgCoop)"/><rect y="132" width="320" height="48" fill="#17384e"/><circle cx="102" cy="92" r="22" fill="#ffe68a" stroke="#182230" stroke-width="4"/><polygon points="78,78 102,52 126,78" fill="#d9a036" stroke="#182230" stroke-width="3"/><circle cx="95" cy="90" r="4" fill="#182230"/><circle cx="109" cy="90" r="4" fill="#182230"/><polygon points="82,114 102,138 122,114" fill="#e89b2c"/><circle cx="218" cy="92" r="22" fill="#4cd8e8" stroke="#182230" stroke-width="4"/><polygon points="208,70 218,46 228,70" fill="#e0faff"/><circle cx="211" cy="90" r="4" fill="#182230"/><circle cx="225" cy="90" r="4" fill="#182230"/><rect x="198" y="114" width="40" height="22" rx="10" fill="#235c8a"/><text x="160" y="34" text-anchor="middle" fill="#ffe6a8" font-family="system-ui,sans-serif" font-weight="900" font-size="22">LUMEN &amp; TIDE</text></svg></span>';
-    }
-    var cover=id==='volley'?'__VOLLEY_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
-    var alt=id==='volley'?'Beach volleyball court and players':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
-    var kind=id==='volley'?'volley':id==='poker'?'poker':'kart';
-    return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref=__MENU_REF__"></video></span>';
+    var cover=id==='volley'?'__VOLLEY_ART__':id==='coop'?'__COOP_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
+    var alt=id==='volley'?'Beach volleyball court and players':id==='coop'?'Lumen, Tide, and Tempest-9 on the Clockwork Lighthouse pier':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
+    var kind=id==='volley'?'volley':id==='coop'?'coop':id==='poker'?'poker':'kart';
+    var ref=id==='coop'?'__KART_REF__':'__MENU_REF__';
+    return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref='+ref+'"></video></span>';
   }
   var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'},coop:{tag:'2-player co-op · Sun-Beam & Tidal Bell',players:'1–2 players + AI partner'} };
   return { item: item, driver: driver, mode: mode, speed: speed, course: course, bars: bars, game: game, info: function (id) { return GAMEINFO[id] || { tag: '', players: '' }; } };
