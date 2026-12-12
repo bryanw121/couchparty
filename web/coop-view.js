@@ -13,14 +13,22 @@ const embedded = params.get('mode') === 'tv';
 document.body.className = embedded ? 'tv' : 'solo';
 
 const ref = (window.__COOP_REF__ || '').trim();
-const assetUrl = (name) => `/game-assets/public/coop-assets/${name}${/^[0-9a-f]{7,40}$/.test(ref) ? `?ref=${ref}` : ''}`;
+const refQ = /^[0-9a-f]{7,40}$/.test(ref) ? `?ref=${ref}` : '';
+const assetUrl = (name) => `/game-assets/public/coop-assets/${name}${refQ}`;
+const voiceUrl = (id) => `/game-assets/public/coop-audio/${id}.mp3${refQ}`;
 
-// Synthesized layered Lighthouse music, character voice chirps & co-op SFX
-const audio = createCoopAudio();
+// Studio Web Audio engine with neural human voice acting, reverb, ocean ambience & layered SFX
+const audio = createCoopAudio({ voiceUrl });
+let lastSpokenEvent = -1;
 function unlockAudio() {
   if (audio.unlock()) {
     const btn = $('sound');
     if (btn) { btn.textContent = 'Sound on'; btn.setAttribute('aria-pressed', 'true'); }
+    audio.preloadChapter(state?.chapter || 1);
+    if (state?.voiceId && lastSpokenEvent !== state.event) {
+      lastSpokenEvent = state.event;
+      audio.speak(state.voiceId, state.speaker);
+    }
   }
 }
 window.CPCoopSound = unlockAudio;
@@ -359,6 +367,7 @@ function mergeFrame(prev, inc) {
   prev.call = inc.call;
   prev.story = inc.story;
   prev.speaker = inc.speaker;
+  prev.voiceId = inc.voiceId;
   prev.objective = inc.objective;
   prev.nails = inc.nails;
   prev.beams = inc.beams;
@@ -424,11 +433,13 @@ if (!embedded) {
     };
   }
   const startAdventure = () => {
-    unlockAudio();
     adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter);
     activeRole = 0;
     adventure.players[0].bot = false; adventure.players[1].bot = true;
     state = snapshot(adventure);
+    lastSpokenEvent = -1;
+    lastEvent = -1;
+    unlockAudio();
     started = true;
     victoryShown = false;
     $('help').style.display = 'none';
@@ -516,7 +527,10 @@ function tick(now) {
     }
   }
 
-  if (state.level && builtChapter !== state.chapter) rebuildLevel(state.level, state.chapter);
+  if (state.level && builtChapter !== state.chapter) {
+    rebuildLevel(state.level, state.chapter);
+    audio.preloadChapter(state.chapter);
+  }
 
   // Animate distant lighthouse beacon & gentle ocean swell
   lhBeamPivot.rotation.y = now * 0.00055;
@@ -574,7 +588,10 @@ function tick(now) {
   }
   if (state.event !== lastEvent) {
     lastEvent = state.event;
-    if (state.speaker) audio.voice(state.speaker);
+    if (audio.isEnabled() && lastSpokenEvent !== state.event) {
+      lastSpokenEvent = state.event;
+      audio.speak(state.voiceId, state.speaker);
+    }
     const c = state.call || '';
     if (/restored|victory/i.test(c)) audio.play('victory');
     else if (/core struck/i.test(c)) audio.play('bossHit');
@@ -655,7 +672,11 @@ function tick(now) {
         const charge = 1 - Math.max(0, h.ttl / 1.35);
         g.userData.ring.scale.setScalar(h.r * (0.55 + charge * 0.45));
         g.userData.ring.material.color.set(h.struck ? '#a8f6ff' : '#ff4da6');
+        if (h.struck && !g.userData.wasStruck) audio.play('thunder');
+        g.userData.wasStruck = !!h.struck;
         g.userData.bolt.visible = !!h.struck;
+      } else {
+        g.userData.wasStruck = false;
       }
     }
   }

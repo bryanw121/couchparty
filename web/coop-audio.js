@@ -1,35 +1,134 @@
-// Multi-track Web Audio music, character voice chirps & juicy co-op SFX for Lumen & Tide.
-// Zero external MP3 downloads; unlocks cleanly on first gesture and pauses when tab is hidden.
+// Studio-grade Web Audio engine for Lumen & Tide: The Clockwork Lighthouse.
+// Features real neural human voice acting (with caching, auto-ducking & Tempest-9 reverb/echo),
+// stereo hall reverb, master dynamics compressor, ambient ocean surf, lush multi-track music,
+// and layered foley/ability SFX.
 
-export function createCoopAudio() {
-  let ctx = null, master = null, noiseBuf = null, enabled = false, musicTimer = null;
+export function createCoopAudio({ voiceUrl = null } = {}) {
+  let ctx = null, master = null, compressor = null;
+  let musicBus = null, sfxBus = null, voiceBus = null, ambientBus = null, reverbSend = null;
+  let noiseBuf = null, oceanNode = null, oceanFilter = null, oceanLfo = null;
+  let enabled = false, musicTimer = null;
   let mode = 'explore'; // explore | boss | victory
   let stepIdx = 0;
 
-  // D major maritime adventure progression (melody + harmony + bass)
-  const EXP_MEL = [293.66, 369.99, 440.0, 587.33, 554.37, 440.0, 369.99, 440.0, 329.63, 440.0, 523.25, 659.25, 587.33, 493.88, 440.0, 369.99];
-  const EXP_PAD = [146.83, 146.83, 110.0, 110.0, 130.81, 130.81, 98.0, 110.0];
+  const voiceCache = new Map(); // id -> AudioBuffer
+  const voicePending = new Map(); // id -> Promise<AudioBuffer | null>
+  let activeVoice = null; // { src, gain }
+  let duckTimer = null;
+
+  // Maritime D-major adventure progression (harp melody + warm string pad + bass)
+  const EXP_MEL = [
+    293.66, 369.99, 440.0, 587.33, 554.37, 440.0, 369.99, 440.0,
+    329.63, 440.0, 523.25, 659.25, 587.33, 493.88, 440.0, 369.99,
+  ];
+  const EXP_CHORDS = [
+    [146.83, 220.0, 293.66, 369.99], // Dmaj7
+    [110.0, 164.81, 220.0, 277.18],  // A
+    [123.47, 185.0, 246.94, 293.66], // Bm7
+    [98.0, 146.83, 196.0, 246.94],   // G
+  ];
   const BOSS_MEL = [220.0, 261.63, 293.66, 329.63, 311.13, 293.66, 261.63, 196.0];
   const BOSS_BASS = [110.0, 110.0, 130.81, 146.83, 110.0, 98.0, 110.0, 82.41];
+
+  function makeImpulseResponse(ac, duration = 1.65, decay = 2.6) {
+    const rate = ac.sampleRate;
+    const len = Math.floor(rate * duration);
+    const buf = ac.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const env = Math.pow(1 - i / len, decay);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+    }
+    return buf;
+  }
+
+  function startOceanAmbience() {
+    if (!ctx || !noiseBuf || oceanNode) return;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = 340;
+    flt.Q.value = 0.8;
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.14; // gentle 7-second ocean wave swell
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 170;
+    lfo.connect(lfoGain).connect(flt.frequency);
+    src.connect(flt).connect(ambientBus);
+    src.start();
+    lfo.start();
+    oceanNode = src;
+    oceanFilter = flt;
+    oceanLfo = lfo;
+  }
 
   function ensure() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
       ctx = new AC();
+
+      compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -14;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.006;
+      compressor.release.value = 0.18;
+
       master = ctx.createGain();
-      master.gain.value = 0.48;
-      master.connect(ctx.destination);
-      const len = Math.floor(ctx.sampleRate * 0.35);
+      master.gain.value = 0.82;
+      compressor.connect(master).connect(ctx.destination);
+
+      musicBus = ctx.createGain();
+      musicBus.gain.value = 0.52;
+      musicBus.connect(compressor);
+
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = 0.78;
+      sfxBus.connect(compressor);
+
+      voiceBus = ctx.createGain();
+      voiceBus.gain.value = 1.15;
+      voiceBus.connect(compressor);
+
+      ambientBus = ctx.createGain();
+      ambientBus.gain.value = 0.065;
+      ambientBus.connect(compressor);
+
+      // Stereo hall reverb send
+      const convolver = ctx.createConvolver();
+      convolver.buffer = makeImpulseResponse(ctx, 1.55, 2.5);
+      reverbSend = ctx.createGain();
+      reverbSend.gain.value = 0.24;
+      reverbSend.connect(convolver).connect(compressor);
+
+      // Reusable 3-second noise buffer for ocean surf + crisp percussion/foley
+      const len = Math.floor(ctx.sampleRate * 3.0);
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const ch = noiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.18) * 1.4));
+      }
+      startOceanAmbience();
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return true;
   }
 
-  function tone(freq, dur, type = 'triangle', vol = 0.16, endFreq = null, delay = 0) {
+  function tone(freq, dur, {
+    type = 'triangle', vol = 0.15, endFreq = null, delay = 0,
+    bus = sfxBus, reverb = 0, cutoff = 0, attack = 0.014,
+  } = {}) {
     if (!enabled || !ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator(), g = ctx.createGain();
@@ -37,135 +136,296 @@ export function createCoopAudio() {
     o.frequency.setValueAtTime(freq, t);
     if (endFreq) o.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.014);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
+
+    let out = o;
+    if (cutoff > 0) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(cutoff, t);
+      out.connect(f);
+      out = f;
+    }
+    out.connect(g);
+    g.connect(bus || sfxBus);
+    if (reverb > 0 && reverbSend) {
+      const rs = ctx.createGain();
+      rs.gain.value = reverb;
+      g.connect(rs).connect(reverbSend);
+    }
     o.start(t);
-    o.stop(t + dur + 0.02);
+    o.stop(t + dur + 0.03);
   }
 
-  function noiseBurst(dur = 0.14, vol = 0.12, cutoff = 1200, delay = 0) {
+  function noiseBurst(dur = 0.14, vol = 0.12, cutoff = 1200, delay = 0, bus = sfxBus, q = 1.0) {
     if (!enabled || !ctx || !noiseBuf || ctx.state !== 'running') return;
     const t = ctx.currentTime + delay;
-    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
-    const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = cutoff;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.value = cutoff;
+    flt.Q.value = q;
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(flt).connect(g).connect(master);
+    src.connect(flt).connect(g).connect(bus || sfxBus);
+    src.start(t, Math.random() * 1.5, dur + 0.02);
+  }
+
+  // Smoothly duck background music while a human voice line is speaking
+  function duckMusic(seconds) {
+    if (!ctx || !musicBus) return;
+    const t = ctx.currentTime;
+    musicBus.gain.cancelScheduledValues(t);
+    musicBus.gain.setValueAtTime(musicBus.gain.value, t);
+    musicBus.gain.linearRampToValueAtTime(0.22, t + 0.08);
+    if (duckTimer) clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => {
+      if (!ctx || !musicBus) return;
+      const t2 = ctx.currentTime;
+      musicBus.gain.cancelScheduledValues(t2);
+      musicBus.gain.setValueAtTime(musicBus.gain.value, t2);
+      musicBus.gain.linearRampToValueAtTime(0.52, t2 + 0.45);
+    }, Math.max(200, Math.round(seconds * 1000)));
+  }
+
+  async function loadVoiceBuffer(id) {
+    if (!voiceUrl || !id || !ctx) return null;
+    if (voiceCache.has(id)) return voiceCache.get(id);
+    if (voicePending.has(id)) return voicePending.get(id);
+    const p = fetch(voiceUrl(id))
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((ab) => (ab && ctx ? ctx.decodeAudioData(ab.slice(0)) : null))
+      .then((buf) => {
+        voicePending.delete(id);
+        if (buf) voiceCache.set(id, buf);
+        return buf;
+      })
+      .catch(() => { voicePending.delete(id); return null; });
+    voicePending.set(id, p);
+    return p;
+  }
+
+  function preloadVoices(ids = []) {
+    if (!voiceUrl || !ctx) return;
+    for (const id of ids) loadVoiceBuffer(id);
+  }
+
+  function playVoiceBuffer(buf, speaker) {
+    if (!enabled || !ctx || ctx.state !== 'running' || !buf) return;
+    const t = ctx.currentTime;
+    // Cleanly fade out any previous line so characters never talk over each other
+    if (activeVoice) {
+      try {
+        activeVoice.gain.gain.cancelScheduledValues(t);
+        activeVoice.gain.gain.setValueAtTime(activeVoice.gain.gain.value, t);
+        activeVoice.gain.gain.linearRampToValueAtTime(0.0001, t + 0.04);
+        activeVoice.src.stop(t + 0.05);
+      } catch {}
+      activeVoice = null;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(1.0, t + 0.025);
+
+    if (speaker === 'boss') {
+      // Colossal storm-automaton processing: warm low-shelf + slapback echo + cathedral reverb
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowshelf';
+      low.frequency.value = 180;
+      low.gain.value = 6.5;
+      const delay = ctx.createDelay(0.4);
+      delay.delayTime.value = 0.095;
+      const delayGain = ctx.createGain();
+      delayGain.gain.value = 0.32;
+      src.connect(low).connect(g);
+      g.connect(voiceBus);
+      g.connect(delay).connect(delayGain).connect(voiceBus);
+      if (reverbSend) {
+        const rs = ctx.createGain(); rs.gain.value = 0.55;
+        g.connect(rs).connect(reverbSend);
+      }
+    } else {
+      // Crisp, warm studio vocal presence with subtle maritime hall air
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 2800;
+      presence.gain.value = 2.5;
+      presence.Q.value = 1.0;
+      src.connect(presence).connect(g);
+      g.connect(voiceBus);
+      if (reverbSend) {
+        const rs = ctx.createGain(); rs.gain.value = 0.14;
+        g.connect(rs).connect(reverbSend);
+      }
+    }
+
+    activeVoice = { src, gain: g };
+    src.onended = () => { if (activeVoice?.src === src) activeVoice = null; };
+    duckMusic(buf.duration);
     src.start(t);
-    src.stop(t + dur + 0.02);
   }
 
   function scheduleMusic() {
     if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
     if (!enabled || document.hidden) return;
-    const interval = mode === 'boss' ? 185 : 270;
+    const interval = mode === 'boss' ? 190 : 285;
     musicTimer = setInterval(() => {
       if (!enabled || !ctx || ctx.state !== 'running' || document.hidden || mode === 'victory') return;
+      if (oceanFilter) oceanFilter.frequency.setTargetAtTime(mode === 'boss' ? 620 : 320, ctx.currentTime, 0.5);
+      if (ambientBus) ambientBus.gain.setTargetAtTime(mode === 'boss' ? 0.11 : 0.065, ctx.currentTime, 0.5);
+
       if (mode === 'boss') {
         const n = BOSS_MEL[stepIdx % BOSS_MEL.length];
-        tone(n, 0.15, 'sawtooth', 0.052, n * 0.985);
-        tone(n * 1.5, 0.10, 'triangle', 0.025);
+        tone(n, 0.17, { type: 'sawtooth', vol: 0.065, endFreq: n * 0.99, bus: musicBus, cutoff: 1450, reverb: 0.3 });
         if (stepIdx % 2 === 0) {
-          const b = BOSS_BASS[(stepIdx / 2) % BOSS_BASS.length];
-          tone(b, 0.26, 'triangle', 0.095);
-          tone(90, 0.09, 'sine', 0.11, 42); // soft pulse kick
-        } else {
-          noiseBurst(0.04, 0.035, 3600); // crisp hi-hat tick
+          const b = BOSS_BASS[(stepIdx >> 1) % BOSS_BASS.length];
+          tone(b, 0.34, { type: 'sawtooth', vol: 0.10, bus: musicBus, cutoff: 420 });
+          tone(b * 0.5, 0.32, { type: 'sine', vol: 0.12, bus: musicBus });
+          tone(95, 0.11, { type: 'sine', vol: 0.14, endFreq: 38, bus: musicBus }); // timpani thump
         }
+        if (stepIdx % 4 === 2) noiseBurst(0.08, 0.07, 1900, 0, musicBus, 1.4);
       } else {
+        // Lush maritime exploration soundtrack: Celtic harp + warm string chords + acoustic bass
         const n = EXP_MEL[stepIdx % EXP_MEL.length];
-        tone(n, 0.34, 'sine', 0.068);
-        tone(n * 2, 0.16, 'triangle', 0.020);
-        if (stepIdx % 2 === 0) {
-          const root = EXP_PAD[(stepIdx / 2) % EXP_PAD.length];
-          tone(root, 0.56, 'sine', 0.062);
-          tone(root * 1.5, 0.50, 'sine', 0.028); // warm fifth pad
+        tone(n, 0.38, { type: 'triangle', vol: 0.085, bus: musicBus, cutoff: 2600, reverb: 0.45, attack: 0.008 });
+        tone(n * 2, 0.22, { type: 'sine', vol: 0.025, bus: musicBus, reverb: 0.5, attack: 0.006 }); // celesta sparkle
+        if (stepIdx % 8 === 0) {
+          const chord = EXP_CHORDS[(stepIdx >> 3) % EXP_CHORDS.length];
+          for (const cFreq of chord) {
+            tone(cFreq, 2.25, { type: 'sawtooth', vol: 0.024, bus: musicBus, cutoff: 760, reverb: 0.4, attack: 0.28 });
+          }
+          tone(chord[0] * 0.5, 1.1, { type: 'sine', vol: 0.11, bus: musicBus, attack: 0.04 });
         }
-        if (stepIdx % 4 === 2) noiseBurst(0.035, 0.02, 4200); // gentle maritime shaker
+        if (stepIdx % 4 === 2) noiseBurst(0.055, 0.022, 3800, 0, musicBus, 1.8);
       }
       stepIdx++;
     }, interval);
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-    else if (!document.hidden && enabled) scheduleMusic();
+    if (document.hidden) {
+      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+      if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+    } else if (enabled) {
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      scheduleMusic();
+    }
   });
 
   return {
     unlock() {
       if (!ensure()) return false;
       enabled = true;
+      if (master) master.gain.setTargetAtTime(0.82, ctx.currentTime, 0.05);
+      preloadVoices(['ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch']);
       scheduleMusic();
       return true;
     },
-    setEnabled(val) {
-      enabled = !!val;
-      if (enabled) { ensure(); scheduleMusic(); }
-      else if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-    },
-    isEnabled: () => enabled,
-    setMode(nextMode) {
-      if (mode === nextMode) return;
-      mode = nextMode;
-      stepIdx = 0;
-      if (enabled) scheduleMusic();
-    },
-    voice(speaker) {
-      if (!enabled) return;
-      if (speaker === 'lumen') {
-        tone(680, 0.08, 'sine', 0.09, 880, 0);
-        tone(880, 0.11, 'triangle', 0.08, 1020, 0.07);
-      } else if (speaker === 'tide') {
-        tone(420, 0.09, 'triangle', 0.10, 560, 0);
-        tone(520, 0.11, 'sine', 0.09, 640, 0.08);
-      } else if (speaker === 'boss') {
-        tone(115, 0.22, 'sawtooth', 0.13, 82, 0);
-        noiseBurst(0.18, 0.10, 420, 0.04);
+    setEnabled(v) {
+      enabled = !!v;
+      if (!enabled) {
+        if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+        if (master && ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+      } else if (ensure()) {
+        if (master) master.gain.setTargetAtTime(0.82, ctx.currentTime, 0.05);
+        scheduleMusic();
       }
     },
-    play(kind) {
-      if (!enabled) return;
-      switch (kind) {
-        case 'jump': tone(310, 0.11, 'triangle', 0.13, 580); break;
-        case 'land': tone(120, 0.06, 'sine', 0.09, 65); break;
-        case 'beam':
-          tone(784, 0.22, 'sine', 0.14, 1175);
-          tone(1046, 0.26, 'triangle', 0.09, 1568, 0.04);
-          tone(1568, 0.18, 'sine', 0.06, 2093, 0.09);
-          break;
-        case 'recall': tone(920, 0.15, 'sine', 0.11, 440); break;
-        case 'wave':
-          tone(250, 0.38, 'sine', 0.18, 195);
-          tone(500, 0.28, 'triangle', 0.11, 380);
-          noiseBurst(0.20, 0.13, 980);
-          break;
-        case 'ping': tone(660, 0.12, 'sine', 0.13); tone(880, 0.18, 'sine', 0.13, null, 0.11); break;
-        case 'spring': tone(260, 0.25, 'triangle', 0.17, 860); noiseBurst(0.14, 0.09, 1400); break;
-        case 'switch':
-          tone(440, 0.12, 'triangle', 0.14);
-          tone(554.37, 0.14, 'triangle', 0.14, null, 0.09);
-          tone(659.25, 0.26, 'sine', 0.16, null, 0.18);
-          break;
-        case 'shatter':
-          noiseBurst(0.26, 0.19, 3000);
-          tone(1320, 0.14, 'triangle', 0.12, 620);
-          tone(1760, 0.12, 'sine', 0.08, 920, 0.05);
-          break;
-        case 'blind':
-          tone(640, 0.30, 'sawtooth', 0.13, 175);
-          tone(980, 0.24, 'sine', 0.12, 1520, 0.06);
-          break;
-        case 'bossHit':
-          tone(145, 0.34, 'sawtooth', 0.22, 52);
-          noiseBurst(0.24, 0.20, 620);
-          tone(587.33, 0.26, 'triangle', 0.15, 880, 0.10);
-          break;
-        case 'victory':
-          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, 0.42, 'triangle', 0.16, null, i * 0.11));
-          break;
+    isEnabled() { return enabled; },
+    setMode(next) {
+      if (mode === next) return;
+      mode = next;
+      if (next === 'boss') preloadVoices(['ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory']);
+      if (enabled) scheduleMusic();
+    },
+    preloadChapter(ch) {
+      if (ch === 1) preloadVoices(['ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch', 'ch1_walkway', 'ch1_lock_charged', 'ch1_gate_open']);
+      else if (ch === 2) preloadVoices(['ch2_intro', 'ch2_prism', 'ch2_ice', 'ch2_clear']);
+      else if (ch === 3) preloadVoices(['ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory']);
+    },
+    speak(voiceId, speaker = 'lumen') {
+      if (!enabled || !ctx) return;
+      if (voiceId && voiceUrl) {
+        const cached = voiceCache.get(voiceId);
+        if (cached) { playVoiceBuffer(cached, speaker); return; }
+        loadVoiceBuffer(voiceId).then((buf) => { if (buf) playVoiceBuffer(buf, speaker); });
+        return;
+      }
+      // Subtle melodic chirp fallback only when no voiceId exists
+      this.voice(speaker);
+    },
+    voice(who) {
+      if (!enabled || !ctx) return;
+      if (who === 'lumen') {
+        tone(680, 0.07, { type: 'sine', vol: 0.09, endFreq: 920, reverb: 0.25 });
+        tone(880, 0.09, { type: 'triangle', vol: 0.07, endFreq: 1080, delay: 0.06, reverb: 0.25 });
+      } else if (who === 'tide') {
+        tone(340, 0.08, { type: 'triangle', vol: 0.10, endFreq: 440, reverb: 0.25 });
+        tone(420, 0.11, { type: 'sine', vol: 0.09, endFreq: 370, delay: 0.07, reverb: 0.25 });
+      } else if (who === 'boss') {
+        tone(110, 0.22, { type: 'sawtooth', vol: 0.13, endFreq: 75, cutoff: 450, reverb: 0.45 });
+        noiseBurst(0.18, 0.08, 420, 0.02);
+      }
+    },
+    play(name) {
+      if (!enabled || !ctx) return;
+      if (name === 'jump') {
+        tone(280, 0.13, { type: 'sine', vol: 0.14, endFreq: 590, reverb: 0.15 });
+        noiseBurst(0.07, 0.04, 1800);
+      } else if (name === 'land') {
+        tone(125, 0.08, { type: 'sine', vol: 0.11, endFreq: 52 });
+        noiseBurst(0.05, 0.045, 520);
+      } else if (name === 'beam') {
+        tone(660, 0.18, { type: 'triangle', vol: 0.15, endFreq: 1320, reverb: 0.45 });
+        tone(990, 0.22, { type: 'sine', vol: 0.11, endFreq: 1760, delay: 0.02, reverb: 0.5 });
+        noiseBurst(0.1, 0.045, 3200);
+      } else if (name === 'recall') {
+        tone(980, 0.18, { type: 'sine', vol: 0.12, endFreq: 420, reverb: 0.35 });
+        tone(660, 0.16, { type: 'triangle', vol: 0.08, endFreq: 330, delay: 0.04, reverb: 0.35 });
+      } else if (name === 'wave') {
+        // Resonant bronze lighthouse bell + deep water sub-boom
+        tone(246.94, 0.48, { type: 'sine', vol: 0.18, endFreq: 244, reverb: 0.55, attack: 0.005 });
+        tone(592.6, 0.32, { type: 'triangle', vol: 0.09, reverb: 0.5, attack: 0.005 });
+        tone(960.0, 0.20, { type: 'sine', vol: 0.05, reverb: 0.5, attack: 0.005 });
+        tone(110, 0.22, { type: 'sine', vol: 0.16, endFreq: 52 });
+        noiseBurst(0.22, 0.09, 1100, 0.02);
+      } else if (name === 'ping') {
+        tone(880, 0.12, { type: 'sine', vol: 0.12, reverb: 0.35 });
+        tone(1174.66, 0.18, { type: 'sine', vol: 0.11, delay: 0.09, reverb: 0.4 });
+      } else if (name === 'spring') {
+        tone(210, 0.24, { type: 'sine', vol: 0.17, endFreq: 860, reverb: 0.3 });
+        tone(420, 0.20, { type: 'triangle', vol: 0.10, endFreq: 1120, delay: 0.04, reverb: 0.35 });
+        noiseBurst(0.18, 0.08, 1500);
+      } else if (name === 'switch') {
+        tone(440, 0.14, { type: 'triangle', vol: 0.15, reverb: 0.35 });
+        tone(659.25, 0.18, { type: 'triangle', vol: 0.15, delay: 0.08, reverb: 0.4 });
+        tone(880, 0.26, { type: 'sine', vol: 0.14, delay: 0.16, reverb: 0.45 });
+      } else if (name === 'shatter') {
+        noiseBurst(0.26, 0.16, 3200, 0, sfxBus, 0.7);
+        [1568, 1318.5, 1046.5, 880].forEach((f, i) =>
+          tone(f, 0.16, { type: 'triangle', vol: 0.11, delay: i * 0.032, reverb: 0.45 })
+        );
+      } else if (name === 'blind') {
+        tone(523.25, 0.20, { type: 'sawtooth', vol: 0.13, endFreq: 1046.5, cutoff: 2400, reverb: 0.4 });
+        tone(783.99, 0.28, { type: 'triangle', vol: 0.14, delay: 0.08, reverb: 0.45 });
+      } else if (name === 'bossHit') {
+        tone(150, 0.36, { type: 'sawtooth', vol: 0.20, endFreq: 44, cutoff: 650, reverb: 0.4 });
+        noiseBurst(0.30, 0.18, 850);
+        tone(587.33, 0.26, { type: 'triangle', vol: 0.13, delay: 0.10, reverb: 0.45 });
+      } else if (name === 'thunder') {
+        tone(95, 0.42, { type: 'sawtooth', vol: 0.18, endFreq: 34, cutoff: 380, reverb: 0.5 });
+        noiseBurst(0.36, 0.16, 680, 0.01, sfxBus, 0.6);
+      } else if (name === 'victory') {
+        [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) =>
+          tone(f, 0.55, { type: 'triangle', vol: 0.16, delay: i * 0.11, reverb: 0.6 })
+        );
+        tone(293.66, 1.2, { type: 'sawtooth', vol: 0.09, cutoff: 900, delay: 0.22, reverb: 0.55 });
       }
     },
   };

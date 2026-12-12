@@ -19,18 +19,21 @@ export function cleanInput(m = {}) {
 export const CHAPTER_INFO = {
   1: {
     title: 'Ch. 1 · Awakening at the Pier',
-    intro: "Lumen: 'The Starlight Beacon shattered! Let's test our powers and cross the pier!'",
+    intro: "The Starlight Beacon shattered! Let's test our powers — I'll aim my Sun-Beam at that golden crystal!",
     speaker: 'lumen',
+    voiceId: 'ch1_intro',
   },
   2: {
     title: 'Ch. 2 · The Crystal Spiral',
-    intro: "Tide: 'Tempest-9 froze the spiral stairs! Plant Light-Prisms in the golden sockets, Lumen!'",
+    intro: "Tempest-9 froze the spiral stairs! Plant Light-Prisms in those glowing wall sockets, Lumen!",
     speaker: 'tide',
+    voiceId: 'ch2_intro',
   },
   3: {
     title: 'Ch. 3 · The Storm Crown (Tempest-9)',
-    intro: "Tempest-9: 'THE SKY BELONGS TO THE STORM!' · Lumen: 'I'll blind its shield — Tide, douse the core!'",
+    intro: "THE SKY BELONGS TO THE STORM! You tiny sparks will never relight this tower!",
     speaker: 'boss',
+    voiceId: 'ch3_intro',
   },
 };
 
@@ -176,6 +179,7 @@ export function createAdventure(humans = [], startChapter = 1) {
     chapterTitle: info.title,
     story: info.intro,
     speaker: info.speaker,
+    voiceId: info.voiceId,
     event: 1,
     call: info.title,
     level,
@@ -190,11 +194,12 @@ export function createAdventure(humans = [], startChapter = 1) {
   };
 }
 
-function say(s, call, story, speaker = 'lumen') {
+function say(s, call, story, speaker = 'lumen', voiceId = null) {
   s.event++;
   s.call = call;
   if (story) s.story = story;
   s.speaker = speaker;
+  s.voiceId = voiceId;
 }
 
 function loadChapter(s, ch) {
@@ -206,7 +211,7 @@ function loadChapter(s, ch) {
   s.phaseTime = 0;
   const info = CHAPTER_INFO[ch];
   s.chapterTitle = info.title;
-  say(s, info.title, info.intro, info.speaker);
+  say(s, info.title, info.intro, info.speaker, info.voiceId);
   for (let i = 0; i < 2; i++) {
     const p = s.players[i];
     p.x = level.spawn[i].x; p.y = level.spawn[i].y; p.z = level.spawn[i].z;
@@ -294,7 +299,7 @@ function fireSunBeam(s, lumen) {
       const plat = level.platforms.find((pl) => pl.id === cr.opens);
       if (plat) plat.active = true;
       lumen.stats.combos++;
-      say(s, 'Sun-Bridge lit!', "Lumen: 'My Sun-Beam lit the bridge! Tide, smash that salt crystal ahead!'", 'lumen');
+      say(s, 'Sun-Bridge lit!', "Whoa, my Sun-Beam lit the bridge! Tide, smash that salt wall ahead with your Tidal Bell!", 'lumen', 'ch1_bridge');
       break;
     }
   }
@@ -304,7 +309,7 @@ function fireSunBeam(s, lumen) {
       if (!l.locked && Math.hypot(l.x - lumen.x, l.z - lumen.z) < 8.0) {
         tx = l.x; ty = l.y; tz = l.z; targetId = l.id;
         l.pinned = true;
-        say(s, 'Solar lock charged!', "Lumen: 'Charged! Tide, ring your Tidal Bell right next to it!'", 'lumen');
+        say(s, 'Solar lock charged!', "Solar Lock charged! Tide, ring your Tidal Bell right next to it!", 'lumen', 'ch1_lock_charged');
         break;
       }
     }
@@ -318,7 +323,7 @@ function fireSunBeam(s, lumen) {
       b.stateTimer = 7.5;
       b.suctionActive = false;
       lumen.stats.combos++;
-      say(s, 'Storm-shield blinded!', "Lumen: 'Shield down! Tide, bounce off a geyser and WAVE the pink core!'", 'lumen');
+      say(s, 'Storm-shield blinded!', "Storm-shield blinded! Tide, bounce off a geyser and Wave that glowing pink core!", 'lumen', 'ch3_blind');
     }
   }
   // 4. Pegboard Wall Sockets (Ch. 2)
@@ -330,7 +335,7 @@ function fireSunBeam(s, lumen) {
       tx = sock.x; ty = sock.y; tz = sock.z;
       targetId = 'peg-' + idx;
       s.nails = s.nails.filter((n) => n.targetId !== targetId);
-      say(s, 'Light-Prism ledge placed!', "Lumen: 'Hop across my Light-Prisms, Tide!'", 'lumen');
+      say(s, 'Light-Prism ledge placed!', "Light-Prism locked in! Hop right across my ledges, Tide!", 'lumen', 'ch2_prism');
     }
   }
 
@@ -359,9 +364,9 @@ function ringTidalWave(s, tide) {
       if (Math.abs(lumen.x - (sw.x + 1.4)) < 2.6 && Math.abs(lumen.z - sw.z) < 2.4) {
         lumen.vy = 15.4; lumen.vx = 5.6; lumen.grounded = false;
         tide.stats.combos++; lumen.stats.combos++;
-        say(s, 'Geyser launch!', "Tide: 'Up you go, Lumen! Ring the Bell-Tower switch!'", 'tide');
+        say(s, 'Geyser launch!', "Up you go, Lumen! Ring that Bell-Tower switch!", 'tide', 'ch1_launch');
       } else {
-        say(s, 'Geyser rung!', "Tide: 'Stand on the far end of the seesaw, Lumen!'", 'tide');
+        say(s, 'Geyser rung!', "Stand on the far end of the seesaw, Lumen, and I'll launch you!", 'tide', 'ch1_seesaw_miss');
       }
     }
   }
@@ -373,7 +378,7 @@ function ringTidalWave(s, tide) {
       level.goal.unlocked = true;
       tide.stats.combos++; lumen.stats.combos++;
       for (const n of s.nails) if (n.targetId === l.id) n.driven = true;
-      say(s, 'Star-Shard recovered!', "Tide: 'Gate unlocked! Both of us into the portal!'", 'tide');
+      say(s, 'Star-Shard recovered!', "Gate unlocked! Race you into the portal!", 'tide', 'ch1_gate_open');
     }
   }
 
@@ -384,9 +389,9 @@ function ringTidalWave(s, tide) {
       if (c.opens) {
         const plat = level.platforms.find((pl) => pl.id === c.opens);
         if (plat) plat.active = true;
-        say(s, 'Storm-Ice shattered!', "Tide: 'Crystal bridge restored — onward to the relay!'", 'tide');
+        say(s, 'Storm-Ice shattered!', "Storm-Ice shattered! The crystal bridge is back — onward to the relay!", 'tide', 'ch2_ice');
       } else {
-        say(s, 'Salt Crystal shattered!', "Tide: 'My Tidal Bell smashed right through it! Let's try that seesaw!'", 'tide');
+        say(s, 'Salt Crystal shattered!', "Haha! My Tidal Bell smashed right through it! Hop onto the seesaw tip, Lumen!", 'tide', 'ch1_salt');
       }
       tide.stats.combos++;
       s.sparks.push({ x: c.x, y: c.y, z: c.z, color: '#9cf6ff', ttl: 0.6 });
@@ -408,11 +413,11 @@ function ringTidalWave(s, tide) {
       level.goal.unlocked = true;
       s.phase = 'victory';
       s.phaseTime = 0;
-      say(s, 'Lighthouse Beacon Restored!', "Lumen & Tide: 'Tempest-9 is calmed — the Starlight Beacon shines again!'", 'lumen');
+      say(s, 'Lighthouse Beacon Restored!', "Tempest-9 is calmed! The Starlight Beacon shines across the sea again!", 'lumen', 'ch3_victory');
     } else {
       b.state = 'hurt';
       b.stateTimer = 1.9;
-      say(s, `Thunder Core struck! (${b.hp} left)`, `Tide: 'Splashdown! ${b.hp} more wave${b.hp > 1 ? 's' : ''} to calm the storm!'`, 'tide');
+      say(s, `Thunder Core struck! (${b.hp} left)`, b.hp === 2 ? "Splashdown! Two more hits to calm the storm!" : "Bullseye! One last wave and the lighthouse is ours!", 'tide', b.hp === 2 ? 'ch3_hit1' : 'ch3_hit2');
     }
   }
 }
@@ -581,10 +586,10 @@ export function step(s, dt = 1 / 60) {
     if (inp.alt && !p.prev.alt) {
       if (p.role === 'stitch') {
         s.nails = [];
-        say(s, 'Prisms recalled!', "Lumen: 'Light-Prisms returned!'", 'lumen');
+        say(s, 'Prisms recalled!', "Light-Prisms recalled!", 'lumen', 'ch2_recall');
       } else {
         s.pings.push({ x: p.x, y: p.y + 1.3, z: p.z, color: p.color, ttl: 1.8 });
-        say(s, `${p.name}: Over here!`, null, 'tide');
+        say(s, `${p.name}: Over here!`, null, 'tide', 'tide_ping');
       }
     }
 
@@ -624,7 +629,7 @@ export function step(s, dt = 1 / 60) {
         sw.triggered = true;
         const plat = level.platforms.find((pl) => pl.id === sw.opens);
         if (plat) plat.active = true;
-        say(s, 'Walkway lowered!', "Lumen: 'Tower walkway is down — let's unlock the Solar Sea-Gate!'", 'lumen');
+        say(s, 'Walkway lowered!', "Tower bell rung! The walkway is down — let's unlock the Solar Sea-Gate together!", 'lumen', 'ch1_walkway');
       }
     }
 
@@ -680,7 +685,7 @@ export function step(s, dt = 1 / 60) {
     const bothAtGoal = s.players.every((p) => Math.hypot(p.x - level.goal.x, p.z - level.goal.z) < level.goal.r + 1.5);
     if (bothAtGoal) {
       s.phase = 'chapterClear'; s.phaseTime = 2.6;
-      say(s, `Chapter ${s.chapter} Complete!`, "Lumen & Tide: 'Star-Shard secured! Higher up the lighthouse!'", 'lumen');
+      say(s, `Chapter ${s.chapter} Complete!`, s.chapter === 1 ? "Star-Shard secured! Higher up the lighthouse we go!" : "Two shards down — only Tempest-9 left at the Storm Crown!", 'lumen', s.chapter === 1 ? 'ch1_clear' : 'ch2_clear');
     }
   }
 }
@@ -695,6 +700,7 @@ export function snapshot(s) {
     chapterTitle: s.chapterTitle,
     story: s.story,
     speaker: s.speaker,
+    voiceId: s.voiceId,
     event: s.event,
     call: s.call,
     objective: currentObjective(s),
@@ -737,6 +743,7 @@ export function compactFrame(s) {
     call: s.call,
     story: s.story,
     speaker: s.speaker,
+    voiceId: s.voiceId,
     objective: currentObjective(s),
     players: s.players.map((p) => ({
       id: p.id, role: p.role, bot: p.bot,

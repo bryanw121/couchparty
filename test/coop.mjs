@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createAdventure, setInput, step, snapshot, compactFrame, currentObjective } from '../src/games/coop-sim.js';
+import { assetType } from '../src/assets.js';
 import { handleSocket } from '../src/game.js';
 
 const advance = (s, n) => { for (let i = 0; i < n; i++) step(s, 1 / 60); };
@@ -126,4 +127,17 @@ const builtCoop = fs.readFileSync('web-dist/pages/coop.html', 'utf8');
 assert.equal(builtCoop.includes('__KART_REF__'), false, 'built coop.html must replace every __KART_REF__');
 assert.equal(builtCoop.includes('__COOP_ART__'), false, 'built coop.html must not contain raw tokens');
 
-console.log(`PASS Lumen & Tide: 4-beat Ch. 1 onboarding, grounded springs, Ch. 2 Light-Prisms, Ch. 3 Tempest-9 + hazards, compactFrame (${compactBytes}B vs ${fullBytes}B), room lifecycle, and built page tokens`);
+// 6. Verify all 20 neural human voice MP3s exist and are allowed by /game-assets/
+for (const id of [
+  'ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch', 'ch1_seesaw_miss', 'ch1_walkway',
+  'ch1_lock_charged', 'ch1_gate_open', 'ch1_clear', 'ch2_intro', 'ch2_prism', 'ch2_recall',
+  'ch2_ice', 'ch2_clear', 'ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory', 'tide_ping',
+]) {
+  const p = `public/coop-audio/${id}.mp3`;
+  assert.equal(assetType(p), 'audio/mpeg', `${p} must be allowed by assetType()`);
+  assert.ok(fs.statSync(p).size > 5000, `${p} must be a valid non-empty MP3`);
+}
+assert.equal(c1.voiceId, 'ch1_gate_open', 'Ch. 1 gate unlock sets voiceId');
+assert.equal(c3.voiceId, 'ch3_victory', 'Ch. 3 victory sets voiceId');
+
+console.log(`PASS Lumen & Tide: 4-beat Ch. 1 onboarding, grounded springs, Ch. 2 Light-Prisms, Ch. 3 Tempest-9 + hazards, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B), room lifecycle, and built page tokens`);
