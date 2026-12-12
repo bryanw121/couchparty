@@ -48,7 +48,7 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 .actions #alt{background:#7d91d0;color:#101c30}
 .controller #world,.controller #hud,.controller #bossBar,.controller #objPill,.controller #call,.controller #story,.controller #help{display:none}
 .controller #controls{display:flex;flex:1;flex-direction:column}
-.solo #controls{display:flex;flex-direction:column;height:36%;min-height:220px}
+.solo #controls{display:flex;flex-direction:column;height:36%;min-height:220px;margin-top:auto;z-index:4}
 .solo #world{bottom:max(36%,220px)}
 .solo #story{bottom:calc(max(36%,220px) + 12px)}
 .solo #help{bottom:calc(max(36%,220px) + 14px)}

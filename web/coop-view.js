@@ -41,59 +41,84 @@ if ($('sound')) {
 
 // Scene & Clockwork Lighthouse twilight ocean atmosphere
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#132236');
-scene.fog = new THREE.Fog('#132236', 28, 74);
+scene.background = new THREE.Color('#142840');
+scene.fog = new THREE.Fog('#142840', 30, 82);
 const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.2, 130);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = false; // Lightweight blob contact shadows keep GPU silky smooth
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.2;
 $('world').appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight('#fff0d2', '#1d324a', 1.3));
-const sun = new THREE.DirectionalLight('#ffdfa8', 1.85);
+scene.add(new THREE.HemisphereLight('#fff2d6', '#214060', 1.45));
+const sun = new THREE.DirectionalLight('#ffe2ad', 2.0);
 sun.position.set(14, 22, 14);
 scene.add(sun);
-const rim = new THREE.DirectionalLight('#5ce0ff', 0.85);
+const rim = new THREE.DirectionalLight('#5ce0ff', 0.95);
 rim.position.set(-14, 10, -12);
 scene.add(rim);
 
-// Ocean plane & distant Clockwork Lighthouse with rotating golden beacon beam
+// Twinkling twilight starfield + moon in the background sky
+const starVerts = [];
+for (let i = 0; i < 140; i++) {
+  starVerts.push((Math.random() - 0.5) * 110, 8 + Math.random() * 28, -32 - Math.random() * 22);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#fff4d2', size: 0.26, transparent: true, opacity: 0.85 })));
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(2.4, 16, 12),
+  new THREE.MeshBasicMaterial({ color: '#fff3cc' })
+);
+moon.position.set(-16, 17, -42);
+scene.add(moon);
+
+// Ocean plane & Clockwork Lighthouse with rotating golden beacon beam
 const ocean = new THREE.Mesh(
-  new THREE.PlaneGeometry(160, 120),
-  new THREE.MeshStandardMaterial({ color: '#0f304a', roughness: 0.35, metalness: 0.22 })
+  new THREE.PlaneGeometry(180, 140),
+  new THREE.MeshStandardMaterial({ color: '#134266', roughness: 0.28, metalness: 0.3 })
 );
 ocean.rotation.x = -Math.PI / 2;
-ocean.position.set(8, -2.6, -4);
+ocean.position.set(6, -2.5, -4);
 scene.add(ocean);
 
 const lighthouse = new THREE.Group();
-lighthouse.position.set(16, -2.6, -24);
+lighthouse.position.set(-4, -2.5, -20);
+const lhBase = new THREE.Mesh(
+  new THREE.CylinderGeometry(3.8, 4.8, 3.2, 10),
+  new THREE.MeshStandardMaterial({ color: '#3a4a5e', roughness: 0.85 })
+);
+lhBase.position.y = 1.6;
 const lhTower = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.7, 2.9, 17, 14),
-  new THREE.MeshStandardMaterial({ color: '#3b4e66', roughness: 0.75 })
+  new THREE.CylinderGeometry(1.5, 2.5, 14, 14),
+  new THREE.MeshStandardMaterial({ color: '#d8cfc0', roughness: 0.72 })
 );
-lhTower.position.y = 8.5;
+lhTower.position.y = 9.8;
+const lhStripe = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.92, 2.15, 3.2, 14),
+  new THREE.MeshStandardMaterial({ color: '#b83d35', roughness: 0.65 })
+);
+lhStripe.position.y = 9.6;
 const lhLantern = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.4, 1.4, 2.2, 12),
-  new THREE.MeshStandardMaterial({ color: '#ffe58f', emissive: '#ffbb33', emissiveIntensity: 1.5 })
+  new THREE.CylinderGeometry(1.3, 1.3, 2.2, 12),
+  new THREE.MeshStandardMaterial({ color: '#ffe58f', emissive: '#ffbb33', emissiveIntensity: 1.8 })
 );
-lhLantern.position.y = 18.0;
+lhLantern.position.y = 17.8;
 const lhCap = new THREE.Mesh(
-  new THREE.ConeGeometry(2.0, 2.4, 12),
-  new THREE.MeshStandardMaterial({ color: '#243448', roughness: 0.5, metalness: 0.4 })
+  new THREE.ConeGeometry(1.9, 2.3, 12),
+  new THREE.MeshStandardMaterial({ color: '#243448', roughness: 0.5, metalness: 0.45 })
 );
-lhCap.position.y = 20.2;
+lhCap.position.y = 19.9;
 const lhBeamPivot = new THREE.Group();
-lhBeamPivot.position.y = 18.0;
+lhBeamPivot.position.y = 17.8;
 const lhBeam = new THREE.Mesh(
-  new THREE.ConeGeometry(3.8, 28, 16, 1, true),
-  new THREE.MeshBasicMaterial({ color: '#ffe38a', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })
+  new THREE.ConeGeometry(3.8, 30, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: '#ffe38a', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
 );
 lhBeam.rotation.z = -Math.PI / 2;
-lhBeam.position.x = 14;
+lhBeam.position.x = 15;
 lhBeamPivot.add(lhBeam);
-lighthouse.add(lhTower, lhLantern, lhCap, lhBeamPivot);
+lighthouse.add(lhBase, lhTower, lhStripe, lhLantern, lhCap, lhBeamPivot);
 scene.add(lighthouse);
 
 // Shared PBR materials (zero runtime material creation!)
@@ -277,10 +302,31 @@ function rebuildLevel(level, chapter) {
   refs.sockets.length = 0;
 
   for (const pl of level.platforms) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(pl.w, pl.h, pl.d), mats[pl.kind] || mats.wood);
-    m.position.set(pl.x, pl.y, pl.z);
-    levelGroup.add(m);
-    refs.platforms.set(pl.id, m);
+    const g = new THREE.Group();
+    g.position.set(pl.x, pl.y, pl.z);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(pl.w, pl.h, pl.d), mats[pl.kind] || mats.wood);
+    g.add(body);
+    if (pl.kind === 'wood') {
+      // Pier pilings & warm corner bollards so docks look handcrafted instead of flat boxes
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 2.8, 8), mats.peg);
+          post.position.set(sx * (pl.w / 2 - 0.42), -0.9, sz * (pl.d / 2 - 0.42));
+          g.add(post);
+          if (sz === -1) {
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), mats.crystalOff);
+            cap.position.set(sx * (pl.w / 2 - 0.42), pl.h / 2 + 0.52, sz * (pl.d / 2 - 0.42));
+            g.add(cap);
+          }
+        }
+      }
+      // Wooden deck trim rail along back edge
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.4, 0.14, 0.18), mats.brass);
+      rail.position.set(0, pl.h / 2 + 0.35, -pl.d / 2 + 0.42);
+      g.add(rail);
+    }
+    levelGroup.add(g);
+    refs.platforms.set(pl.id, g);
   }
   for (const cr of level.crystals || []) {
     const g = new THREE.Group(); g.position.set(cr.x, cr.y, cr.z);
