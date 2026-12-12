@@ -1,4 +1,4 @@
-import { createAdventure, setInput, step, snapshot, adventureResults } from './coop-sim.js';
+import { createAdventure, cleanInput, setInput, step, snapshot, compactFrame, adventureResults } from './coop-sim.js';
 
 export const meta = { id: 'coop', name: 'Lumen & Tide', min: 1, max: 2, blurb: '2-player co-op adventure · Sun-Beam & Tidal Bell' };
 export const OPTIONS = { chapter: [1, 2, 3] };
@@ -19,12 +19,11 @@ export function start(ctx) {
     if (now >= nextBroadcast) {
       if (now - nextBroadcast > 1000 / 15) nextBroadcast = now;
       nextBroadcast += 1000 / 30;
-      const snap = snapshot(s);
-      if (s.event !== lastEvent || now - lastPhone >= 800) {
+      if (s.event !== lastEvent || now - lastPhone >= 750) {
         lastEvent = s.event; lastPhone = now;
         ctx.broadcast();
       } else {
-        ctx.toTv({ t: 'coop:frame', g: snap });
+        ctx.toTv({ t: 'coop:frame', g: compactFrame(s) });
       }
     }
     if (s.phase === 'victory') {
@@ -41,13 +40,13 @@ export function start(ctx) {
       return { playing: !!q, role: q?.role || null };
     },
     input(p, m) { if (m.t === 'coop:input') setInput(s, p.id, m); },
-    leave(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = true; q.input = {}; } },
-    join(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = false; q.lastInput = -100; q.input = {}; } },
+    leave(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = true; q.input = cleanInput(); } },
+    join(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = false; q.lastInput = -100; q.input = cleanInput(); } },
     quit() { stop(); ctx.end(results()); },
     stop,
     setPaused(value) {
       s.paused = value; last = performance.now(); accumulator = 0; resultsAt = null;
-      for (const p of s.players) { p.input = {}; p.lastInput = -100; p.vx = p.vz = 0; }
+      for (const p of s.players) { p.input = cleanInput(); p.lastInput = -100; p.vx = p.vz = 0; }
     },
   };
 }

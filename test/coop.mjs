@@ -1,57 +1,101 @@
-// Automated tests for Stitch & Patch (3 chapters, Nail + Hammer combos, Vacuum Boss, room lifecycle).
+// Automated tests for Lumen & Tide: The Clockwork Lighthouse
+// Covers 4-beat Ch. 1 onboarding, Ch. 2 Light-Prisms & Storm-Ice, Ch. 3 Tempest-9 Boss + hazards,
+// compactFrame wire compression, botAI / checkpoint safety, room lifecycle, and built page tokens.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createAdventure, setInput, step, snapshot } from '../src/games/coop-sim.js';
+import { createAdventure, setInput, step, snapshot, compactFrame, currentObjective } from '../src/games/coop-sim.js';
 import { handleSocket } from '../src/game.js';
 
 const advance = (s, n) => { for (let i = 0; i < n; i++) step(s, 1 / 60); };
 
-// 1. Chapter 1: Dual pressure plates -> bridge lowers; Seesaw catapult -> Stitch launches; Nail + Hammer -> gate unlocks!
+// 1. Chapter 1: 4-beat ramped-up onboarding!
 const c1 = createAdventure([{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], 1);
-c1.players[0].x = -4.4; c1.players[0].z = -1.8; c1.players[0].y = 0.05;
-c1.players[1].x = -4.4; c1.players[1].z = 1.8; c1.players[1].y = 0.05;
-step(c1);
-assert.equal(c1.level.platforms.find((p) => p.id === 'bridge1').active, true, 'dual plates lower drawbridge');
+assert.equal(currentObjective(c1).who, 'lumen', 'Beat 1 starts with solo Lumen BEAM tutorial');
+assert.equal(c1.level.platforms.find((p) => p.id === 'bridge0').active, false, 'bridge0 starts hidden');
 
-// Seesaw catapult launch
-c1.players[0].x = 10.6; c1.players[0].z = -1.4; c1.players[0].y = 0.2;
-c1.players[1].x = 7.8; c1.players[1].z = -1.4; c1.players[1].y = 0.2;
-setInput(c1, 'p2', { power: true }); step(c1); setInput(c1, 'p2', {});
-assert.ok(c1.players[0].vy > 10, 'Patch hammer smash catapults Stitch upward');
-
-// Nail + Hammer gate unlock
-c1.players[0].x = 17.5; c1.players[0].z = 0; c1.players[0].y = 0.2; c1.players[0].powerCd = 0;
-c1.players[1].x = 18.2; c1.players[1].z = 0; c1.players[1].y = 0.2; c1.players[1].powerCd = 0;
+// Beat 1: Solo Lumen BEAM on sunTut activates bridge0
+c1.players[0].x = -8.5; c1.players[0].z = -1.4; c1.players[0].y = 0.05;
 setInput(c1, 'p1', { power: true }); step(c1); setInput(c1, 'p1', {});
-assert.equal(c1.level.latches[0].pinned, true, 'Stitch nail pins oscillating latch');
-setInput(c1, 'p2', { power: true }); step(c1); setInput(c1, 'p2', {});
-assert.equal(c1.level.latches[0].locked, true, 'Patch hammer locks pinned latch');
-assert.equal(c1.level.goal.unlocked, true, 'Chapter 1 goal unlocks after Nail+Hammer combo');
+assert.equal(c1.level.crystals[0].charged, true, 'Beat 1: Lumen BEAM charges sunTut crystal');
+assert.equal(c1.level.platforms.find((p) => p.id === 'bridge0').active, true, 'Beat 1: bridge0 lights up');
+assert.ok(c1.beams.length >= 1 && c1.fx.beam >= 1, 'Sun-Beam emits 3D beam VFX and increments fx.beam');
+assert.equal(currentObjective(c1).who, 'tide', 'Objective smoothly advances to Beat 2 (Tide WAVE)');
 
-// 2. Chapter 2: Pegboard nail ledges + glass jar smash unlocks bridge2
+// Beat 2: Solid saltTut barrier blocks walking past until Tide shatters it
+c1.players[1].x = 0.6; c1.players[1].z = 0; c1.players[1].y = 0.05;
+setInput(c1, 'p2', { x: 1 }); advance(c1, 20); setInput(c1, 'p2', {});
+assert.ok(c1.players[1].x < 1.4, 'Beat 2: Storm-Salt barrier physically blocks walking past');
+setInput(c1, 'p2', { power: true }); step(c1); setInput(c1, 'p2', {}); step(c1);
+assert.equal(c1.level.crates[0].broken, true, 'Beat 2: Tide WAVE shatters saltTut');
+assert.ok(c1.waves.length >= 1 && c1.fx.wave >= 1, 'Tidal Wave emits expanding 3D ring and increments fx.wave');
+
+// Beat 3: Geyser Seesaw launches Lumen cleanly onto towerShelf (even standing still!) -> rings bell1 -> activates ramp1
+c1.players[0].x = 7.6; c1.players[0].z = -1.4; c1.players[0].y = 0.2; c1.players[0].vx = 0; c1.players[0].vy = 0;
+c1.players[1].x = 4.8; c1.players[1].z = -1.4; c1.players[1].y = 0.2; c1.players[1].powerCd = 0;
+setInput(c1, 'p2', { power: true }); step(c1); setInput(c1, 'p2', {}); step(c1);
+assert.ok(c1.players[0].vy > 12, 'Beat 3: Tide WAVE on seesaw launches Lumen upward');
+advance(c1, 55);
+assert.ok(c1.players[0].y >= 3.9 && c1.players[0].x >= 7.9, `Beat 3: Lumen lands on towerShelf (got x=${c1.players[0].x.toFixed(2)}, y=${c1.players[0].y.toFixed(2)})`);
+c1.players[0].x = 12.2; c1.players[0].y = 4.0; c1.players[0].z = -1.4;
+step(c1);
+assert.equal(c1.level.switches[0].triggered, true, 'Beat 3: Lumen rings tower bell');
+assert.equal(c1.level.platforms.find((p) => p.id === 'ramp1').active, true, 'Beat 3: ramp1 bridges gap to gateDeck');
+
+// Beat 4: Co-op Solar Lock combo unlocks Goal
+c1.players[0].x = 19.8; c1.players[0].z = 0; c1.players[0].y = 0.2; c1.players[0].powerCd = 0;
+c1.players[1].x = 20.8; c1.players[1].z = 0; c1.players[1].y = 0.2; c1.players[1].powerCd = 0;
+setInput(c1, 'p1', { power: true }); step(c1); setInput(c1, 'p1', {});
+assert.equal(c1.level.latches[0].pinned, true, 'Beat 4: Lumen BEAM charges Solar Lock');
+setInput(c1, 'p2', { power: true }); step(c1); setInput(c1, 'p2', {});
+assert.equal(c1.level.latches[0].locked, true, 'Beat 4: Tide WAVE unlocks Solar Lock');
+assert.equal(c1.level.goal.unlocked, true, 'Chapter 1 goal unlocks after co-op Solar Lock combo');
+
+// Verify compactFrame is dramatically smaller than full snapshot
+const fullBytes = JSON.stringify(snapshot(c1)).length;
+const compactBytes = JSON.stringify(compactFrame(c1)).length;
+assert.ok(compactBytes < fullBytes * 0.65, `compactFrame (${compactBytes}B) should be <65% of full snapshot (${fullBytes}B)`);
+
+// 2. Chapter 2: Pegboard Light-Prism sockets + Storm-Ice shatter -> bridge2 + grounded springs
 const c2 = createAdventure([{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], 2);
+// Verify every spring in Ch. 1, 2, 3 rests above a solid platform (no floating springs!)
+for (const ch of [1, 2, 3]) {
+  const sCheck = createAdventure([], ch);
+  for (const sp of sCheck.level.springs) {
+    const supported = sCheck.level.platforms.some((pl) =>
+      pl.active !== false && Math.abs(sp.x - pl.x) <= pl.w / 2 && Math.abs(sp.z - pl.z) <= pl.d / 2
+    );
+    assert.equal(supported, true, `Ch. ${ch} spring ${sp.id} must be grounded on a platform`);
+  }
+}
 c2.players[0].x = 1.2; c2.players[0].z = -1.5; c2.players[0].y = 0.2;
-setInput(c2, 'p1', { power: true }); step(c2); setInput(c2, 'p1', {});
-assert.equal(c2.nails.length, 1, 'Stitch places pegboard stepping nail');
+setInput(c2, 'p1', { power: true }); step(c2); setInput(c2, 'p1', {}); step(c2);
+assert.equal(c2.nails.length, 1, 'Lumen plants 1st pegboard Light-Prism');
+c2.players[0].powerCd = 0;
+setInput(c2, 'p1', { power: true }); step(c2); setInput(c2, 'p1', {}); step(c2);
+assert.equal(c2.nails.length, 2, 'Lumen plants 2nd pegboard Light-Prism');
+assert.equal(currentObjective(c2).who, 'tide', 'Objective switches to Tide after both pegSockets are filled');
 c2.players[1].x = 7.2; c2.players[1].y = 4.6; c2.players[1].z = -1.8;
 setInput(c2, 'p2', { power: true }); step(c2); setInput(c2, 'p2', {});
-assert.equal(c2.level.crates[0].broken, true, 'Patch smashes cracked fuse jar');
-assert.equal(c2.level.platforms.find((p) => p.id === 'bridge2').active, true, 'bridge2 activates when fuse jar breaks');
+assert.equal(c2.level.crates[0].broken, true, 'Tide shatters Storm-Ice crystal');
+assert.equal(c2.level.platforms.find((p) => p.id === 'bridge2').active, true, 'bridge2 activates when Storm-Ice shatters');
 
-// 3. Chapter 3: Suck-O-Matic 3000 3-phase co-op boss fight!
+// 3. Chapter 3: Tempest-9 3-phase co-op boss fight + telegraphed lightning hazards!
 const c3 = createAdventure([{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], 3);
+c3.level.boss.strikeTimer = 0.05;
+advance(c3, 10);
+assert.ok(c3.level.boss.hazards.length >= 1, 'Tempest-9 telegraphs lightning strike hazard');
 for (let hit = 1; hit <= 3; hit++) {
   c3.level.boss.state = 'sweep';
   c3.players[0].x = -2.0; c3.players[0].y = 0.2; c3.players[0].z = 1.8; c3.players[0].powerCd = 0;
-  setInput(c3, 'p1', { power: true }); step(c3); setInput(c3, 'p1', {});
-  assert.equal(c3.level.boss.state, 'jammed', `phase ${hit}: Stitch jams Vacuum Boss`);
+  setInput(c3, 'p1', { power: true }); step(c3); setInput(c3, 'p1', {}); step(c3);
+  assert.equal(c3.level.boss.state, 'jammed', `phase ${hit}: Lumen blinds Tempest-9 storm-shield`);
   c3.players[1].x = 0; c3.players[1].y = 1.4; c3.players[1].z = -1.6; c3.players[1].powerCd = 0;
-  setInput(c3, 'p2', { power: true }); step(c3); setInput(c3, 'p2', {});
-  assert.equal(c3.level.boss.hp, 3 - hit, `phase ${hit}: Patch hammer damages boss core`);
+  setInput(c3, 'p2', { power: true }); step(c3); setInput(c3, 'p2', {}); step(c3);
+  assert.equal(c3.level.boss.hp, 3 - hit, `phase ${hit}: Tide douses Thunder Core`);
 }
-assert.equal(c3.phase, 'victory', 'defeating Suck-O-Matic triggers victory');
+assert.equal(c3.phase, 'victory', 'defeating Tempest-9 triggers victory');
 
-// 4. CouchParty room server lifecycle for Stitch & Patch
+// 4. CouchParty room server lifecycle for Lumen & Tide
 class Client {
   readyState = 1; messages = []; listeners = new Map();
   constructor() { handleSocket(this); }
@@ -82,4 +126,4 @@ const builtCoop = fs.readFileSync('web-dist/pages/coop.html', 'utf8');
 assert.equal(builtCoop.includes('__KART_REF__'), false, 'built coop.html must replace every __KART_REF__');
 assert.equal(builtCoop.includes('__COOP_ART__'), false, 'built coop.html must not contain raw tokens');
 
-console.log('PASS Lumen & Tide: all 3 chapters, dual bells, geyser seesaw, light-prisms, storm-ice, 3-phase Tempest-9 Boss, room lifecycle, and built page tokens');
+console.log(`PASS Lumen & Tide: 4-beat Ch. 1 onboarding, grounded springs, Ch. 2 Light-Prisms, Ch. 3 Tempest-9 + hazards, compactFrame (${compactBytes}B vs ${fullBytes}B), room lifecycle, and built page tokens`);

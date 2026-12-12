@@ -1,10 +1,11 @@
-// Deterministic 60 Hz co-op simulation for Stitch & Patch (Nail & Hammer).
-// Shared by the authoritative CouchParty room server and standalone /coop-solo.
+// Deterministic 60 Hz co-op simulation for Lumen & Tide: The Clockwork Lighthouse.
+// Features an intuitive, ramped-up onboarding flow (inspired by It Takes Two / Split Fiction),
+// 3 handcrafted chapters, telegraphed 3-phase Tempest-9 boss, and compact wire snapshots.
 
 export const GRAVITY = 24;
-export const MOVE_SPEED = 6.2;
-export const JUMP_SPEED = 9.8;
-export const SPRING_SPEED = 14.6;
+export const MOVE_SPEED = 6.4;
+export const JUMP_SPEED = 10.2;
+export const SPRING_SPEED = 14.8;
 export const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, -1, 1) : 0);
 
@@ -16,92 +17,120 @@ export function cleanInput(m = {}) {
 }
 
 export const CHAPTER_INFO = {
-  1: { title: 'Ch. 1 · The Foggy Pier', intro: "Lumen: 'The lighthouse beacon shattered!' · Tide: 'Ring the twin tide-bells together to raise the pier!'", goalX: 25.5 },
-  2: { title: 'Ch. 2 · The Crystal Spiral', intro: "Lumen: 'Tempest-9 froze the stairs! I'll plant Light-Prisms!' · Tide: 'I'll shatter that Storm-Ice Shard!'", goalX: 26.5 },
-  3: { title: 'Ch. 3 · The Storm Crown (Tempest-9)', intro: "Tempest-9: 'THE SKY BELONGS TO THE STORM!' · Lumen blinds its shield, Tide grounds the Thunder Core!", goalX: 0 },
+  1: {
+    title: 'Ch. 1 · Awakening at the Pier',
+    intro: "Lumen: 'The Starlight Beacon shattered! Let's test our powers and cross the pier!'",
+    speaker: 'lumen',
+  },
+  2: {
+    title: 'Ch. 2 · The Crystal Spiral',
+    intro: "Tide: 'Tempest-9 froze the spiral stairs! Plant Light-Prisms in the golden sockets, Lumen!'",
+    speaker: 'tide',
+  },
+  3: {
+    title: 'Ch. 3 · The Storm Crown (Tempest-9)',
+    intro: "Tempest-9: 'THE SKY BELONGS TO THE STORM!' · Lumen: 'I'll blind its shield — Tide, douse the core!'",
+    speaker: 'boss',
+  },
 };
 
 function makeChapter(chapter) {
   if (chapter === 1) {
+    // Ramped-up 4-beat onboarding chapter:
+    // Beat 1: Jump onto the pier -> Lumen discovers BEAM on a solo Solar Crystal (raises Bridge 1)
+    // Beat 2: Tide discovers WAVE on a solo Storm-Salt Crystal (clears path to Geyser Seesaw)
+    // Beat 3: First co-op combo — Lumen stands on Seesaw tip, Tide rings WAVE to launch Lumen to Bell-Tower
+    // Beat 4: Co-op Solar Sea-Gate — Lumen BEAM charges the lock, Tide WAVE rings it open -> Goal!
     return {
-      spawn: [{ x: -7.5, y: 0.6, z: -1.4 }, { x: -7.5, y: 0.6, z: 1.4 }],
-      checkpoint: { x: -7.5, y: 0.6 },
+      spawn: [{ x: -11.5, y: 0.6, z: -1.3 }, { x: -11.5, y: 0.6, z: 1.3 }],
+      checkpoint: { x: -11.5, y: 0.6, z: 0 },
       platforms: [
-        { id: 'start', x: -6.5, y: -0.5, z: 0, w: 7.5, h: 1.0, d: 7.6, kind: 'wood' },
-        { id: 'bridge1', x: 0.5, y: -0.5, z: 0, w: 6.5, h: 0.4, d: 4.2, kind: 'ruler', active: false },
-        { id: 'mid', x: 9.0, y: -0.5, z: 0, w: 10.8, h: 1.0, d: 7.6, kind: 'wood' },
-        { id: 'toolboxShelf', x: 13.8, y: 3.4, z: -1.4, w: 5.6, h: 0.7, d: 4.4, kind: 'toolbox' },
-        { id: 'ramp1', x: 11.0, y: 1.6, z: 1.8, w: 4.8, h: 0.4, d: 2.6, kind: 'ruler', active: false },
-        { id: 'gateDeck', x: 22.8, y: -0.5, z: 0, w: 9.6, h: 1.0, d: 7.6, kind: 'wood' },
+        { id: 'start', x: -10.0, y: -0.5, z: 0, w: 6.4, h: 1.0, d: 7.4, kind: 'wood' },
+        { id: 'bridge0', x: -3.8, y: -0.21, z: 0, w: 6.2, h: 0.42, d: 4.4, kind: 'light', active: false },
+        { id: 'mid', x: 5.2, y: -0.5, z: 0, w: 12.2, h: 1.0, d: 7.6, kind: 'wood' },
+        { id: 'towerShelf', x: 10.8, y: 3.6, z: -1.4, w: 5.8, h: 0.7, d: 4.4, kind: 'stone' },
+        { id: 'ramp1', x: 14.0, y: -0.21, z: 0, w: 5.8, h: 0.42, d: 4.4, kind: 'light', active: false },
+        { id: 'gateDeck', x: 23.0, y: -0.5, z: 0, w: 12.5, h: 1.0, d: 7.6, kind: 'wood' },
       ],
-      plates: [
-        { id: 'p1', x: -4.4, y: 0.05, z: -1.8, r: 1.05, pressed: false, group: 'bridge1' },
-        { id: 'p2', x: -4.4, y: 0.05, z: 1.8, r: 1.05, pressed: false, group: 'bridge1' },
+      // Solo Lumen Beam tutorial crystal!
+      crystals: [
+        { id: 'sunTut', x: -7.2, y: 1.35, z: -1.4, r: 1.2, charged: false, opens: 'bridge0', label: 'LUMEN: TAP BEAM' },
       ],
+      plates: [],
       seesaws: [
-        { id: 's1', x: 9.2, y: 0.25, z: -1.4, w: 4.6, tilt: 0, cooldown: 0 },
+        { id: 's1', x: 6.2, y: 0.25, z: -1.4, w: 4.8, tilt: 0, cooldown: 0 },
       ],
       switches: [
-        { id: 'rope1', x: 15.2, y: 4.0, z: -1.4, r: 1.1, triggered: false, opens: 'ramp1', label: 'Lower Ramp' },
+        { id: 'bell1', x: 12.2, y: 4.2, z: -1.4, r: 1.2, triggered: false, opens: 'ramp1', label: 'RING TOWER BELL' },
       ],
       latches: [
-        { id: 'gate1', x: 19.6, y: 1.6, z: 0, r: 1.2, pinned: false, locked: false, phase: 0 },
+        { id: 'gate1', x: 20.4, y: 1.65, z: 0, r: 1.3, pinned: false, locked: false, phase: 0 },
       ],
       springs: [
-        { id: 'sp1', x: 16.5, y: 0.1, z: 2.0, r: 0.95, power: 13.2 },
+        { id: 'sp1', x: 10.2, y: 0.1, z: 2.2, r: 1.0, power: 13.4 },
       ],
-      crates: [],
+      // Solo Tide Wave tutorial Storm-Salt barrier right after Bridge 0!
+      crates: [
+        { id: 'saltTut', x: 1.4, y: 0.85, z: 0.0, r: 1.35, broken: false, opens: null, label: 'TIDE: TAP WAVE' },
+      ],
+      pegSockets: [],
       pegWall: null,
-      goal: { x: 25.5, y: 0.2, z: 0, r: 1.7, unlocked: false },
+      goal: { x: 26.6, y: 0.2, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
   if (chapter === 2) {
     return {
-      spawn: [{ x: -7.5, y: 0.6, z: -1.2 }, { x: -7.5, y: 0.6, z: 1.2 }],
-      checkpoint: { x: -7.5, y: 0.6 },
+      spawn: [{ x: -8.0, y: 0.6, z: -1.2 }, { x: -8.0, y: 0.6, z: 1.2 }],
+      checkpoint: { x: -8.0, y: 0.6, z: 0 },
       platforms: [
-        { id: 'start', x: -6.2, y: -0.5, z: 0, w: 6.8, h: 1.0, d: 7.2, kind: 'wood' },
-        { id: 'pegBase', x: 1.2, y: -0.5, z: 0, w: 7.6, h: 1.0, d: 7.2, kind: 'wood' },
-        { id: 'jarShelf', x: 6.2, y: 4.1, z: -1.8, w: 6.2, h: 0.7, d: 3.6, kind: 'toolbox' },
-        { id: 'springIsle', x: 13.5, y: 0.2, z: 0, w: 5.2, h: 0.8, d: 6.4, kind: 'metal' },
-        { id: 'bridge2', x: 18.8, y: 0.2, z: 0, w: 5.2, h: 0.4, d: 3.8, kind: 'ruler', active: false },
-        { id: 'liftDeck', x: 25.2, y: -0.3, z: 0, w: 7.8, h: 1.0, d: 7.2, kind: 'wood' },
+        { id: 'start', x: -6.5, y: -0.5, z: 0, w: 6.8, h: 1.0, d: 7.2, kind: 'wood' },
+        { id: 'pegBase', x: 1.2, y: -0.5, z: 0, w: 8.8, h: 1.0, d: 7.2, kind: 'wood' },
+        { id: 'jarShelf', x: 6.4, y: 4.1, z: -1.8, w: 6.4, h: 0.7, d: 3.8, kind: 'stone' },
+        { id: 'springIsle', x: 12.2, y: 0.2, z: 0, w: 6.0, h: 0.8, d: 6.4, kind: 'metal' },
+        { id: 'bridge2', x: 18.2, y: 0.39, z: 0, w: 6.2, h: 0.42, d: 4.2, kind: 'light', active: false },
+        { id: 'liftDeck', x: 25.0, y: 0.1, z: 0, w: 8.0, h: 1.0, d: 7.2, kind: 'wood' },
       ],
+      crystals: [],
       plates: [],
       seesaws: [],
       switches: [],
       latches: [
-        { id: 'relay2', x: 22.8, y: 1.5, z: -1.6, r: 1.25, pinned: false, locked: false, phase: 0 },
+        { id: 'relay2', x: 23.0, y: 1.85, z: -1.2, r: 1.3, pinned: false, locked: false, phase: 0 },
       ],
       springs: [
-        { id: 'sp2a', x: 9.2, y: 0.1, z: 1.5, r: 1.05, power: 14.5 },
-        { id: 'sp2b', x: 15.2, y: 0.7, z: 0.0, r: 1.05, power: 13.8 },
+        { id: 'sp2a', x: 4.8, y: 0.1, z: 1.5, r: 1.1, power: 14.8 },
       ],
       crates: [
-        { id: 'fuseJar', x: 7.4, y: 4.95, z: -1.8, r: 1.05, broken: false, opens: 'bridge2', label: 'Power Fuse Jar' },
+        { id: 'fuseJar', x: 7.4, y: 4.95, z: -1.8, r: 1.2, broken: false, opens: 'bridge2', label: 'TIDE: SHATTER ICE' },
+      ],
+      pegSockets: [
+        { x: 0.6, y: 1.85, z: -2.65 },
+        { x: 2.7, y: 3.25, z: -2.65 },
       ],
       pegWall: { xMin: -2.0, xMax: 5.2, yMin: 0.8, yMax: 4.4, z: -3.2 },
-      goal: { x: 26.5, y: 0.4, z: 0, r: 1.7, unlocked: false },
+      goal: { x: 26.8, y: 0.7, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
-  // Chapter 3: Showdown with Suck-O-Matic 3000
+  // Chapter 3: Showdown with Tempest-9 (telegraphed lightning strikes + clear 2-step co-op takedown!)
   return {
-    spawn: [{ x: -5.2, y: 0.6, z: 2.8 }, { x: 5.2, y: 0.6, z: 2.8 }],
-    checkpoint: { x: 0, y: 0.6 },
+    spawn: [{ x: -5.4, y: 0.6, z: 2.8 }, { x: 5.4, y: 0.6, z: 2.8 }],
+    checkpoint: { x: 0, y: 0.6, z: 3.0 },
     platforms: [
-      { id: 'arena', x: 0, y: -0.5, z: 0.5, w: 22.0, h: 1.0, d: 12.6, kind: 'wood' },
+      { id: 'arena', x: 0, y: -0.5, z: 0.5, w: 22.4, h: 1.0, d: 12.8, kind: 'stone' },
     ],
+    crystals: [],
     plates: [],
     seesaws: [],
     switches: [],
     latches: [],
     springs: [
-      { id: 'spBossL', x: -4.2, y: 0.1, z: 0.8, r: 1.0, power: 13.8 },
-      { id: 'spBossR', x: 4.2, y: 0.1, z: 0.8, r: 1.0, power: 13.8 },
+      { id: 'spBossL', x: -4.4, y: 0.1, z: 0.6, r: 1.1, power: 14.0 },
+      { id: 'spBossR', x: 4.4, y: 0.1, z: 0.6, r: 1.1, power: 14.0 },
     ],
     crates: [],
+    pegSockets: [],
     pegWall: null,
     goal: { x: 0, y: 0.2, z: -3.8, r: 2.0, unlocked: false },
     boss: {
@@ -111,8 +140,10 @@ function makeChapter(chapter) {
       state: 'sweep', // sweep | jammed | hurt | defeated
       stateTimer: 0,
       suctionActive: true,
-      latchX: 0, latchY: 1.15, latchZ: -0.6,
-      coreY: 2.25,
+      latchX: 0, latchY: 1.25, latchZ: -0.7,
+      coreY: 2.35,
+      strikeTimer: 3.6,
+      hazards: [], // { x, z, r, ttl, struck }
     },
   };
 }
@@ -128,7 +159,7 @@ export function createAdventure(humans = [], startChapter = 1) {
     bot: !humans[i],
     x: level.spawn[i].x, y: level.spawn[i].y, z: level.spawn[i].z,
     vx: 0, vy: 0, vz: 0,
-    facing: 0, // radians, 0 = +X, PI/2 = +Z
+    facing: 0,
     grounded: false, coyote: 0, jumpBuf: 0, canDoubleJump: true,
     powerCd: 0, powerAnim: 0,
     input: cleanInput(), prev: cleanInput(), lastInput: -100,
@@ -137,41 +168,45 @@ export function createAdventure(humans = [], startChapter = 1) {
   const info = CHAPTER_INFO[ch];
   return {
     kind: 'coop',
-    phase: 'playing', // loading | playing | chapterClear | victory
+    phase: 'playing', // playing | chapterClear | victory
     paused: false,
     time: 0,
     phaseTime: 0,
     chapter: ch,
     chapterTitle: info.title,
     story: info.intro,
+    speaker: info.speaker,
     event: 1,
     call: info.title,
     level,
     players,
-    nails: [], // { id, x, y, z, vx, vz, pinned, driven, targetId, age }
+    nails: [], // Light-Prisms planted by Lumen
     nextNailId: 1,
-    pings: [], // { x, y, z, color, ttl }
-    sparks: [], // { x, y, z, color, ttl }
+    beams: [], // { x0, y0, z0, x1, y1, z1, ttl }
+    waves: [], // { x, y, z, r, maxR, ttl }
+    pings: [],
+    sparks: [],
+    fx: { beam: 0, wave: 0, spring: 0 },
   };
 }
 
-function say(s, call, story) {
+function say(s, call, story, speaker = 'lumen') {
   s.event++;
   s.call = call;
   if (story) s.story = story;
+  s.speaker = speaker;
 }
 
 function loadChapter(s, ch) {
   const level = makeChapter(ch);
   s.chapter = ch;
   s.level = level;
-  s.nails = [];
-  s.pings = [];
+  s.nails = []; s.beams = []; s.waves = []; s.pings = []; s.sparks = [];
   s.phase = 'playing';
   s.phaseTime = 0;
   const info = CHAPTER_INFO[ch];
   s.chapterTitle = info.title;
-  say(s, info.title, info.intro);
+  say(s, info.title, info.intro, info.speaker);
   for (let i = 0; i < 2; i++) {
     const p = s.players[i];
     p.x = level.spawn[i].x; p.y = level.spawn[i].y; p.z = level.spawn[i].z;
@@ -193,117 +228,191 @@ export function setInput(s, id, m) {
   p.lastInput = s.time;
 }
 
-function fireNail(s, stitch) {
-  if (stitch.powerCd > 0) return;
-  stitch.powerCd = 0.35;
-  stitch.powerAnim = 0.32;
-  stitch.stats.nails++;
-  if (s.nails.length >= 2) s.nails.shift();
+// Compute the active world-space objective beacon so players ALWAYS see where to go & what to press!
+export function currentObjective(s) {
+  const l = s.level;
+  if (s.phase === 'victory') return null;
+  if (s.chapter === 1) {
+    const sun = l.crystals[0];
+    if (sun && !sun.charged) return { x: sun.x, y: sun.y + 1.0, z: sun.z, who: 'lumen', action: 'BEAM', label: '1. LUMEN: TAP BEAM' };
+    const salt = l.crates[0];
+    if (salt && !salt.broken) return { x: salt.x, y: salt.y + 1.2, z: salt.z, who: 'tide', action: 'WAVE', label: '2. TIDE: TAP WAVE' };
+    if (!l.switches[0].triggered) {
+      const lumenUp = s.players[0].y > 3.0;
+      if (lumenUp) return { x: l.switches[0].x, y: l.switches[0].y + 1.1, z: l.switches[0].z, who: 'lumen', action: 'TOUCH', label: 'LUMEN: RING TOWER BELL' };
+      const sw = l.seesaws[0];
+      const lumenOnTip = Math.abs(s.players[0].x - (sw.x + 1.4)) < 2.2;
+      return lumenOnTip
+        ? { x: sw.x - 1.4, y: sw.y + 1.0, z: sw.z, who: 'tide', action: 'WAVE', label: 'TIDE: TAP WAVE TO LAUNCH!' }
+        : { x: sw.x + 1.4, y: sw.y + 1.0, z: sw.z, who: 'lumen', action: 'STAND', label: 'LUMEN: STAND ON SEESAW' };
+    }
+    const g = l.latches[0];
+    if (!g.pinned) return { x: g.x, y: g.y + 1.2, z: g.z, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE LOCK' };
+    if (!g.locked) return { x: g.x, y: g.y + 1.2, z: g.z, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE THE LOCK!' };
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: ENTER PORTAL' };
+  }
+  if (s.chapter === 2) {
+    const jar = l.crates[0];
+    if (jar && !jar.broken) {
+      const pegCount = s.nails.filter((n) => n.targetId?.startsWith('peg-')).length;
+      if (pegCount < 2) {
+        const sock = l.pegSockets[pegCount] || l.pegSockets[0];
+        return { x: sock.x, y: sock.y + 0.9, z: sock.z, who: 'lumen', action: 'BEAM', label: `LUMEN: BEAM SOCKET (${pegCount + 1}/2)` };
+      }
+      return { x: jar.x, y: jar.y + 1.2, z: jar.z, who: 'tide', action: 'WAVE', label: 'TIDE: CLIMB PRISMS & WAVE ICE!' };
+    }
+    const relay = l.latches[0];
+    if (!relay.pinned) return { x: relay.x, y: relay.y + 1.2, z: relay.z, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE RELAY' };
+    if (!relay.locked) return { x: relay.x, y: relay.y + 1.2, z: relay.z, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE THE RELAY!' };
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: RIDE BEACON LIFT' };
+  }
+  const b = l.boss;
+  if (b && b.state !== 'defeated') {
+    if (b.state === 'jammed') return { x: b.x, y: b.coreY + 1.2, z: b.z, who: 'tide', action: 'WAVE', label: 'TIDE: JUMP & WAVE THE CORE!' };
+    if (b.state === 'hurt') return { x: b.x, y: b.coreY + 1.2, z: b.z, who: 'both', action: 'WAIT', label: 'TEMPEST-9 STUNNED — GET READY!' };
+    return { x: b.latchX, y: b.latchY + 1.1, z: b.latchZ, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM STORM-SHIELD!' };
+  }
+  return null;
+}
+
+function fireSunBeam(s, lumen) {
+  if (lumen.powerCd > 0) return;
+  lumen.powerCd = 0.34;
+  lumen.powerAnim = 0.34;
+  lumen.stats.nails++;
   const level = s.level;
-  // Auto-assist toward nearby latches, pegboard wall, or Vacuum Boss intake!
-  let tx = stitch.x + Math.cos(stitch.facing) * 4.5;
-  let ty = stitch.y + 0.65;
-  let tz = stitch.z + Math.sin(stitch.facing) * 4.5;
+  let tx = lumen.x + Math.cos(lumen.facing) * 5.0;
+  let ty = lumen.y + 0.7;
+  let tz = lumen.z + Math.sin(lumen.facing) * 5.0;
   let targetId = null;
 
-  for (const l of level.latches) {
-    if (!l.locked && Math.hypot(l.x - stitch.x, l.z - stitch.z) < 7.5) {
-      tx = l.x; ty = l.y; tz = l.z; targetId = l.id;
-      l.pinned = true;
-      say(s, 'Solar lock charged!', "Lumen: 'Charged the lock! Tide, ring your Tidal Bell to open it!'");
+  // 1. Solo Tutorial Solar Crystal (Ch. 1)
+  for (const cr of level.crystals || []) {
+    if (!cr.charged && Math.hypot(cr.x - lumen.x, cr.z - lumen.z) < 8.0) {
+      cr.charged = true;
+      tx = cr.x; ty = cr.y; tz = cr.z; targetId = cr.id;
+      const plat = level.platforms.find((pl) => pl.id === cr.opens);
+      if (plat) plat.active = true;
+      lumen.stats.combos++;
+      say(s, 'Sun-Bridge lit!', "Lumen: 'My Sun-Beam lit the bridge! Tide, smash that salt crystal ahead!'", 'lumen');
       break;
     }
   }
+  // 2. Solar Locks / Relays
+  if (!targetId) {
+    for (const l of level.latches) {
+      if (!l.locked && Math.hypot(l.x - lumen.x, l.z - lumen.z) < 8.0) {
+        tx = l.x; ty = l.y; tz = l.z; targetId = l.id;
+        l.pinned = true;
+        say(s, 'Solar lock charged!', "Lumen: 'Charged! Tide, ring your Tidal Bell right next to it!'", 'lumen');
+        break;
+      }
+    }
+  }
+  // 3. Tempest-9 Boss Storm-Shield
   if (!targetId && level.boss && level.boss.state === 'sweep') {
     const b = level.boss;
-    if (Math.hypot(b.latchX - stitch.x, b.latchZ - stitch.z) < 9.5) {
+    if (Math.hypot(b.latchX - lumen.x, b.latchZ - lumen.z) < 10.0) {
       tx = b.latchX; ty = b.latchY; tz = b.latchZ; targetId = 'boss-latch';
       b.state = 'jammed';
-      b.stateTimer = 7.0;
+      b.stateTimer = 7.5;
       b.suctionActive = false;
-      stitch.stats.combos++;
-      say(s, 'Storm-shield blinded!', "Lumen: 'Shield overloaded! Tide, leap up and douse the Thunder Core!'");
+      lumen.stats.combos++;
+      say(s, 'Storm-shield blinded!', "Lumen: 'Shield down! Tide, bounce off a geyser and WAVE the pink core!'", 'lumen');
     }
   }
+  // 4. Pegboard Wall Sockets (Ch. 2)
   if (!targetId && level.pegWall) {
     const pw = level.pegWall;
-    if (stitch.x >= pw.xMin - 2 && stitch.x <= pw.xMax + 2 && Math.abs(stitch.z - pw.z) < 6.5) {
-      const idx = s.nails.length;
-      tx = idx === 0 ? 0.6 : 2.6;
-      ty = idx === 0 ? 1.85 : 3.25;
-      tz = pw.z + 0.55;
+    if (lumen.x >= pw.xMin - 2.5 && lumen.x <= pw.xMax + 2.5 && Math.abs(lumen.z - pw.z) < 7.0) {
+      const idx = s.nails.filter((n) => n.targetId?.startsWith('peg-')).length % 2;
+      const sock = level.pegSockets[idx] || { x: 0.6 + idx * 2.1, y: 1.85 + idx * 1.4, z: -2.65 };
+      tx = sock.x; ty = sock.y; tz = sock.z;
       targetId = 'peg-' + idx;
-      say(s, 'Light-Prism placed!', "Lumen: 'Hop up my Light-Prisms, Tide!'");
+      s.nails = s.nails.filter((n) => n.targetId !== targetId);
+      say(s, 'Light-Prism ledge placed!', "Lumen: 'Hop across my Light-Prisms, Tide!'", 'lumen');
     }
   }
+
+  if (s.nails.length >= 2) s.nails.shift();
   s.nails.push({ id: s.nextNailId++, x: tx, y: ty, z: tz, pinned: true, driven: false, targetId, age: 0 });
-  s.sparks.push({ x: tx, y: ty, z: tz, color: '#8ef5ff', ttl: 0.45 });
+  s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: tx, y1: ty, z1: tz, ttl: 0.42 });
+  s.sparks.push({ x: tx, y: ty, z: tz, color: '#ffe875', ttl: 0.45 });
+  s.fx.beam++;
 }
 
-function hammerSmash(s, patch) {
-  if (patch.powerCd > 0) return;
-  patch.powerCd = 0.42;
-  patch.powerAnim = 0.36;
-  patch.stats.smashes++;
-  s.sparks.push({ x: patch.x, y: patch.y + 0.2, z: patch.z, color: '#ffd36b', ttl: 0.45 });
+function ringTidalWave(s, tide) {
+  if (tide.powerCd > 0) return;
+  tide.powerCd = 0.40;
+  tide.powerAnim = 0.36;
+  tide.stats.smashes++;
+  s.fx.wave++;
+  s.waves.push({ x: tide.x, y: tide.y + 0.25, z: tide.z, r: 0.4, maxR: 3.4, ttl: 0.42 });
+  s.sparks.push({ x: tide.x, y: tide.y + 0.3, z: tide.z, color: '#5ce8ff', ttl: 0.45 });
   const level = s.level;
-  const stitch = s.players[0];
+  const lumen = s.players[0];
 
-  // 1. Seesaw catapult launch!
+  // 1. Geyser Seesaw launch!
   for (const sw of level.seesaws) {
-    if (sw.cooldown <= 0 && Math.abs(patch.x - (sw.x - 1.4)) < 2.2 && Math.abs(patch.z - sw.z) < 2.0) {
-      sw.tilt = 1; sw.cooldown = 0.8;
-      if (Math.abs(stitch.x - (sw.x + 1.4)) < 2.5 && Math.abs(stitch.z - sw.z) < 2.2) {
-        stitch.vy = 14.8; stitch.vx = 3.2; stitch.grounded = false;
-        patch.stats.combos++; stitch.stats.combos++;
-        say(s, 'Geyser launch!', "Tide: 'Ride the wave up to the Bell-Tower, Lumen!'");
+    if (sw.cooldown <= 0 && Math.abs(tide.x - (sw.x - 1.4)) < 2.4 && Math.abs(tide.z - sw.z) < 2.2) {
+      sw.tilt = 1; sw.cooldown = 0.75;
+      if (Math.abs(lumen.x - (sw.x + 1.4)) < 2.6 && Math.abs(lumen.z - sw.z) < 2.4) {
+        lumen.vy = 15.4; lumen.vx = 5.6; lumen.grounded = false;
+        tide.stats.combos++; lumen.stats.combos++;
+        say(s, 'Geyser launch!', "Tide: 'Up you go, Lumen! Ring the Bell-Tower switch!'", 'tide');
       } else {
-        say(s, 'Geyser rung!', "Tide: 'Stand on the far end of the plank, Lumen!'");
+        say(s, 'Geyser rung!', "Tide: 'Stand on the far end of the seesaw, Lumen!'", 'tide');
       }
     }
   }
 
   // 2. Ring charged Solar Locks open!
   for (const l of level.latches) {
-    if (l.pinned && !l.locked && Math.hypot(l.x - patch.x, l.z - patch.z) < 3.4) {
+    if (l.pinned && !l.locked && Math.hypot(l.x - tide.x, l.z - tide.z) < 3.8) {
       l.locked = true;
       level.goal.unlocked = true;
-      patch.stats.combos++; stitch.stats.combos++;
+      tide.stats.combos++; lumen.stats.combos++;
       for (const n of s.nails) if (n.targetId === l.id) n.driven = true;
-      say(s, 'Star-Shard recovered!', "Tide: 'Sea-gate is open! Let's climb higher!'");
+      say(s, 'Star-Shard recovered!', "Tide: 'Gate unlocked! Both of us into the portal!'", 'tide');
     }
   }
 
-  // 3. Shatter Storm-Ice crystal!
+  // 3. Shatter Storm-Salt / Storm-Ice crystals!
   for (const c of level.crates) {
-    if (!c.broken && Math.hypot(c.x - patch.x, c.z - patch.z) < 2.6 && Math.abs(c.y - patch.y) < 2.2) {
+    if (!c.broken && Math.hypot(c.x - tide.x, c.z - tide.z) < 3.0 && Math.abs(c.y - tide.y) < 2.4) {
       c.broken = true;
-      const plat = level.platforms.find((pl) => pl.id === c.opens);
-      if (plat) plat.active = true;
-      patch.stats.combos++;
-      say(s, 'Storm-Ice shattered!', "Tide: 'Shard freed! The crystal bridge is active!'");
+      if (c.opens) {
+        const plat = level.platforms.find((pl) => pl.id === c.opens);
+        if (plat) plat.active = true;
+        say(s, 'Storm-Ice shattered!', "Tide: 'Crystal bridge restored — onward to the relay!'", 'tide');
+      } else {
+        say(s, 'Salt Crystal shattered!', "Tide: 'My Tidal Bell smashed right through it! Let's try that seesaw!'", 'tide');
+      }
+      tide.stats.combos++;
+      s.sparks.push({ x: c.x, y: c.y, z: c.z, color: '#9cf6ff', ttl: 0.6 });
     }
   }
 
   // 4. Douse blinded Tempest-9 Thunder Core!
   const b = level.boss;
-  if (b && b.state === 'jammed' && Math.hypot(b.x - patch.x, b.z - patch.z) < 3.4 && patch.y > 0.7) {
+  if (b && b.state === 'jammed' && Math.hypot(b.x - tide.x, b.z - tide.z) < 3.8 && tide.y > 0.65) {
     b.hp = Math.max(0, b.hp - 1);
-    patch.stats.combos++; stitch.stats.combos++;
+    tide.stats.combos++; lumen.stats.combos++;
     s.nails = s.nails.filter((n) => n.targetId !== 'boss-latch');
-    s.sparks.push({ x: b.x, y: b.coreY, z: b.z, color: '#ff4da6', ttl: 0.75 });
-    patch.vy = 8.5; patch.vz = 5.0;
+    s.sparks.push({ x: b.x, y: b.coreY, z: b.z, color: '#ff4da6', ttl: 0.8 });
+    tide.vy = 8.8; tide.vz = 5.2;
     if (b.hp <= 0) {
       b.state = 'defeated';
       b.suctionActive = false;
+      b.hazards = [];
       level.goal.unlocked = true;
       s.phase = 'victory';
       s.phaseTime = 0;
-      say(s, 'Lighthouse Beacon Restored!', "Lumen & Tide: 'Tempest-9 is calmed — the harbor ships are safe!'");
+      say(s, 'Lighthouse Beacon Restored!', "Lumen & Tide: 'Tempest-9 is calmed — the Starlight Beacon shines again!'", 'lumen');
     } else {
       b.state = 'hurt';
-      b.stateTimer = 1.8;
-      say(s, `Thunder Core struck! (${b.hp} left)`, `Tide: 'Splashdown! ${b.hp} more wave${b.hp > 1 ? 's' : ''} to calm the storm!'`);
+      b.stateTimer = 1.9;
+      say(s, `Thunder Core struck! (${b.hp} left)`, `Tide: 'Splashdown! ${b.hp} more wave${b.hp > 1 ? 's' : ''} to calm the storm!'`, 'tide');
     }
   }
 }
@@ -316,10 +425,14 @@ function botAI(s, p) {
   let wantJump = false, wantPower = false;
 
   if (s.chapter === 1) {
-    const b1 = level.platforms.find((pl) => pl.id === 'bridge1');
-    if (b1 && !b1.active) {
-      const targetPlate = level.plates[p.role === 'stitch' ? 0 : 1];
-      gx = targetPlate.x; gz = targetPlate.z;
+    const sun = level.crystals[0];
+    const salt = level.crates[0];
+    if (sun && !sun.charged) {
+      if (p.role === 'stitch') { gx = sun.x - 1.5; gz = sun.z; if (Math.hypot(p.x - sun.x, p.z - sun.z) < 6.5) wantPower = true; }
+      else { gx = -8.5; gz = 1.4; }
+    } else if (salt && !salt.broken) {
+      if (p.role === 'patch') { gx = salt.x - 1.2; gz = salt.z; if (Math.hypot(p.x - salt.x, p.z - salt.z) < 2.6) wantPower = true; }
+      else { gx = -0.5; gz = -1.2; }
     } else if (!level.switches[0].triggered) {
       const sw = level.seesaws[0];
       if (p.role === 'stitch') {
@@ -327,34 +440,35 @@ function botAI(s, p) {
         else { gx = sw.x + 1.4; gz = sw.z; }
       } else {
         gx = sw.x - 1.4; gz = sw.z;
-        if (Math.abs(other.x - (sw.x + 1.4)) < 2.3 && Math.abs(p.x - gx) < 1.3) wantPower = true;
+        if (Math.abs(other.x - (sw.x + 1.4)) < 2.4 && Math.abs(p.x - gx) < 1.5) wantPower = true;
       }
     } else if (!level.latches[0].locked) {
       const l = level.latches[0];
       gx = l.x - 1.8; gz = l.z;
-      if (p.role === 'stitch' && !l.pinned && Math.abs(p.x - l.x) < 5.5) wantPower = true;
-      if (p.role === 'patch' && l.pinned && Math.abs(p.x - l.x) < 2.8) wantPower = true;
+      if (p.role === 'stitch' && !l.pinned && Math.abs(p.x - l.x) < 6.0) wantPower = true;
+      if (p.role === 'patch' && l.pinned && Math.abs(p.x - l.x) < 3.0) wantPower = true;
     } else {
       gx = level.goal.x; gz = level.goal.z;
     }
   } else if (s.chapter === 2) {
     const jar = level.crates[0];
+    const pegNails = s.nails.filter((n) => n.targetId?.startsWith('peg-'));
     if (jar && !jar.broken) {
       if (p.role === 'stitch') {
-        gx = 1.4; gz = -1.5;
-        if (s.nails.length < 2 && Math.abs(p.x - gx) < 2.2) wantPower = true;
-      } else if (s.nails.length >= 2) {
-        if (p.y < 1.5) { gx = s.nails[0].x; gz = s.nails[0].z; wantJump = Math.abs(p.x - gx) < 1.5; }
-        else if (p.y < 3.0) { gx = s.nails[1].x; gz = s.nails[1].z; wantJump = true; }
-        else { gx = jar.x - 0.8; gz = jar.z; if (Math.hypot(p.x - jar.x, p.z - jar.z) < 2.0) wantPower = true; }
+        gx = 1.4; gz = -1.4;
+        if (pegNails.length < 2 && Math.abs(p.x - gx) < 2.4) wantPower = true;
+      } else if (pegNails.length >= 2) {
+        if (p.y < 1.5) { gx = pegNails[0].x; gz = pegNails[0].z; wantJump = Math.abs(p.x - gx) < 1.6; }
+        else if (p.y < 3.0) { gx = pegNails[1].x; gz = pegNails[1].z; wantJump = true; }
+        else { gx = jar.x - 0.8; gz = jar.z; if (Math.hypot(p.x - jar.x, p.z - jar.z) < 2.2) wantPower = true; }
       }
     } else if (!level.latches[0].locked) {
       const l = level.latches[0];
-      if (p.x < 11.5) { gx = level.springs[0].x; gz = level.springs[0].z; }
+      if (p.x < 9.0 && p.y < 2.0) { gx = level.springs[0].x; gz = level.springs[0].z; }
       else {
         gx = l.x - 1.6; gz = l.z;
-        if (p.role === 'stitch' && !l.pinned && Math.abs(p.x - l.x) < 5.5) wantPower = true;
-        if (p.role === 'patch' && l.pinned && Math.abs(p.x - l.x) < 2.8) wantPower = true;
+        if (p.role === 'stitch' && !l.pinned && Math.abs(p.x - l.x) < 6.0) wantPower = true;
+        if (p.role === 'patch' && l.pinned && Math.abs(p.x - l.x) < 3.0) wantPower = true;
       }
     } else {
       gx = level.goal.x; gz = level.goal.z;
@@ -363,11 +477,11 @@ function botAI(s, p) {
     const b = level.boss;
     if (p.role === 'stitch') {
       gx = -3.8; gz = 2.4;
-      if (b.state === 'sweep' && Math.hypot(p.x - b.latchX, p.z - b.latchZ) < 8.5) wantPower = true;
+      if (b.state === 'sweep' && Math.hypot(p.x - b.latchX, p.z - b.latchZ) < 9.0) wantPower = true;
     } else {
       if (b.state === 'jammed') {
         gx = b.x; gz = b.z + 1.4;
-        if (Math.hypot(p.x - b.x, p.z - b.z) < 3.0) {
+        if (Math.hypot(p.x - b.x, p.z - b.z) < 3.2) {
           if (p.y < 1.0) wantJump = true;
           else wantPower = true;
         }
@@ -381,7 +495,7 @@ function botAI(s, p) {
   return {
     x: d > 0.35 ? clamp(dx / Math.max(1, d), -1, 1) : 0,
     z: d > 0.35 ? clamp(dz / Math.max(1, d), -1, 1) : 0,
-    jump: wantJump || (d > 1.2 && Math.abs(dx) > 0.5 && p.vx === 0 && p.grounded),
+    jump: wantJump || (d > 1.2 && Math.abs(dx) > 0.5 && Math.abs(p.vx) < 0.05 && p.grounded),
     power: wantPower,
     alt: false,
   };
@@ -393,10 +507,9 @@ function activeColliders(s) {
     if (pl.active === false) continue;
     boxes.push({ x: pl.x, y: pl.y, z: pl.z, w: pl.w, h: pl.h, d: pl.d });
   }
-  // Pinned nails on the pegboard act as solid stepping ledges!
   for (const n of s.nails) {
     if (n.pinned && n.targetId?.startsWith('peg-')) {
-      boxes.push({ x: n.x, y: n.y - 0.12, z: n.z, w: 1.65, h: 0.24, d: 1.4 });
+      boxes.push({ x: n.x, y: n.y - 0.12, z: n.z, w: 1.75, h: 0.24, d: 1.45 });
     }
   }
   return boxes;
@@ -406,12 +519,12 @@ export function step(s, dt = 1 / 60) {
   if (s.paused) return;
   dt = clamp(dt, 0, 1 / 30);
   s.time += dt;
-  if (s.phase === 'loading') return;
 
   // Decay visual FX
-  for (const arr of [s.pings, s.sparks]) {
+  for (const arr of [s.beams, s.waves, s.pings, s.sparks]) {
     for (let i = arr.length - 1; i >= 0; i--) {
       arr[i].ttl -= dt;
+      if (arr[i].maxR) arr[i].r = arr[i].maxR * (1 - Math.max(0, arr[i].ttl) / 0.42);
       if (arr[i].ttl <= 0) arr.splice(i, 1);
     }
   }
@@ -429,16 +542,9 @@ export function step(s, dt = 1 / 60) {
   const level = s.level;
   const boxes = activeColliders(s);
 
-  // Update latches & seesaws
-  for (const l of level.latches) {
-    if (!l.pinned && !l.locked) l.phase += dt * 2.2;
-  }
-  for (const sw of level.seesaws) {
-    sw.cooldown = Math.max(0, sw.cooldown - dt);
-    sw.tilt *= Math.exp(-6 * dt);
-  }
+  for (const l of level.latches) if (!l.pinned && !l.locked) l.phase += dt * 2.2;
+  for (const sw of level.seesaws) { sw.cooldown = Math.max(0, sw.cooldown - dt); sw.tilt *= Math.exp(-6 * dt); }
 
-  // Update players
   for (const p of s.players) {
     const inp = p.bot ? botAI(s, p) : (s.time - p.lastInput > 0.7 ? cleanInput() : p.input);
     p.powerCd = Math.max(0, p.powerCd - dt);
@@ -447,53 +553,54 @@ export function step(s, dt = 1 / 60) {
     p.jumpBuf = Math.max(0, p.jumpBuf - dt);
     if (p.bot && inp.jump && !p.prev.jump) p.jumpBuf = 0.14;
 
-    const rate = 1 - Math.exp(-16 * dt);
+    const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
     p.vx += (inp.x * MOVE_SPEED - p.vx) * rate;
     p.vz += (inp.z * MOVE_SPEED - p.vz) * rate;
     if (Math.hypot(inp.x, inp.z) > 0.15) p.facing = Math.atan2(inp.z, inp.x);
 
-    // Vacuum Boss gentle suction pull
+    // Boss gale pull
     const b = level.boss;
     if (b && b.suctionActive && b.state === 'sweep') {
       const dx = b.x - p.x, dz = b.z - p.z, dist = Math.hypot(dx, dz);
       if (dist > 1.6 && dist < 11) {
-        const pull = (1.6 + (3 - b.hp) * 0.65) * dt;
-        p.vx += (dx / dist) * pull * 2.4;
-        p.vz += (dz / dist) * pull * 2.4;
+        const pull = (1.4 + (3 - b.hp) * 0.55) * dt;
+        p.vx += (dx / dist) * pull * 2.2;
+        p.vz += (dz / dist) * pull * 2.2;
       }
     }
 
-    // Jump & double jump
     if (p.jumpBuf > 0 && (p.coyote > 0 || p.canDoubleJump)) {
       if (p.coyote <= 0) p.canDoubleJump = false;
-      p.vy = JUMP_SPEED;
-      p.grounded = false;
-      p.coyote = 0;
-      p.jumpBuf = 0;
+      p.vy = JUMP_SPEED; p.grounded = false; p.coyote = 0; p.jumpBuf = 0;
     }
 
-    // Power & Alt actions
     if (inp.power && !p.prev.power) {
-      if (p.role === 'stitch') fireNail(s, p);
-      else hammerSmash(s, p);
+      if (p.role === 'stitch') fireSunBeam(s, p);
+      else ringTidalWave(s, p);
     }
     if (inp.alt && !p.prev.alt) {
       if (p.role === 'stitch') {
         s.nails = [];
-        say(s, 'Prisms recalled!', "Lumen: 'Light-Prisms returned!'");
+        say(s, 'Prisms recalled!', "Lumen: 'Light-Prisms returned!'", 'lumen');
       } else {
         s.pings.push({ x: p.x, y: p.y + 1.3, z: p.z, color: p.color, ttl: 1.8 });
-        say(s, `${p.name}: Over here!`);
+        say(s, `${p.name}: Over here!`, null, 'tide');
       }
     }
 
-    // Integrate + resolve vertical landing on platforms
     const prevY = p.y;
     p.x += p.vx * dt;
     p.z = clamp(p.z + p.vz * dt, -5.2, 5.2);
     p.vy -= GRAVITY * dt;
     p.y += p.vy * dt;
     p.grounded = false;
+
+    // Solid Storm-Salt barrier in Ch. 1 spans the pier until Tide shatters it!
+    for (const c of level.crates) {
+      if (!c.broken && c.id === 'saltTut' && Math.abs(p.x - c.x) < 1.1 && p.y < 4.8) {
+        if (p.x < c.x) p.x = c.x - 1.1;
+      }
+    }
 
     for (const box of boxes) {
       const top = box.y + box.h / 2;
@@ -504,80 +611,76 @@ export function step(s, dt = 1 / 60) {
       }
     }
 
-    // Spring pads!
     for (const sp of level.springs) {
       if (Math.hypot(p.x - sp.x, p.z - sp.z) < sp.r && Math.abs(p.y - sp.y) < 0.85 && p.vy <= 1) {
-        p.vy = sp.power || SPRING_SPEED;
-        p.grounded = false;
-        p.canDoubleJump = true;
-        s.sparks.push({ x: sp.x, y: sp.y + 0.3, z: sp.z, color: '#a8ff8e', ttl: 0.4 });
+        p.vy = sp.power || SPRING_SPEED; p.grounded = false; p.canDoubleJump = true;
+        s.fx.spring++;
+        s.sparks.push({ x: sp.x, y: sp.y + 0.3, z: sp.z, color: '#68f0ff', ttl: 0.45 });
       }
     }
 
-    // Rope/floor switches
     for (const sw of level.switches) {
       if (!sw.triggered && Math.hypot(p.x - sw.x, p.z - sw.z) < sw.r && Math.abs(p.y - sw.y) < 1.2) {
         sw.triggered = true;
         const plat = level.platforms.find((pl) => pl.id === sw.opens);
         if (plat) plat.active = true;
-        say(s, 'Walkway lowered!', "Lumen: 'The tower walkway is down — come on up, Tide!'");
+        say(s, 'Walkway lowered!', "Lumen: 'Tower walkway is down — let's unlock the Solar Sea-Gate!'", 'lumen');
       }
     }
 
-    // Update checkpoint as team progresses
-    if (p.grounded && p.x > level.checkpoint.x + 6) {
-      level.checkpoint = { x: p.x, y: p.y + 0.5 };
+    if (p.grounded && p.y < 1.5 && p.x > level.checkpoint.x + 6) {
+      level.checkpoint = { x: p.x, y: p.y + 0.5, z: clamp(p.z, -1.8, 1.8) };
     }
 
-    // Fall recovery
     if (p.y < -5.5) {
       p.stats.falls++;
-      p.x = level.checkpoint.x;
-      p.y = level.checkpoint.y + 1.0;
-      p.z = p.role === 'stitch' ? -1.0 : 1.0;
+      p.x = level.checkpoint.x; p.y = level.checkpoint.y + 1.0;
+      p.z = clamp((level.checkpoint.z || 0) + (p.role === 'stitch' ? -0.9 : 0.9), -2.4, 2.4);
       p.vx = p.vy = p.vz = 0;
     }
     p.prev = { ...inp };
   }
 
-  // Dual Pressure Plates (Chapter 1)
-  if (level.plates.length) {
-    for (const pl of level.plates) {
-      pl.pressed = s.players.some((p) => Math.hypot(p.x - pl.x, p.z - pl.z) < pl.r && Math.abs(p.y - pl.y) < 0.7);
-    }
-    if (level.plates.every((pl) => pl.pressed)) {
-      const bridge = level.platforms.find((pl) => pl.id === level.plates[0].group);
-      if (bridge && !bridge.active) {
-        bridge.active = true;
-        s.players[0].stats.combos++; s.players[1].stats.combos++;
-        say(s, 'Pier raised!', "Tide: 'Great teamwork! Now hop onto the Geyser Seesaw!'");
-      }
-    }
-  }
-
-  // Boss AI (Chapter 3)
+  // Boss AI + telegraphed lightning strikes (Ch. 3)
   const b = level.boss;
   if (b && b.state !== 'defeated') {
     if (b.state === 'sweep') {
       b.angle = Math.sin(s.time * (1.2 + (3 - b.hp) * 0.45)) * 0.9;
       b.suctionActive = true;
+      b.strikeTimer -= dt;
+      if (b.strikeTimer <= 0) {
+        b.strikeTimer = Math.max(1.8, 3.4 - (3 - b.hp) * 0.65);
+        const target = s.players[Math.floor(s.time) % 2];
+        b.hazards.push({ x: clamp(target.x, -8, 8), z: clamp(target.z, -1, 4.5), r: 1.5, ttl: 1.35, struck: false });
+      }
     } else {
       b.stateTimer -= dt;
       if (b.stateTimer <= 0) {
-        b.state = 'sweep';
-        b.suctionActive = true;
+        b.state = 'sweep'; b.suctionActive = true;
         s.nails = s.nails.filter((n) => n.targetId !== 'boss-latch');
       }
     }
+    for (let i = b.hazards.length - 1; i >= 0; i--) {
+      const h = b.hazards[i];
+      h.ttl -= dt;
+      if (h.ttl <= 0.25 && !h.struck) {
+        h.struck = true;
+        s.sparks.push({ x: h.x, y: 0.4, z: h.z, color: '#68e8ff', ttl: 0.4 });
+        for (const p of s.players) {
+          if (Math.hypot(p.x - h.x, p.z - h.z) < h.r && p.y < 1.2) {
+            p.vy = 6.5; p.vz = 4.5; // gentle knockback, never frustrating instant death
+          }
+        }
+      }
+      if (h.ttl <= 0) b.hazards.splice(i, 1);
+    }
   }
 
-  // Chapter goal check (Chapters 1 & 2)
   if (s.chapter < 3 && level.goal.unlocked) {
-    const bothAtGoal = s.players.every((p) => Math.hypot(p.x - level.goal.x, p.z - level.goal.z) < level.goal.r + 1.4);
+    const bothAtGoal = s.players.every((p) => Math.hypot(p.x - level.goal.x, p.z - level.goal.z) < level.goal.r + 1.5);
     if (bothAtGoal) {
-      s.phase = 'chapterClear';
-      s.phaseTime = 2.6;
-      say(s, `Chapter ${s.chapter} Complete!`, "Lumen & Tide: 'Star-Shard secured! Higher up the lighthouse!'");
+      s.phase = 'chapterClear'; s.phaseTime = 2.6;
+      say(s, `Chapter ${s.chapter} Complete!`, "Lumen & Tide: 'Star-Shard secured! Higher up the lighthouse!'", 'lumen');
     }
   }
 }
@@ -591,26 +694,73 @@ export function snapshot(s) {
     chapter: s.chapter,
     chapterTitle: s.chapterTitle,
     story: s.story,
+    speaker: s.speaker,
     event: s.event,
     call: s.call,
+    objective: currentObjective(s),
     players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, stats }) => ({
       id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, stats: { ...stats },
     })),
     level: {
       platforms: s.level.platforms.map((p) => ({ ...p })),
+      crystals: (s.level.crystals || []).map((p) => ({ ...p })),
       plates: s.level.plates.map((p) => ({ ...p })),
       seesaws: s.level.seesaws.map((p) => ({ ...p })),
       switches: s.level.switches.map((p) => ({ ...p })),
       latches: s.level.latches.map((p) => ({ ...p })),
       springs: s.level.springs.map((p) => ({ ...p })),
       crates: s.level.crates.map((p) => ({ ...p })),
+      pegSockets: (s.level.pegSockets || []).map((p) => ({ ...p })),
       pegWall: s.level.pegWall ? { ...s.level.pegWall } : null,
       goal: { ...s.level.goal },
-      boss: s.level.boss ? { ...s.level.boss } : null,
+      boss: s.level.boss ? { ...s.level.boss, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
     },
     nails: s.nails.map((n) => ({ ...n })),
+    beams: s.beams.map((b) => ({ ...b })),
+    waves: s.waves.map((w) => ({ ...w })),
     pings: s.pings.map((p) => ({ ...p })),
     sparks: s.sparks.map((p) => ({ ...p })),
+    fx: { ...s.fx },
+  };
+}
+
+// Compact 30 Hz wire frame: omits static geometry so TV frames are ~70% smaller & faster!
+export function compactFrame(s) {
+  const r = (v) => Math.round(v * 100) / 100;
+  return {
+    kind: 'coop',
+    compact: true,
+    phase: s.phase,
+    paused: !!s.paused,
+    chapter: s.chapter,
+    event: s.event,
+    call: s.call,
+    story: s.story,
+    speaker: s.speaker,
+    objective: currentObjective(s),
+    players: s.players.map((p) => ({
+      id: p.id, role: p.role, bot: p.bot,
+      x: r(p.x), y: r(p.y), z: r(p.z), vx: r(p.vx), vy: r(p.vy), vz: r(p.vz),
+      facing: r(p.facing), grounded: p.grounded, powerAnim: r(p.powerAnim),
+    })),
+    activePlats: s.level.platforms.filter((p) => p.active !== false).map((p) => p.id),
+    crystals: (s.level.crystals || []).map((c) => c.charged),
+    seesaws: s.level.seesaws.map((sw) => r(sw.tilt)),
+    switches: s.level.switches.map((sw) => sw.triggered),
+    latches: s.level.latches.map((l) => [l.pinned, l.locked, r(l.phase)]),
+    crates: s.level.crates.map((c) => c.broken),
+    goalOpen: s.level.goal.unlocked,
+    boss: s.level.boss ? {
+      hp: s.level.boss.hp, maxHp: s.level.boss.maxHp, angle: r(s.level.boss.angle),
+      state: s.level.boss.state, suctionActive: s.level.boss.suctionActive,
+      hazards: s.level.boss.hazards.map((h) => ({ x: r(h.x), z: r(h.z), r: h.r, ttl: r(h.ttl), struck: h.struck })),
+    } : null,
+    nails: s.nails.map((n) => ({ id: n.id, x: r(n.x), y: r(n.y), z: r(n.z) })),
+    beams: s.beams.map((b) => ({ x0: r(b.x0), y0: r(b.y0), z0: r(b.z0), x1: r(b.x1), y1: r(b.y1), z1: r(b.z1), ttl: r(b.ttl) })),
+    waves: s.waves.map((w) => ({ x: r(w.x), y: r(w.y), z: r(w.z), r: r(w.r), ttl: r(w.ttl) })),
+    pings: s.pings.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
+    sparks: s.sparks.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
+    fx: { ...s.fx },
   };
 }
 

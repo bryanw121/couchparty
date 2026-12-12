@@ -16,8 +16,15 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 #bossBar span{display:block;font-size:12px;font-weight:900;letter-spacing:1.4px;color:#ffb4a8;margin-bottom:5px}
 #bossBar .track{height:12px;background:#2a303c;border-radius:999px;overflow:hidden}
 #bossBar .fill{height:100%;background:linear-gradient(90deg,#ff3d3d,#ff9f43);transition:width .25s}
-#call{position:absolute;top:20%;left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:14px;background:#162434e8;border-bottom:3px solid #ffd36b;font-weight:900;font-size:clamp(14px,2.2vw,24px);pointer-events:none;z-index:3;white-space:nowrap}
-#story{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);max-width:min(760px,92%);background:#14202ee8;border:1px solid #ffd88a44;border-radius:18px;padding:10px 18px;font-size:clamp(12px,1.6vw,17px);line-height:1.45;text-align:center;color:#fff6e2;z-index:3;pointer-events:none;box-shadow:0 10px 28px #0006}
+#objPill{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#132336ee;border:2px solid #ffd86b;color:#fff7d6;font-weight:950;font-size:clamp(12px,1.8vw,18px);letter-spacing:.7px;z-index:4;pointer-events:none;box-shadow:0 6px 20px #0006;white-space:nowrap}
+#objPill.tide{border-color:#54e6ff;color:#dffbff}
+#objPill.both{border-color:#68ffcf;color:#e0fff5}
+#objPill[hidden]{display:none}
+#call{position:absolute;top:132px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:14px;background:#162434e8;border-bottom:3px solid #ffd36b;font-weight:900;font-size:clamp(13px,2vw,20px);pointer-events:none;z-index:3;white-space:nowrap}
+#story{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);max-width:min(780px,92%);background:#132030ee;border:1px solid #ffd88a55;border-radius:18px;padding:10px 18px;font-size:clamp(12px,1.5vw,16px);line-height:1.45;display:flex;align-items:center;gap:10px;color:#fff6e2;z-index:3;pointer-events:none;box-shadow:0 10px 28px #0006}
+#speakerTag{padding:3px 9px;border-radius:8px;font-size:11px;font-weight:950;letter-spacing:.8px;background:#f5b841;color:#1b1a10;flex-shrink:0}
+#speakerTag.tide{background:#3cd6ea;color:#0e222b}
+#speakerTag.boss{background:#ff466e;color:#fff}
 #help{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);width:min(480px,92%);background:#162535f5;border:1px solid #ffd88a44;border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:12px;z-index:6;box-shadow:0 20px 60px #0008}
 #help strong{font-size:24px;color:#ffe6a8}
 #help span{font-size:14px;line-height:1.5;color:#d6e4ee}
@@ -36,10 +43,10 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-left:8px;align-content:center}
 .actions button{border-radius:22px;min-height:70px;border:2px solid #ffffff40;box-shadow:0 4px 0 #0c1824;font-size:15px;letter-spacing:.8px}
 .actions #jump{background:#7be3b5;color:#102b24;grid-column:span 2}
-.actions #power{background:#52d6e8;color:#0e2630}
-.actions #power.patch{background:#ffb84d;color:#2b1908}
+.actions #power{background:#ffb84d;color:#2b1908}
+.actions #power.patch{background:#52d6e8;color:#0e2630}
 .actions #alt{background:#7d91d0;color:#101c30}
-.controller #world,.controller #hud,.controller #bossBar,.controller #call,.controller #story,.controller #help{display:none}
+.controller #world,.controller #hud,.controller #bossBar,.controller #objPill,.controller #call,.controller #story,.controller #help{display:none}
 .controller #controls{display:flex;flex:1;flex-direction:column}
 .solo #controls{display:flex;flex-direction:column;height:36%;min-height:220px}
 .solo #world{bottom:max(36%,220px)}

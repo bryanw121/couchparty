@@ -21,6 +21,7 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
   }
   const emit = (explicitReset = false) => { if (!stopped) send(explicitReset ? { ...packet(), reset: true } : packet()); };
 
+  let lastMoveEmit = 0;
   function bind(el, down, move, up) {
     let owner = null, captured = false;
     function release() {
@@ -33,12 +34,16 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
       if (owner !== null || !playing || el.disabled) return;
       e.preventDefault(); owner = e.pointerId;
       try { el.setPointerCapture(owner); captured = true; } catch {}
-      down(e); emit();
+      down(e); lastMoveEmit = performance.now(); emit();
     });
     listen(el, 'pointermove', (e) => {
       if (e.pointerId !== owner) return;
       if (e.pointerType === 'mouse' && e.buttons === 0) { if (release()) emit(); return; }
-      if (move) { e.preventDefault(); move(e); emit(); }
+      if (move) {
+        e.preventDefault(); move(e);
+        const now = performance.now();
+        if (now - lastMoveEmit >= 33) { lastMoveEmit = now; emit(); }
+      }
     });
     const end = (e) => { if (e.pointerId === owner && release()) emit(); };
     for (const n of ['pointerup', 'pointercancel']) listen(window, n, end, true);
@@ -111,7 +116,7 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
       $('controls').classList.toggle('spectator', !playing);
       const isLumen = role === 'stitch';
       $('identity').textContent = p ? (isLumen ? `${p.name} · LUMEN (SUN-BEAM)` : `${p.name} · TIDE (TIDAL BELL)`) : 'SPECTATING · 2 PLAYERS MAX';
-      $('roleHint').textContent = isLumen ? 'PLANT LIGHT-PRISMS & BLIND TEMPEST-9' : 'RING WAVE GEYSERS, SHATTER ICE & DOUSE CORE';
+      $('roleHint').textContent = isLumen ? 'CHARGE CRYSTALS, PLANT PRISMS & BLIND BOSS' : 'SMASH SALT/ICE, LAUNCH SEESAW & DOUSE CORE';
       $('power').textContent = isLumen ? 'BEAM' : 'WAVE';
       $('power').classList.toggle('patch', !isLumen);
       $('alt').textContent = isLumen ? 'RECALL' : 'PING';
@@ -133,6 +138,6 @@ export function startController() {
     if (e.data?.t === 'coop:state') { last = performance.now(); controls.update(e.data.g, e.data.you); }
     if (e.data?.t === 'coop:reset') controls.reset(true);
   });
-  setInterval(() => { if (performance.now() - last > 1500) controls.reset(true); }, 500);
+  setInterval(() => { if (performance.now() - last > 4000) controls.reset(true); }, 500);
   parent.postMessage({ t: 'coop:ready' }, location.origin);
 }

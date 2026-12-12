@@ -403,7 +403,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
       else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
-      else if(m.t==='coop:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='coop'){S.g=m.g;renderCoop(m.g);}
+      else if(m.t==='coop:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='coop'){if(!m.g.compact)S.g=m.g;renderCoop(m.g);}
       else if (m.t === 'fx' && FX[m.n]) FX[m.n]();
       else if (m.t === 'kin' && KART.engine) {if(kartDirect)kartDirect.server(m);else KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });}
     };
@@ -448,13 +448,13 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function renderCoopSetup(s){
     show('coopSetup');
     var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
-    var names={1:'Foggy Pier',2:'Crystal Spiral',3:'Storm Crown'};
+    var names={1:'Awakening at the Pier',2:'Crystal Spiral',3:'Storm Crown'};
     $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+ch+' · '+(names[ch]||'')+'</b></div><div><small>SPIRITS</small><b>Lumen &amp; Tide</b></div><div><small>POWERS</small><b>Sun-Beam &amp; Bell</b></div>';
     $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined · First 2 play · AI partner fills empty slot';
   }
   function renderCoop(g){
     show('coop');
-    if(!coopFrame){coopFrame=document.createElement('iframe');coopFrame.title='Stitch and Patch 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
+    if(!coopFrame){coopFrame=document.createElement('iframe');coopFrame.title='Lumen and Tide 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
     coopFrame.contentWindow.postMessage({t:'coop:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopCoop(){if(coopFrame){coopFrame.remove();coopFrame=null;}}
