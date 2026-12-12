@@ -261,6 +261,7 @@ function connect() {
       try{render(m.s, m.you);clearJoinWait();}catch{joinFailure('Connected to the room, but the lobby could not open. Reload this page and try again.');}
     }
     else if(m.t==='volley:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='volley'){S.g=m.g;renderVolley();}
+    else if(m.t==='coop:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='coop'){S.g=m.g;renderCoop();}
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);
     else if (m.t === 'fx' && joined) {
