@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAdventure, setInput, step, snapshot } from '../src/games/coop-sim.js';
 import { installControls } from './coop-controls.js';
+import { createCoopAudio } from './coop-audio.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -12,28 +13,17 @@ document.body.className = embedded ? 'tv' : 'solo';
 const ref = (window.__COOP_REF__ || '').trim();
 const assetUrl = (name) => `/game-assets/public/coop-assets/${name}${/^[0-9a-f]{7,40}$/.test(ref) ? `?ref=${ref}` : ''}`;
 
-// Synthesized workshop SFX (Web Audio, muted until gesture)
-let audioCtx = null, soundOn = false;
+// Lush synthesized Lighthouse music + co-op SFX (zero extra downloads)
+const audio = createCoopAudio();
 function unlockAudio() {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    soundOn = true;
+  if (audio.unlock()) {
     const btn = $('sound'); if (btn) { btn.textContent = 'Sound on'; btn.setAttribute('aria-pressed', 'true'); }
-  } catch {}
+  }
 }
-function beep(freq, dur = 0.12, type = 'triangle', vol = 0.14) {
-  if (!soundOn || !audioCtx || audioCtx.state !== 'running') return;
-  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  o.frequency.exponentialRampToValueAtTime(freq * 1.35, audioCtx.currentTime + dur);
-  g.gain.setValueAtTime(vol, audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-  o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
-}
+window.CPCoopSound = unlockAudio;
 $('sound').onclick = () => {
-  if (!soundOn) unlockAudio();
-  else { soundOn = false; $('sound').textContent = 'Sound off'; $('sound').setAttribute('aria-pressed', 'false'); }
+  if (!audio.isEnabled()) unlockAudio();
+  else { audio.setEnabled(false); $('sound').textContent = 'Sound off'; $('sound').setAttribute('aria-pressed', 'false'); }
 };
 
 // Scene & warm sunlit Toy Workshop atmosphere
@@ -140,7 +130,9 @@ bossRoot.add(suctionCone);
 bossRoot.visible = false;
 scene.add(bossRoot);
 
-// Load Blender-authored GLBs asynchronously & swap into live scene cleanly
+// Load Blender-authored GLBs asynchronously & swap into live scene cleanly.
+// Lazy-load tempest-boss.glb only when entering Chapter 3 to keep initial load fast!
+let bossGlbRequested = false;
 function loadGlb(name, onLoaded) {
   loader.load(assetUrl(name), (gltf) => {
     const root = gltf.scene;
@@ -151,8 +143,19 @@ function loadGlb(name, onLoaded) {
 }
 loadGlb('lumen-sprite.glb', (root) => { playerGroups[0].clear(); playerGroups[0].add(root.clone()); });
 loadGlb('tide-sprite.glb', (root) => { playerGroups[1].clear(); playerGroups[1].add(root.clone()); });
-loadGlb('tempest-boss.glb', (root) => { bossModelSlot.clear(); bossModelSlot.add(root.clone()); });
-loadGlb('prism-prop.glb', () => {});
+loadGlb('prism-prop.glb', (root) => { for (const slot of prismPool) { slot.clear(); slot.add(root.clone()); } });
+function ensureBossGlb() {
+  if (bossGlbRequested) return;
+  bossGlbRequested = true;
+  loadGlb('tempest-boss.glb', (root) => { bossModelSlot.clear(); bossModelSlot.add(root.clone()); });
+}
+
+// Pre-allocated FX pools (zero per-frame geometry/material allocation!)
+const prismPool = [0, 1].map(() => { const g = new THREE.Group(); g.add(fallbackNail()); g.visible = false; scene.add(g); return g; });
+const sparkGeo = new THREE.SphereGeometry(0.28, 10, 8);
+const sparkPool = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#ffd36b' })); m.visible = false; scene.add(m); return m; });
+const pingGeo = new THREE.TorusGeometry(0.45, 0.06, 8, 16);
+const pingPool = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(pingGeo, new THREE.MeshBasicMaterial({ color: '#2cc4d6' })); m.rotation.x = Math.PI / 2; m.visible = false; scene.add(m); return m; });
 
 // Dynamic chapter geometry container
 const levelGroup = new THREE.Group();
@@ -247,7 +250,7 @@ if (!embedded) {
       for (const b of document.querySelectorAll('[data-ch]')) b.classList.toggle('on', b === btn);
     };
   }
-  $('begin').onclick = () => {
+  const startAdventure = () => {
     unlockAudio();
     adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter);
     activeRole = 0;
@@ -256,6 +259,9 @@ if (!embedded) {
     started = true;
     $('help').style.display = 'none';
   };
+  $('begin').textContent = 'Start Adventure';
+  $('begin').onclick = startAdventure;
+  if (window.__COOP_AUTOSTART__) { window.__COOP_AUTOSTART__ = false; startAdventure(); }
   $('swap').onclick = () => {
     activeRole = 1 - activeRole;
     for (let i = 0; i < 2; i++) {
@@ -284,6 +290,7 @@ new ResizeObserver(resize).observe($('world'));
 resize();
 
 let lastFrame = performance.now(), acc = 0;
+const lastJump = [false, false];
 const camPos = new THREE.Vector3(-4, 7, 15), camLook = new THREE.Vector3(0, 1.5, 0);
 
 function tick(now) {
@@ -300,14 +307,25 @@ function tick(now) {
 
   if (state.level && builtChapter !== state.chapter) rebuildLevel(state.level, state.chapter);
 
-  // Sync HUD & SFX
-  $('chapterLabel').textContent = state.chapterTitle || 'Stitch & Patch';
+  // Sync HUD, dynamic music mode & rich co-op SFX
+  $('chapterLabel').textContent = state.chapterTitle || 'Lumen & Tide';
   $('call').textContent = state.call || '';
   $('story').textContent = state.story || '';
+  if (state.chapter === 3) ensureBossGlb();
+  audio.setMode(state.phase === 'victory' ? 'victory' : state.chapter === 3 ? 'boss' : 'explore');
   if (state.event !== lastEvent) {
     lastEvent = state.event;
-    if (/hit|defeated|unlocked|freed/i.test(state.call)) beep(520, 0.18, 'square', 0.15);
-    else beep(360, 0.11, 'triangle', 0.12);
+    const c = state.call || '';
+    if (/restored|victory/i.test(c)) audio.play('victory');
+    else if (/core struck/i.test(c)) audio.play('bossHit');
+    else if (/blinded/i.test(c)) audio.play('blind');
+    else if (/shattered/i.test(c)) audio.play('shatter');
+    else if (/prism|charged/i.test(c)) audio.play('beam');
+    else if (/recalled/i.test(c)) audio.play('recall');
+    else if (/geyser/i.test(c)) audio.play('spring');
+    else if (/raised|lowered|recovered|complete/i.test(c)) audio.play('switch');
+    else if (/over here/i.test(c)) audio.play('ping');
+    else audio.play('wave');
   }
 
   // Sync dynamic platforms, switches, plates, latches, crates, goal
@@ -357,10 +375,12 @@ function tick(now) {
     }
   }
 
-  // Sync Stitch & Patch 3D dolls
+  // Sync Lumen & Tide 3D sprites
   for (let i = 0; i < 2; i++) {
     const p = state.players[i], g = playerGroups[i];
     if (!p) continue;
+    if (p.vy > 7.5 && !lastJump[i]) audio.play('jump');
+    lastJump[i] = p.vy > 7.5;
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = -p.facing + Math.PI / 2;
     const bob = p.grounded && Math.hypot(p.vx, p.vz) > 0.4 ? Math.abs(Math.sin(now * 0.015)) * 0.08 : 0;
@@ -368,21 +388,24 @@ function tick(now) {
     g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : 0;
   }
 
-  // Sync Light-Prisms, sparks & pings
-  fxGroup.clear();
-  for (const n of state.nails || []) {
-    const obj = gltfTemplates['prism-prop.glb'] ? gltfTemplates['prism-prop.glb'].clone() : fallbackNail();
-    obj.position.set(n.x, n.y, n.z);
-    obj.rotation.y = now * 0.0025;
-    fxGroup.add(obj);
+  // Sync pooled Light-Prisms, sparks & pings (zero per-frame allocations!)
+  const nails = state.nails || [];
+  for (let i = 0; i < prismPool.length; i++) {
+    const obj = prismPool[i], n = nails[i];
+    obj.visible = !!n;
+    if (n) { obj.position.set(n.x, n.y, n.z); obj.rotation.y = now * 0.0025; }
   }
-  for (const sp of state.sparks || []) {
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.28 * (sp.ttl / 0.5), 10, 8), new THREE.MeshBasicMaterial({ color: sp.color }));
-    orb.position.set(sp.x, sp.y, sp.z); fxGroup.add(orb);
+  const sparks = state.sparks || [];
+  for (let i = 0; i < sparkPool.length; i++) {
+    const orb = sparkPool[i], sp = sparks[i];
+    orb.visible = !!sp;
+    if (sp) { orb.position.set(sp.x, sp.y, sp.z); orb.scale.setScalar(Math.max(0.1, sp.ttl / 0.5)); orb.material.color.set(sp.color); }
   }
-  for (const pg of state.pings || []) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.06, 8, 18), new THREE.MeshBasicMaterial({ color: pg.color }));
-    ring.rotation.x = Math.PI / 2; ring.position.set(pg.x, pg.y + Math.sin(now * 0.01) * 0.2, pg.z); fxGroup.add(ring);
+  const pings = state.pings || [];
+  for (let i = 0; i < pingPool.length; i++) {
+    const ring = pingPool[i], pg = pings[i];
+    ring.visible = !!pg;
+    if (pg) { ring.position.set(pg.x, pg.y + Math.sin(now * 0.01) * 0.2, pg.z); ring.material.color.set(pg.color); }
   }
 
   // Dynamic shared co-op camera framing both dolls smoothly

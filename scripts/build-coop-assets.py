@@ -40,7 +40,7 @@ def smooth(obj):
         obj.data.polygons.foreach_set('use_smooth', [True] * len(obj.data.polygons))
 
 
-def add_sphere(name, loc, scale, mat, segs=18, rings=12, rot=(0, 0, 0)):
+def add_sphere(name, loc, scale, mat, segs=14, rings=10, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=1.0, location=loc)
     o = bpy.context.active_object
     o.name = name
@@ -51,7 +51,7 @@ def add_sphere(name, loc, scale, mat, segs=18, rings=12, rot=(0, 0, 0)):
     return o
 
 
-def add_cyl(name, loc, r, h, mat, verts=16, rot=(0, 0, 0), scale=(1, 1, 1)):
+def add_cyl(name, loc, r, h, mat, verts=12, rot=(0, 0, 0), scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.name = name
@@ -61,7 +61,7 @@ def add_cyl(name, loc, r, h, mat, verts=16, rot=(0, 0, 0), scale=(1, 1, 1)):
     return o
 
 
-def add_cone(name, loc, r1, r2, h, mat, verts=16, rot=(0, 0, 0)):
+def add_cone(name, loc, r1, r2, h, mat, verts=12, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=h, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.name = name
@@ -70,7 +70,7 @@ def add_cone(name, loc, r1, r2, h, mat, verts=16, rot=(0, 0, 0)):
     return o
 
 
-def add_box(name, loc, size, mat, rot=(0, 0, 0), bevel=0.02):
+def add_box(name, loc, size, mat, rot=(0, 0, 0), bevel=0.015):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.name = name
@@ -79,14 +79,14 @@ def add_box(name, loc, size, mat, rot=(0, 0, 0), bevel=0.02):
     if bevel > 0:
         mod = o.modifiers.new('Bevel', 'BEVEL')
         mod.width = bevel
-        mod.segments = 2
+        mod.segments = 1
         bpy.ops.object.modifier_apply(modifier=mod.name)
     o.data.materials.append(mat)
     smooth(o)
     return o
 
 
-def add_torus(name, loc, major_r, minor_r, mat, rot=(0, 0, 0), major_seg=22, minor_seg=10):
+def add_torus(name, loc, major_r, minor_r, mat, rot=(0, 0, 0), major_seg=14, minor_seg=8):
     bpy.ops.mesh.primitive_torus_add(
         major_radius=major_r, minor_radius=minor_r,
         major_segments=major_seg, minor_segments=minor_seg,

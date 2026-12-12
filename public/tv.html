@@ -455,7 +455,8 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     coopFrame.contentWindow.postMessage({t:'coop:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopCoop(){if(coopFrame){coopFrame.remove();coopFrame=null;}}
-  window.addEventListener('message',function(e){if(e.origin===location.origin&&coopFrame&&e.source===coopFrame.contentWindow&&e.data&&e.data.t==='coop:ready'&&S&&S.g&&S.g.kind==='coop')renderCoop(S.g);});
+  function coopSound(){try{if(coopFrame&&coopFrame.contentWindow.CPCoopSound)coopFrame.contentWindow.CPCoopSound();}catch(e){}}
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&coopFrame&&e.source===coopFrame.contentWindow&&e.data&&e.data.t==='coop:ready'&&S&&S.g&&S.g.kind==='coop'){renderCoop(S.g);if(AC&&AC.state==='running')coopSound();}});
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data?.t==='volley:audio')music(e.data.enabled===true);});
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);if(AC&&AC.state==='running')volleySound();gameMsg({t:'tv:game',a:'volley:ready'});}});
