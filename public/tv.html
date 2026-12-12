@@ -227,6 +227,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 <script>
 /*MENU_PREVIEWS_JS*/
 /*VOLLEY_RESULTS_JS*/
+/*QR_LOCAL_JS*/
 /*KART_ART*/
 
 (function () {
@@ -397,7 +398,8 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
         testMessage({t:'cp:test-room',room:code});
         if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('code').textContent = code;
-        $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(location.protocol + '//' + location.host + '/play?room=' + code+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
+        var joinUrl = location.protocol + '//' + location.host + '/play?room=' + code + (networkHealth && networkHealth.enabled ? '&debug=latency' : '');
+        $('qr').src = (typeof CPQR !== 'undefined' && CPQR.dataUrl(joinUrl)) || ('https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=0&data=' + encodeURIComponent(joinUrl));
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
       else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
