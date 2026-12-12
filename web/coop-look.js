@@ -85,7 +85,7 @@ void main(){
   float d = 1e3;
   for(int i=0;i<${MAX_ISLES};i++){ vec2 q = abs(vW.xz-isles[i].xy)-isles[i].zw+1.5; d = min(d, length(max(q,0.))+min(max(q.x,q.y),0.)-1.5); }
   d += sin(vW.x*1.3)*.25+sin(vW.z*1.7+vW.x*.4)*.25;
-  vec3 deep = vec3(.004,.07,.16), shallow = vec3(.02,.42,.46);
+  vec3 deep = vec3(.008,.11,.22), shallow = vec3(.03,.48,.5);
   vec3 c = mix(shallow, deep, smoothstep(0.,7.,d));
   float dist = length(cameraPosition.xz - vW.xz); float n = h(vW.xz)*smoothstep(70.,15.,dist); c += vec3(.01,.03,.04)*n;
   float foam = smoothstep(.35,.0,abs(d-0.15-0.2*sin(t*1.6+vW.x*.5)))*0.85 + smoothstep(.12,0.,abs(d-1.4-0.5*sin(t*1.2+vW.z*.7+vW.x*.3)))*.18*(.5+.5*sin(vW.x*1.7+vW.z*1.3));
@@ -114,17 +114,21 @@ void main(){
 }
 
 // Low-poly rock cluster: a ring of boulders around (cx, cz) plus a few in the middle.
-function rockCluster(rng, cx, cz, w, d, depth = 2.4, top = -0.55) {
+function rockCluster(rng, cx, cz, w, d, depth = 2.4, top = -0.55, ceil = Infinity) {
   const geos = [];
   const n = Math.min(60, Math.round((w + d) * 1.3));
   const base = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const edge = rng() < 0.75;
-    const g = new THREE.DodecahedronGeometry(edge ? 0.45 + rng() * 0.45 : 0.9 + rng() * 1.1, 0);
+    const r = edge ? 0.45 + rng() * 0.45 : 0.9 + rng() * 1.1;
+    const g = new THREE.DodecahedronGeometry(r, 0);
     let x = (rng() - 0.5) * w, z = (rng() - 0.5) * d;
-    if (edge) { if (rng() < 0.5) x = Math.sign(x || 1) * w / 2 * (0.95 + rng() * 0.12); else z = Math.sign(z || 1) * d / 2 * (0.95 + rng() * 0.12); }
-    g.scale(1, 0.75 + rng() * 0.6, 1); g.rotateY(rng() * 6);
-    g.translate(cx + x, (edge ? top : top - 0.35) - rng() * depth * 0.35, cz + z);
+    // edge rocks hug the front/back faces; the left/right ends stay tucked in so bridges stay clear
+    if (edge) { if (rng() < 0.7) z = Math.sign(z || 1) * d / 2 * (0.95 + rng() * 0.12); else x = Math.sign(x || 1) * (w / 2 - r * 0.9); }
+    const sy = 0.75 + rng() * 0.6;
+    g.scale(1, sy, 1); g.rotateY(rng() * 6);
+    const y = Math.min((edge ? top : top - 0.35) - rng() * depth * 0.35, ceil - r * sy);
+    g.translate(cx + x, y, cz + z);
     base.setHSL(0.055 + rng() * 0.04, 0.24 + rng() * 0.08, 0.3 + rng() * 0.08);
     const cols = new Float32Array(g.attributes.position.count * 3);
     for (let k = 0; k < g.attributes.position.count; k++) {
@@ -141,14 +145,27 @@ function rockCluster(rng, cx, cz, w, d, depth = 2.4, top = -0.55) {
 }
 
 // Rock hanging under a high ledge (inverted cone of boulders).
-function hangingRock(rng, pl) {
+const HEADROOM = 2.6;
+function hangingRock(rng, pl, others) {
   const geos = [];
+  const bottom = pl.y - pl.h / 2 - 0.3;
+  let maxDepth = 2.2;
+  for (const o of others) {
+    if (o === pl || o.kind === 'light') continue;
+    if (Math.abs(o.x - pl.x) < (o.w + pl.w) / 2 + 1 && Math.abs(o.z - pl.z) < (o.d + pl.d) / 2 + 1) {
+      const otop = o.y + o.h / 2;
+      if (otop < bottom) maxDepth = Math.min(maxDepth, bottom - otop - HEADROOM);
+    }
+  }
+  maxDepth = Math.max(0, maxDepth);
   const n = Math.round((pl.w + pl.d) * 1.1);
   for (let i = 0; i < n; i++) {
     const t = rng();
-    const g = new THREE.DodecahedronGeometry(0.6 + rng() * 0.6, 0);
+    const r = Math.min(0.6 + rng() * 0.6, 0.35 + maxDepth * 0.5);
+    const g = new THREE.DodecahedronGeometry(r, 0);
     const shrink = 1 - t * 0.8;
-    g.translate((rng() - 0.5) * pl.w * shrink, -t * 2.2, (rng() - 0.5) * pl.d * shrink);
+    g.scale(1, Math.min(1, (0.25 + maxDepth) / (2 * r)), 1);
+    g.translate((rng() - 0.5) * pl.w * shrink, -t * maxDepth * 0.7, (rng() - 0.5) * pl.d * shrink);
     g.deleteAttribute('uv');
     geos.push(g.index ? g.toNonIndexed() : g);
   }
@@ -247,7 +264,7 @@ export function buildBackdrop(scene) {
 
 // ---------- islands ----------
 const PLANK_COLS = ['#c78a4e', '#b87a42', '#d49a5a'];
-export function buildPlatform(pl) {
+export function buildPlatform(pl, all = []) {
   const rng = seeded(hashId(pl.id));
   const g = new THREE.Group();
   const top = pl.y + pl.h / 2;
@@ -257,13 +274,13 @@ export function buildPlatform(pl) {
     const m = new THREE.MeshStandardMaterial({ color: '#ffe7a0', emissive: '#ffb84a', emissiveIntensity: 0.4, transparent: true, opacity: 0.85, roughness: 0.2 });
     for (let i = 0; i < n; i++) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(pl.w / n - 0.1, 0.14, pl.d - 0.6), m);
-      p.position.set(pl.x - pl.w / 2 + (i + 0.5) * pl.w / n, top - 0.07, pl.z); g.add(p);
+      p.position.set(pl.x - pl.w / 2 + (i + 0.5) * pl.w / n, top - 0.07, pl.z); p.userData.y0 = top - 0.07; g.add(p);
     }
     g.userData.planks = g.children.slice();
     return g;
   }
-  if (low) g.add(rockCluster(rng, pl.x, pl.z, pl.w, pl.d, 2.4, Math.min(top - 0.75, OCEAN_Y + 0.15)));
-  else g.add(hangingRock(rng, pl));
+  if (low) g.add(rockCluster(rng, pl.x, pl.z, pl.w, pl.d, 2.4, Math.min(top - 0.75, OCEAN_Y + 0.15), top - 0.3));
+  else g.add(hangingRock(rng, pl, all));
   // grass lip under the walking surface
   const lip = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.5, 0.35, pl.d + 0.5), toon('#7cc865'));
   lip.position.set(pl.x, top - 0.25, pl.z); g.add(lip);
@@ -287,7 +304,7 @@ export function buildPlatform(pl) {
     for (let i = 0; i <= posts; i++) {
       const x = pl.x - pl.w / 2 + 0.2 + i * (pl.w - 0.4) / Math.max(1, posts);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.8, 8), std('#7a4c2b', 0.85));
-      post.position.set(x, top + 0.3, pl.z - pl.d / 2 + 0.12); g.add(post);
+      post.position.set(x, top + 0.1, pl.z - pl.d / 2 - 0.22); g.add(post);
     }
   } else if (pl.kind === 'metal') {
     const plate = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.1, 0.2, pl.d - 0.1), std('#c99438', 0.45, { metalness: 0.3 }));
@@ -316,14 +333,19 @@ export function buildPlatform(pl) {
       f.position.set(x + 0.1, top + 0.2, z); g.add(f);
     }
   }
-  // set dressing on bigger low islands: palm + lantern in back corners, crates
+  // Set dressing sits on little rocky knolls just behind the back edge, never on the walkable deck
+  // (props have no collision in the sim, so anything on the deck would be walked through).
   if (low && pl.w >= 6 && pl.d >= 6) {
-    const p = palm(rng, 2.8 + rng() * 1.0, (rng() - 0.5) * 0.6);
-    p.position.set(pl.x - pl.w / 2 + 0.6, top, pl.z - pl.d / 2 + 0.6); g.add(p);
-    const l = lantern(true); l.position.set(pl.x + pl.w / 2 - 0.5, top, pl.z - pl.d / 2 + 0.5); g.add(l);
-    if (pl.kind === 'wood') {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), std('#c48a4b'));
-      c.position.set(pl.x - pl.w / 2 + 0.55, top + 0.35, pl.z + pl.d / 2 - 0.6); c.rotation.y = rng(); g.add(c);
+    const kz = pl.z - pl.d / 2 - 0.85;
+    const clear = (x) => !all.some((o) => o !== pl && Math.abs(o.x - x) < o.w / 2 + 0.9 && Math.abs(o.z - kz) < o.d / 2 + 0.9);
+    const spots = [[pl.x - pl.w / 2 + 0.8, 'palm'], [pl.x + pl.w / 2 - 0.8, 'lantern']];
+    for (const [x, kind] of spots) {
+      if (!clear(x)) continue;
+      const knoll = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.0, top - OCEAN_Y + 0.1, 8), std('#8f7464', 0.9, { flatShading: true }));
+      knoll.position.set(x, (top + OCEAN_Y) / 2 - 0.1, kz); g.add(knoll);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.25, 8), toon('#7cc865')); cap.position.set(x, top - 0.1, kz); g.add(cap);
+      const prop = kind === 'palm' ? palm(rng, 2.8 + rng() * 1.0, (rng() - 0.5) * 0.6) : lantern(true);
+      prop.position.set(x, top, kz); g.add(prop);
     }
   }
   return shadowed(g);
@@ -498,11 +520,13 @@ export function makeBoss() {
 }
 
 // Stone block wall (chapter 2 prism wall).
-export function buildBlockWall(pw) {
+export function buildBlockWall(pw, floor = 0) {
   const rng = seeded(hashId('wall'));
   const g = new THREE.Group();
-  const w = pw.xMax - pw.xMin + 1.2, h = pw.yMax - pw.yMin + 1.2;
-  const cx = (pw.xMin + pw.xMax) / 2, cy = (pw.yMin + pw.yMax) / 2;
+  // The wall has no collision in the sim, so it is drawn from the floor up and set back past the
+  // deck's back edge; heroes walking along the back of the deck never pass through it.
+  const w = pw.xMax - pw.xMin + 1.2, top = pw.yMax + 0.6, h = top - (floor - 0.1);
+  const cx = (pw.xMin + pw.xMax) / 2, cy = top - h / 2, wz = pw.z - 0.35;
   const rows = Math.max(2, Math.round(h / 0.7)), bw = 1.2;
   for (let r = 0; r < rows; r++) {
     const off = r % 2 ? bw / 2 : 0;
@@ -510,9 +534,9 @@ export function buildBlockWall(pw) {
       const x0 = Math.max(-w / 2, x), x1 = Math.min(w / 2, x + bw);
       if (x1 - x0 < 0.2) continue;
       const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.06, h / rows - 0.06, 0.45), std(['#b5a593', '#a8988a', '#c2b3a0'][Math.floor(rng() * 3)], 0.9));
-      b.position.set(cx + (x0 + x1) / 2, cy - h / 2 + (r + 0.5) * h / rows, pw.z); g.add(b);
+      b.position.set(cx + (x0 + x1) / 2, cy - h / 2 + (r + 0.5) * h / rows, wz); g.add(b);
     }
   }
-  for (let i = 0; i < 5; i++) { const v = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 4), toon('#5cb85a')); v.scale.set(1.4, 0.6, 0.6); v.position.set(cx + (rng() - 0.5) * w, cy + h / 2 - rng() * 0.6, pw.z + 0.2); g.add(v); }
+  for (let i = 0; i < 5; i++) { const v = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 4), toon('#5cb85a')); v.scale.set(1.4, 0.6, 0.6); v.position.set(cx + (rng() - 0.5) * w, cy + h / 2 - rng() * 0.6, wz + 0.2); g.add(v); }
   return shadowed(g);
 }

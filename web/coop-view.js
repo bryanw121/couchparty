@@ -106,7 +106,7 @@ scene.add(playerGroups[0], playerGroups[1]);
 const bossRoot = new THREE.Group();
 const bossModelSlot = new THREE.Group();
 const bossModel = makeBoss();
-bossModel.scale.setScalar(1.25);
+bossModel.scale.setScalar(0.95);
 bossModelSlot.add(bossModel);
 bossRoot.add(bossModelSlot);
 const suctionCone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 7.2, 16, 1, true), mats.suction);
@@ -243,7 +243,7 @@ function rebuildLevel(level, chapter, variant) {
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
 
   for (const pl of level.platforms) {
-    const g = buildPlatform(pl);
+    const g = buildPlatform(pl, level.platforms);
     levelGroup.add(g);
     refs.platforms.set(pl.id, g);
   }
@@ -276,8 +276,14 @@ function rebuildLevel(level, chapter, variant) {
   }
   for (const cr of level.crystals || []) {
     const g = new THREE.Group(); g.position.set(cr.x, cr.y, cr.z);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.65, 10), mats.stone);
-    ped.position.y = -0.55;
+    // pedestal reaches all the way down to whatever the crystal stands over (no floating base)
+    const floor = shadowFloorY(level, cr.x, cr.y, cr.z) - 0.03;
+    const pedH = Math.max(0.3, cr.y - 0.5 - floor);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, pedH, 10), mats.stone);
+    ped.position.y = floor + pedH / 2 - cr.y;
+    const pedRing = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 6, 20), mats.brass);
+    pedRing.rotation.x = Math.PI / 2; pedRing.position.y = floor + pedH - cr.y;
+    g.add(pedRing);
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.54), mats.crystalOff);
     g.add(ped, gem); g.userData.gem = gem;
     levelGroup.add(g); refs.crystals.set(cr.id, g);
@@ -297,6 +303,15 @@ function rebuildLevel(level, chapter, variant) {
   for (const l of level.latches || []) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.5, 1.3), mats.latch);
     m.position.set(l.x, l.y, l.z); levelGroup.add(m); refs.latches.set(l.id, m);
+    // stone gate pillars either side so the bobbing lock is framed by a gate instead of floating
+    const floor = shadowFloorY(level, l.x, l.y, l.z) - 0.03;
+    const ph = l.y + 1.3 - floor;
+    for (const s of [-1, 1]) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.5, ph, 0.5), mats.stone);
+      pil.position.set(l.x, floor + ph / 2, l.z + s * 1.0); levelGroup.add(pil);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mats.brass);
+      cap.position.set(l.x, floor + ph + 0.15, l.z + s * 1.0); levelGroup.add(cap);
+    }
   }
   for (const sp of level.springs || []) {
     const coil = new THREE.Mesh(new THREE.CylinderGeometry(sp.r * 0.85, sp.r * 0.95, 0.3, 14), mats.spring);
@@ -322,7 +337,7 @@ function rebuildLevel(level, chapter, variant) {
   if (level.pegWall) {
     const pw = level.pegWall;
     const w = pw.xMax - pw.xMin + 1.2, h = pw.yMax - pw.yMin + 1.2;
-    levelGroup.add(buildBlockWall(pw));
+    levelGroup.add(buildBlockWall(pw, shadowFloorY(level, (pw.xMin + pw.xMax) / 2, pw.yMin, pw.z + 0.5) - 0.03));
   }
   for (const sock of level.pegSockets || []) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.07, 8, 18), mats.socket);
@@ -628,7 +643,20 @@ function tick(now) {
   if (state.level) {
     for (const pl of state.level.platforms) {
       const m = refs.platforms.get(pl.id);
-      if (m) m.visible = pl.active !== false;
+      if (!m) continue;
+      const on = pl.active !== false;
+      if (on && !m.visible) m.userData.onAt = now;
+      m.visible = on;
+      const planks = m.userData.planks;
+      if (planks && on) {
+        const t = (now - (m.userData.onAt || 0)) / 1000;
+        for (let k = 0; k < planks.length; k++) {
+          const u = clamp((t - k * 0.06) / 0.35, 0, 1);
+          const ease = 1 - Math.pow(1 - u, 3);
+          planks[k].scale.set(1, 1, Math.max(0.001, ease));
+          planks[k].position.y = planks[k].userData.y0 - (1 - ease) * 0.6 + Math.sin(now * 0.002 + k * 0.6) * 0.02;
+        }
+      }
     }
     const gears = state.level.gears || [];
     for (let i = 0; i < refs.gears.length; i++) {
@@ -785,6 +813,19 @@ function tick(now) {
     heroRings[i].material.opacity = 0.5 + Math.sin(now * 0.004 + i) * 0.2;
     sh.position.set(dispPos[i].x, floorY, dispPos[i].z);
     sh.scale.setScalar(Math.max(0.42, 1.0 - Math.max(0, dispPos[i].y - floorY) * 0.1));
+  }
+
+  // The sim lets the two heroes stand inside each other; nudge their drawn positions apart so they never
+  // clip (purely visual, at most 0.45 each, only when both are at about the same height).
+  {
+    const ddx = dispPos[1].x - dispPos[0].x, ddz = dispPos[1].z - dispPos[0].z, dd = Math.hypot(ddx, ddz);
+    const MIN = 0.95;
+    if (dd < MIN && Math.abs(dispPos[1].y - dispPos[0].y) < 1.2) {
+      const nx = dd > 1e-3 ? ddx / dd : 1, nz = dd > 1e-3 ? ddz / dd : 0, push = (MIN - dd) / 2;
+      playerGroups[0].position.x -= nx * push; playerGroups[0].position.z -= nz * push;
+      playerGroups[1].position.x += nx * push; playerGroups[1].position.z += nz * push;
+      for (let i = 0; i < 2; i++) heroRings[i].position.set(playerGroups[i].position.x, heroRings[i].position.y, playerGroups[i].position.z);
+    }
   }
 
   // Co-op Synergy Tether Beam
