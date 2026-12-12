@@ -3,7 +3,7 @@
 // compactFrame wire compression, botAI / checkpoint safety, room lifecycle, and built page tokens.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createAdventure, setInput, step, snapshot, compactFrame, currentObjective } from '../src/games/coop-sim.js';
+import { createAdventure, setInput, setVariant, step, snapshot, compactFrame, currentObjective } from '../src/games/coop-sim.js';
 import { assetType } from '../src/assets.js';
 import { handleSocket } from '../src/game.js';
 
@@ -140,4 +140,33 @@ for (const id of [
 assert.equal(c1.voiceId, 'ch1_gate_open', 'Ch. 1 gate unlock sets voiceId');
 assert.equal(c3.voiceId, 'ch3_victory', 'Ch. 3 victory sets voiceId');
 
-console.log(`PASS Lumen & Tide: 4-beat Ch. 1 onboarding, grounded springs, Ch. 2 Light-Prisms, Ch. 3 Tempest-9 + hazards, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B), room lifecycle, and built page tokens`);
+// 7. Verify Air-Dash, Rideable Clockwork Gears, Tag-Team Enemies, and 3 Prototype Variations!
+const cVar = createAdventure([{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], 1, 'coastal');
+setInput(cVar, 'p1', { x: 1, dash: true }); step(cVar); setInput(cVar, 'p1', {}); step(cVar);
+assert.ok(cVar.players[0].vx > 12 && cVar.trails.length >= 1 && cVar.fx.dash >= 1, 'Air-Dash bursts forward with ribbon trail');
+
+// Rideable gear rotates grounded player
+const gear = cVar.level.gears[0];
+cVar.players[0].x = gear.x + 1.0; cVar.players[0].z = gear.z; cVar.players[0].y = gear.y + 0.24;
+cVar.players[0].vy = -0.1; cVar.players[0].dashTimer = 0;
+const beforeZ = cVar.players[0].z;
+advance(cVar, 10);
+assert.notEqual(cVar.players[0].z, beforeZ, 'Standing on spinning Clockwork Gear rotates player');
+
+// Co-op Tag-Team Enemy stun (Lumen BEAM) -> KO (Tide WAVE)
+const enemy = cVar.level.enemies[0];
+cVar.players[0].x = enemy.x - 1.8; cVar.players[0].z = enemy.z; cVar.players[0].y = 0.05; cVar.players[0].powerCd = 0;
+cVar.level.crystals[0].charged = true; // already past sunTut
+setInput(cVar, 'p1', { power: true }); step(cVar); setInput(cVar, 'p1', {}); step(cVar);
+assert.equal(enemy.state, 'stunned', 'Lumen BEAM stuns patrolling Clockwork Hermit-Crab');
+cVar.players[1].x = enemy.x + 1.0; cVar.players[1].z = enemy.z; cVar.players[1].y = 0.05; cVar.players[1].powerCd = 0;
+setInput(cVar, 'p2', { power: true }); step(cVar); setInput(cVar, 'p2', {}); step(cVar);
+assert.equal(enemy.state, 'ko', 'Tide WAVE KOs stunned enemy in co-op tag-team combo');
+
+// Prototype variation hot-swap (Coastal -> Neon -> Crafted)
+setVariant(cVar, 'neon');
+assert.equal(snapshot(cVar).variant, 'neon', 'setVariant switches to Split-Synth Neon ruleset');
+setVariant(cVar, 'crafted');
+assert.equal(compactFrame(cVar).variant, 'crafted', 'setVariant switches to Crafted Storybook ruleset');
+
+console.log(`PASS Lumen & Tide: 4-beat onboarding, dash, gears, tag-team enemies, 3 prototype variations, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B)`);

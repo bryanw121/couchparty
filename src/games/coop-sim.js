@@ -3,17 +3,24 @@
 // 3 handcrafted chapters, telegraphed 3-phase Tempest-9 boss, and compact wire snapshots.
 
 export const GRAVITY = 24;
-export const MOVE_SPEED = 6.4;
-export const JUMP_SPEED = 10.2;
+export const MOVE_SPEED = 6.6;
+export const JUMP_SPEED = 10.4;
 export const SPRING_SPEED = 14.8;
+export const DASH_SPEED = 15.8;
 export const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, -1, 1) : 0);
+
+export const VARIANTS = {
+  coastal: { id: 'coastal', name: 'Coastal Diorama', speedMul: 1.0, gravMul: 1.0, springMul: 1.0 },
+  neon: { id: 'neon', name: 'Split-Synth Neon', speedMul: 1.15, gravMul: 0.90, springMul: 1.05 },
+  crafted: { id: 'crafted', name: 'Crafted Storybook', speedMul: 1.04, gravMul: 0.96, springMul: 1.14 },
+};
 
 export function cleanInput(m = {}) {
   let x = num(m.x), z = num(m.z);
   const len = Math.hypot(x, z);
   if (len > 1) { x /= len; z /= len; }
-  return { x, z, jump: m.jump === true, power: m.power === true, alt: m.alt === true };
+  return { x, z, jump: m.jump === true, power: m.power === true, alt: m.alt === true, dash: m.dash === true };
 }
 
 export const CHAPTER_INFO = {
@@ -76,6 +83,20 @@ function makeChapter(chapter) {
       crates: [
         { id: 'saltTut', x: 1.4, y: 0.85, z: 0.0, r: 1.35, broken: false, opens: null, label: 'TIDE: TAP WAVE' },
       ],
+      gears: [
+        { id: 'g1a', x: -3.8, y: -0.35, z: -3.4, r: 1.85, speed: 0.85, angle: 0 },
+        { id: 'g1b', x: 14.0, y: -0.35, z: -3.4, r: 1.95, speed: -0.95, angle: 0.8 },
+      ],
+      motes: [
+        { id: 'm1', x: -5.2, y: 1.1, z: 0, taken: false },
+        { id: 'm2', x: -2.4, y: 1.1, z: 0, taken: false },
+        { id: 'm3', x: 8.8, y: 3.8, z: -1.4, taken: false },
+        { id: 'm4', x: 14.0, y: 1.3, z: 0, taken: false },
+      ],
+      enemies: [
+        { id: 'crab1', x: 3.6, y: 0.0, z: 2.2, minX: 2.3, maxX: 5.0, vx: 1.65, facing: 0, state: 'patrol', timer: 0, shield: 'lumen' },
+        { id: 'crab1b', x: 23.2, y: 0.0, z: 2.2, minX: 21.8, maxX: 24.8, vx: -1.8, facing: Math.PI, state: 'patrol', timer: 0, shield: 'tide' },
+      ],
       pegSockets: [],
       pegWall: null,
       goal: { x: 26.6, y: 0.2, z: 0, r: 1.8, unlocked: false },
@@ -107,6 +128,20 @@ function makeChapter(chapter) {
       crates: [
         { id: 'fuseJar', x: 7.4, y: 4.95, z: -1.8, r: 1.2, broken: false, opens: 'bridge2', label: 'TIDE: SHATTER ICE' },
       ],
+      gears: [
+        { id: 'g2a', x: 7.5, y: 0.25, z: 1.5, r: 1.9, speed: 0.95, angle: 0 },
+        { id: 'g2b', x: 18.2, y: 0.25, z: -3.2, r: 1.85, speed: -1.05, angle: 1.1 },
+      ],
+      motes: [
+        { id: 'm2a', x: 0.6, y: 2.6, z: -2.5, taken: false },
+        { id: 'm2b', x: 2.7, y: 4.0, z: -2.5, taken: false },
+        { id: 'm2c', x: 7.5, y: 2.8, z: 1.5, taken: false },
+        { id: 'm2d', x: 18.2, y: 1.6, z: 0, taken: false },
+      ],
+      enemies: [
+        { id: 'crab2a', x: 2.2, y: 0.0, z: 1.8, minX: -0.8, maxX: 3.6, vx: 1.75, facing: 0, state: 'patrol', timer: 0, shield: 'lumen' },
+        { id: 'crab2b', x: 12.2, y: 0.6, z: -1.6, minX: 10.4, maxX: 14.0, vx: -1.85, facing: Math.PI, state: 'patrol', timer: 0, shield: 'tide' },
+      ],
       pegSockets: [
         { x: 0.6, y: 1.85, z: -2.65 },
         { x: 2.7, y: 3.25, z: -2.65 },
@@ -116,7 +151,7 @@ function makeChapter(chapter) {
       boss: null,
     };
   }
-  // Chapter 3: Showdown with Tempest-9 (telegraphed lightning strikes + clear 2-step co-op takedown!)
+  // Chapter 3: Showdown with Tempest-9 (telegraphed lightning strikes + patrol minions + 2-step co-op takedown!)
   return {
     spawn: [{ x: -5.4, y: 0.6, z: 2.8 }, { x: 5.4, y: 0.6, z: 2.8 }],
     checkpoint: { x: 0, y: 0.6, z: 3.0 },
@@ -133,6 +168,18 @@ function makeChapter(chapter) {
       { id: 'spBossR', x: 4.4, y: 0.1, z: 0.6, r: 1.1, power: 14.0 },
     ],
     crates: [],
+    gears: [
+      { id: 'g3L', x: -8.6, y: -0.1, z: -2.0, r: 2.1, speed: 1.35, angle: 0 },
+      { id: 'g3R', x: 8.6, y: -0.1, z: -2.0, r: 2.1, speed: -1.35, angle: 0.5 },
+    ],
+    motes: [
+      { id: 'm3a', x: -4.4, y: 3.2, z: 0.6, taken: false },
+      { id: 'm3b', x: 4.4, y: 3.2, z: 0.6, taken: false },
+    ],
+    enemies: [
+      { id: 'crab3L', x: -6.2, y: 0.0, z: 3.2, minX: -8.2, maxX: -3.2, vx: 1.9, facing: 0, state: 'patrol', timer: 0, shield: 'lumen' },
+      { id: 'crab3R', x: 6.2, y: 0.0, z: 3.2, minX: 3.2, maxX: 8.2, vx: -1.9, facing: Math.PI, state: 'patrol', timer: 0, shield: 'tide' },
+    ],
     pegSockets: [],
     pegWall: null,
     goal: { x: 0, y: 0.2, z: -3.8, r: 2.0, unlocked: false },
@@ -151,8 +198,9 @@ function makeChapter(chapter) {
   };
 }
 
-export function createAdventure(humans = [], startChapter = 1) {
+export function createAdventure(humans = [], startChapter = 1, startVariant = 'coastal') {
   const ch = [1, 2, 3].includes(Number(startChapter)) ? Number(startChapter) : 1;
+  const variant = VARIANTS[startVariant] ? startVariant : 'coastal';
   const level = makeChapter(ch);
   const players = [0, 1].map((i) => ({
     id: humans[i]?.id || (i === 0 ? 'bot-lumen' : 'bot-tide'),
@@ -165,12 +213,14 @@ export function createAdventure(humans = [], startChapter = 1) {
     facing: 0,
     grounded: false, coyote: 0, jumpBuf: 0, canDoubleJump: true,
     powerCd: 0, powerAnim: 0,
+    dashCd: 0, dashTimer: 0, dashAnim: 0, dashDx: 1, dashDz: 0,
     input: cleanInput(), prev: cleanInput(), lastInput: -100,
     stats: { nails: 0, smashes: 0, combos: 0, falls: 0 },
   }));
   const info = CHAPTER_INFO[ch];
   return {
     kind: 'coop',
+    variant,
     phase: 'playing', // playing | chapterClear | victory
     paused: false,
     time: 0,
@@ -182,16 +232,25 @@ export function createAdventure(humans = [], startChapter = 1) {
     voiceId: info.voiceId,
     event: 1,
     call: info.title,
+    synergy: false,
     level,
     players,
     nails: [], // Light-Prisms planted by Lumen
     nextNailId: 1,
     beams: [], // { x0, y0, z0, x1, y1, z1, ttl }
     waves: [], // { x, y, z, r, maxR, ttl }
+    trails: [], // { x, y, z, color, ttl }
     pings: [],
     sparks: [],
-    fx: { beam: 0, wave: 0, spring: 0 },
+    fx: { beam: 0, wave: 0, spring: 0, dash: 0, mote: 0, ko: 0 },
   };
+}
+
+export function setVariant(s, variant) {
+  if (VARIANTS[variant]) {
+    s.variant = variant;
+    s.event++;
+  }
 }
 
 function say(s, call, story, speaker = 'lumen', voiceId = null) {
@@ -206,7 +265,7 @@ function loadChapter(s, ch) {
   const level = makeChapter(ch);
   s.chapter = ch;
   s.level = level;
-  s.nails = []; s.beams = []; s.waves = []; s.pings = []; s.sparks = [];
+  s.nails = []; s.beams = []; s.waves = []; s.trails = []; s.pings = []; s.sparks = [];
   s.phase = 'playing';
   s.phaseTime = 0;
   const info = CHAPTER_INFO[ch];
@@ -215,7 +274,7 @@ function loadChapter(s, ch) {
   for (let i = 0; i < 2; i++) {
     const p = s.players[i];
     p.x = level.spawn[i].x; p.y = level.spawn[i].y; p.z = level.spawn[i].z;
-    p.vx = p.vy = p.vz = 0; p.grounded = false; p.powerAnim = 0;
+    p.vx = p.vy = p.vz = 0; p.grounded = false; p.powerAnim = 0; p.dashTimer = 0; p.dashAnim = 0;
   }
 }
 
@@ -339,6 +398,21 @@ function fireSunBeam(s, lumen) {
     }
   }
 
+  // 5. Stun / flip nearby patrolling Enemies (Co-op Tag-Team Step 1!)
+  if (!targetId) {
+    for (const e of level.enemies || []) {
+      if (e.state === 'patrol' && Math.hypot(e.x - lumen.x, e.z - lumen.z) < 7.2) {
+        if (s.variant === 'neon' && e.shield === 'tide') continue; // Neon polarity: cyan shields need Tide!
+        tx = e.x; ty = e.y + 0.55; tz = e.z; targetId = e.id;
+        e.state = 'stunned'; e.timer = 5.5;
+        if (s.variant === 'neon') lumen.dashCd = 0;
+        lumen.stats.combos++;
+        s.sparks.push({ x: e.x, y: e.y + 0.6, z: e.z, color: '#ffe875', ttl: 0.55 });
+        break;
+      }
+    }
+  }
+
   if (s.nails.length >= 2) s.nails.shift();
   s.nails.push({ id: s.nextNailId++, x: tx, y: ty, z: tz, pinned: true, driven: false, targetId, age: 0 });
   s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: tx, y1: ty, z1: tz, ttl: 0.42 });
@@ -418,6 +492,21 @@ function ringTidalWave(s, tide) {
       b.state = 'hurt';
       b.stateTimer = 1.9;
       say(s, `Thunder Core struck! (${b.hp} left)`, b.hp === 2 ? "Splashdown! Two more hits to calm the storm!" : "Bullseye! One last wave and the lighthouse is ours!", 'tide', b.hp === 2 ? 'ch3_hit1' : 'ch3_hit2');
+    }
+  }
+
+  // 5. Smash / launch stunned Enemies (or cyan-shielded Neon enemies!)
+  for (const e of level.enemies || []) {
+    if (e.state !== 'ko' && Math.hypot(e.x - tide.x, e.z - tide.z) < 3.4) {
+      if (e.state === 'stunned' || (s.variant === 'neon' && e.shield === 'tide')) {
+        e.state = 'ko'; e.timer = 9.0;
+        tide.stats.combos += 2; lumen.stats.combos++;
+        if (s.variant === 'neon') tide.dashCd = 0;
+        s.fx.ko++;
+        s.sparks.push({ x: e.x, y: e.y + 0.7, z: e.z, color: '#5ce8ff', ttl: 0.7 });
+      } else if (e.state === 'patrol') {
+        e.state = 'stunned'; e.timer = 4.5;
+      }
     }
   }
 }
@@ -524,9 +613,10 @@ export function step(s, dt = 1 / 60) {
   if (s.paused) return;
   dt = clamp(dt, 0, 1 / 30);
   s.time += dt;
+  const rules = VARIANTS[s.variant] || VARIANTS.coastal;
 
   // Decay visual FX
-  for (const arr of [s.beams, s.waves, s.pings, s.sparks]) {
+  for (const arr of [s.beams, s.waves, s.trails, s.pings, s.sparks]) {
     for (let i = arr.length - 1; i >= 0; i--) {
       arr[i].ttl -= dt;
       if (arr[i].maxR) arr[i].r = arr[i].maxR * (1 - Math.max(0, arr[i].ttl) / 0.42);
@@ -547,25 +637,77 @@ export function step(s, dt = 1 / 60) {
   const level = s.level;
   const boxes = activeColliders(s);
 
+  // Spin rideable Clockwork Gears
+  for (const g of level.gears || []) g.angle += g.speed * dt;
   for (const l of level.latches) if (!l.pinned && !l.locked) l.phase += dt * 2.2;
   for (const sw of level.seesaws) { sw.cooldown = Math.max(0, sw.cooldown - dt); sw.tilt *= Math.exp(-6 * dt); }
 
+  // Co-op Synergy Tether when Lumen & Tide stay close together!
+  const p0 = s.players[0], p1 = s.players[1];
+  s.synergy = Math.hypot(p0.x - p1.x, p0.z - p1.z) < 4.2 && Math.abs(p0.y - p1.y) < 2.5;
+  const moveSpd = MOVE_SPEED * rules.speedMul * (s.synergy ? 1.12 : 1.0);
+
+  // Update patrolling 3D Enemies
+  for (const e of level.enemies || []) {
+    if (e.state === 'patrol') {
+      e.x += e.vx * dt;
+      if (e.x >= e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+      if (e.x <= e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+      e.facing = e.vx >= 0 ? 0 : Math.PI;
+    } else if (e.state === 'stunned') {
+      e.timer -= dt;
+      if (e.timer <= 0) e.state = 'patrol';
+    } else if (e.state === 'ko') {
+      e.timer -= dt;
+      if (e.timer <= 0) { e.state = 'patrol'; e.x = (e.minX + e.maxX) / 2; }
+    }
+  }
+
   for (const p of s.players) {
+    const other = s.players.find((q) => q !== p);
     const inp = p.bot ? botAI(s, p) : (s.time - p.lastInput > 0.7 ? cleanInput() : p.input);
     p.powerCd = Math.max(0, p.powerCd - dt);
     p.powerAnim = Math.max(0, p.powerAnim - dt);
+    p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
+    p.dashAnim = Math.max(0, (p.dashAnim || 0) - dt);
     p.coyote = p.grounded ? 0.12 : Math.max(0, p.coyote - dt);
     p.jumpBuf = Math.max(0, p.jumpBuf - dt);
     if (p.bot && inp.jump && !p.prev.jump) p.jumpBuf = 0.14;
 
-    const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
-    p.vx += (inp.x * MOVE_SPEED - p.vx) * rate;
-    p.vz += (inp.z * MOVE_SPEED - p.vz) * rate;
-    if (Math.hypot(inp.x, inp.z) > 0.15) p.facing = Math.atan2(inp.z, inp.x);
+    const moving = Math.hypot(inp.x, inp.z) > 0.15;
+    if (moving) p.facing = Math.atan2(inp.z, inp.x);
+
+    // Snappy Air-Dash / Wave-Surf (dedicated dash key OR pressing ALT while moving/airborne!)
+    const wantDash = (inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded));
+    if (wantDash && p.dashCd <= 0) {
+      p.dashCd = 0.52;
+      p.dashTimer = 0.17;
+      p.dashAnim = 0.26;
+      p.dashDx = Math.cos(p.facing);
+      p.dashDz = Math.sin(p.facing);
+      p.vy = Math.max(p.vy, 1.5);
+      s.fx.dash++;
+      // Neon magnetic partner slingshot boost!
+      if (s.variant === 'neon' && s.synergy) {
+        p.vy = 7.5;
+        p.dashTimer = 0.22;
+      }
+    }
+
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      p.vx = p.dashDx * DASH_SPEED * rules.speedMul;
+      p.vz = p.dashDz * DASH_SPEED * rules.speedMul;
+      s.trails.push({ x: p.x, y: p.y + 0.45, z: p.z, color: p.color, ttl: 0.24 });
+    } else {
+      const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
+      p.vx += (inp.x * moveSpd - p.vx) * rate;
+      p.vz += (inp.z * moveSpd - p.vz) * rate;
+    }
 
     // Boss gale pull
     const b = level.boss;
-    if (b && b.suctionActive && b.state === 'sweep') {
+    if (b && b.suctionActive && b.state === 'sweep' && p.dashTimer <= 0) {
       const dx = b.x - p.x, dz = b.z - p.z, dist = Math.hypot(dx, dz);
       if (dist > 1.6 && dist < 11) {
         const pull = (1.4 + (3 - b.hp) * 0.55) * dt;
@@ -583,7 +725,7 @@ export function step(s, dt = 1 / 60) {
       if (p.role === 'stitch') fireSunBeam(s, p);
       else ringTidalWave(s, p);
     }
-    if (inp.alt && !p.prev.alt) {
+    if (inp.alt && !p.prev.alt && !moving && p.grounded) {
       if (p.role === 'stitch') {
         s.nails = [];
         say(s, 'Prisms recalled!', "Light-Prisms recalled!", 'lumen', 'ch2_recall');
@@ -596,7 +738,7 @@ export function step(s, dt = 1 / 60) {
     const prevY = p.y;
     p.x += p.vx * dt;
     p.z = clamp(p.z + p.vz * dt, -5.2, 5.2);
-    p.vy -= GRAVITY * dt;
+    if (p.dashTimer <= 0) p.vy -= GRAVITY * rules.gravMul * dt;
     p.y += p.vy * dt;
     p.grounded = false;
 
@@ -616,9 +758,73 @@ export function step(s, dt = 1 / 60) {
       }
     }
 
+    // Rideable spinning Clockwork Gears (stand & rotate along with the gear teeth!)
+    for (const g of level.gears || []) {
+      const top = g.y + 0.22;
+      const dist = Math.hypot(p.x - g.x, p.z - g.z);
+      if (dist <= g.r + 0.25 && p.vy <= 0 && prevY >= top - 0.38 && p.y <= top) {
+        p.y = top; p.vy = 0; p.grounded = true; p.canDoubleJump = true;
+        const rx = p.x - g.x, rz = p.z - g.z;
+        const da = g.speed * dt;
+        p.x = g.x + rx * Math.cos(da) - rz * Math.sin(da);
+        p.z = clamp(g.z + rx * Math.sin(da) + rz * Math.cos(da), -5.2, 5.2);
+      }
+    }
+
+    // Joyful Partner Head-Bounce (Mario / It Takes Two co-op springboard!)
+    if (!p.grounded && p.vy < -1.0 && other && Math.hypot(p.x - other.x, p.z - other.z) < 0.75 && p.y > other.y + 0.5 && p.y < other.y + 1.35) {
+      p.vy = JUMP_SPEED * 1.28 * rules.springMul;
+      p.canDoubleJump = true;
+      s.fx.spring++;
+      s.sparks.push({ x: p.x, y: p.y, z: p.z, color: '#68ffcf', ttl: 0.4 });
+    }
+
+    // Collectible Star-Motes along jump arcs
+    for (const m of level.motes || []) {
+      const pullR = s.synergy ? 2.2 : 1.35;
+      if (!m.taken && Math.hypot(p.x - m.x, p.z - m.z) < pullR && Math.abs(p.y + 0.5 - m.y) < 1.6) {
+        m.taken = true;
+        p.stats.combos++;
+        if (s.variant === 'neon') p.dashCd = 0;
+        s.fx.mote++;
+        s.sparks.push({ x: m.x, y: m.y, z: m.z, color: '#ffe875', ttl: 0.45 });
+      }
+    }
+
+    // Enemy interactions: Dash-stun, Head-stomp KO, or gentle bump!
+    for (const e of level.enemies || []) {
+      if (e.state === 'ko') continue;
+      const d = Math.hypot(p.x - e.x, p.z - e.z);
+      if (d < 1.05 && Math.abs(p.y - e.y) < 1.25) {
+        const stomping = p.vy < -1.2 && prevY > e.y + 0.55;
+        if (p.dashTimer > 0) {
+          if (e.state === 'stunned' || s.variant === 'crafted') {
+            e.state = 'ko'; e.timer = 9.0; p.stats.combos += 2; s.fx.ko++;
+          } else {
+            e.state = 'stunned'; e.timer = 5.0; p.stats.combos++;
+          }
+          s.sparks.push({ x: e.x, y: e.y + 0.6, z: e.z, color: p.color, ttl: 0.55 });
+        } else if (stomping) {
+          p.vy = JUMP_SPEED * 1.18 * rules.springMul;
+          p.canDoubleJump = true;
+          if (e.state === 'stunned' || s.variant === 'crafted') {
+            e.state = 'ko'; e.timer = 9.0; p.stats.combos += 2; s.fx.ko++;
+          } else {
+            e.state = 'stunned'; e.timer = 5.0; p.stats.combos++;
+          }
+          s.fx.spring++;
+          s.sparks.push({ x: e.x, y: e.y + 0.6, z: e.z, color: '#68ffcf', ttl: 0.5 });
+        } else if (e.state === 'patrol') {
+          const pushX = d > 0.05 ? (p.x - e.x) / d : -1;
+          const pushZ = d > 0.05 ? (p.z - e.z) / d : 0;
+          p.vx = pushX * 5.8; p.vz = pushZ * 5.8; p.vy = 5.2; p.grounded = false;
+        }
+      }
+    }
+
     for (const sp of level.springs) {
       if (Math.hypot(p.x - sp.x, p.z - sp.z) < sp.r && Math.abs(p.y - sp.y) < 0.85 && p.vy <= 1) {
-        p.vy = sp.power || SPRING_SPEED; p.grounded = false; p.canDoubleJump = true;
+        p.vy = (sp.power || SPRING_SPEED) * rules.springMul; p.grounded = false; p.canDoubleJump = true;
         s.fx.spring++;
         s.sparks.push({ x: sp.x, y: sp.y + 0.3, z: sp.z, color: '#68f0ff', ttl: 0.45 });
       }
@@ -693,6 +899,8 @@ export function step(s, dt = 1 / 60) {
 export function snapshot(s) {
   return {
     kind: 'coop',
+    variant: s.variant || 'coastal',
+    synergy: !!s.synergy,
     phase: s.phase,
     paused: !!s.paused,
     time: s.time,
@@ -704,8 +912,8 @@ export function snapshot(s) {
     event: s.event,
     call: s.call,
     objective: currentObjective(s),
-    players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, stats }) => ({
-      id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, stats: { ...stats },
+    players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim, stats }) => ({
+      id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim: dashAnim || 0, stats: { ...stats },
     })),
     level: {
       platforms: s.level.platforms.map((p) => ({ ...p })),
@@ -716,6 +924,9 @@ export function snapshot(s) {
       latches: s.level.latches.map((p) => ({ ...p })),
       springs: s.level.springs.map((p) => ({ ...p })),
       crates: s.level.crates.map((p) => ({ ...p })),
+      gears: (s.level.gears || []).map((g) => ({ ...g })),
+      motes: (s.level.motes || []).map((m) => ({ ...m })),
+      enemies: (s.level.enemies || []).map((e) => ({ ...e })),
       pegSockets: (s.level.pegSockets || []).map((p) => ({ ...p })),
       pegWall: s.level.pegWall ? { ...s.level.pegWall } : null,
       goal: { ...s.level.goal },
@@ -724,6 +935,7 @@ export function snapshot(s) {
     nails: s.nails.map((n) => ({ ...n })),
     beams: s.beams.map((b) => ({ ...b })),
     waves: s.waves.map((w) => ({ ...w })),
+    trails: (s.trails || []).map((t) => ({ ...t })),
     pings: s.pings.map((p) => ({ ...p })),
     sparks: s.sparks.map((p) => ({ ...p })),
     fx: { ...s.fx },
@@ -736,6 +948,8 @@ export function compactFrame(s) {
   return {
     kind: 'coop',
     compact: true,
+    variant: s.variant || 'coastal',
+    synergy: !!s.synergy,
     phase: s.phase,
     paused: !!s.paused,
     chapter: s.chapter,
@@ -748,7 +962,7 @@ export function compactFrame(s) {
     players: s.players.map((p) => ({
       id: p.id, role: p.role, bot: p.bot,
       x: r(p.x), y: r(p.y), z: r(p.z), vx: r(p.vx), vy: r(p.vy), vz: r(p.vz),
-      facing: r(p.facing), grounded: p.grounded, powerAnim: r(p.powerAnim),
+      facing: r(p.facing), grounded: p.grounded, powerAnim: r(p.powerAnim), dashAnim: r(p.dashAnim || 0),
     })),
     activePlats: s.level.platforms.filter((p) => p.active !== false).map((p) => p.id),
     crystals: (s.level.crystals || []).map((c) => c.charged),
@@ -756,6 +970,9 @@ export function compactFrame(s) {
     switches: s.level.switches.map((sw) => sw.triggered),
     latches: s.level.latches.map((l) => [l.pinned, l.locked, r(l.phase)]),
     crates: s.level.crates.map((c) => c.broken),
+    gears: (s.level.gears || []).map((g) => r(g.angle)),
+    motes: (s.level.motes || []).map((m) => m.taken),
+    enemies: (s.level.enemies || []).map((e) => [r(e.x), r(e.y), r(e.z), r(e.facing), e.state]),
     goalOpen: s.level.goal.unlocked,
     boss: s.level.boss ? {
       hp: s.level.boss.hp, maxHp: s.level.boss.maxHp, angle: r(s.level.boss.angle),
@@ -765,6 +982,7 @@ export function compactFrame(s) {
     nails: s.nails.map((n) => ({ id: n.id, x: r(n.x), y: r(n.y), z: r(n.z) })),
     beams: s.beams.map((b) => ({ x0: r(b.x0), y0: r(b.y0), z0: r(b.z0), x1: r(b.x1), y1: r(b.y1), z1: r(b.z1), ttl: r(b.ttl) })),
     waves: s.waves.map((w) => ({ x: r(w.x), y: r(w.y), z: r(w.z), r: r(w.r), ttl: r(w.ttl) })),
+    trails: (s.trails || []).slice(-8).map((t) => ({ x: r(t.x), y: r(t.y), z: r(t.z), color: t.color, ttl: r(t.ttl) })),
     pings: s.pings.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
     sparks: s.sparks.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
     fx: { ...s.fx },

@@ -1,18 +1,18 @@
 // Multi-touch + keyboard controls for Stitch & Patch (works on phones & desktop without WebGL).
 import '../public/touch-controls.js';
 
-export function installControls(send, { pauseButton = false, onSwap = null } = {}) {
+export function installControls(send, { pauseButton = false, onSwap = null, onVariant = null } = {}) {
   const $ = (id) => document.getElementById(id);
   const stickInput = { x: 0, z: 0 }, touchActions = new Set(), keys = new Set(), bindings = [], listeners = [];
-  let playing = true, role = 'stitch', stopped = false;
-  const mapping = { ' ': 'jump', j: 'power', k: 'alt' };
+  let playing = true, role = 'stitch', stopped = false, curVariant = 'coastal';
+  const mapping = { ' ': 'jump', j: 'power', k: 'alt', shift: 'dash' };
   const listen = (el, type, fn, opts) => { el.addEventListener(type, fn, opts); listeners.push(() => el.removeEventListener(type, fn, opts)); };
 
   function packet() {
     let x = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
     let z = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
     if (!x && !z) { x = stickInput.x; z = stickInput.z; }
-    const m = { t: 'coop:input', x: playing ? x : 0, z: playing ? z : 0, jump: false, power: false, alt: false };
+    const m = { t: 'coop:input', x: playing ? x : 0, z: playing ? z : 0, jump: false, power: false, alt: false, dash: false };
     if (playing) {
       for (const k of ['jump', 'power', 'alt']) m[k] = touchActions.has(k);
       for (const [key, action] of Object.entries(mapping)) if (keys.has(key)) m[action] = true;
@@ -81,13 +81,14 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
   for (const e of ['touchend', 'touchcancel']) listen(window, e, (ev) => { if (!ev.touches?.length) { clearHeld(); emit(false); } }, true);
   listen(document, 'visibilitychange', () => { if (document.hidden) reset(true); });
 
-  const accepted = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'j', 'k', 'tab', 'r'];
+  const accepted = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'j', 'k', 'shift', 'v', 'tab', 'r'];
   function key(e, held) {
     if (held && e.repeat) return;
     const k = e.key.toLowerCase();
     if (!playing || !accepted.includes(k)) return;
     e.preventDefault();
     if (k === 'tab') { if (held && onSwap) onSwap(); return; }
+    if (k === 'v') { if (held && onVariant) onVariant(); return; }
     if (k === 'r') { if (held) reset(true); return; }
     if (held) keys.add(k); else keys.delete(k);
     emit();
@@ -97,6 +98,14 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
   const timer = setInterval(() => { if (playing && !document.hidden) { bindings.forEach((b) => b.check()); emit(); } }, 100);
 
   const head = $('controls').querySelector('.control-head');
+  const styleBtn = document.createElement('button');
+  styleBtn.type = 'button'; styleBtn.textContent = 'Style: Coastal'; styleBtn.hidden = true;
+  const order = ['coastal', 'neon', 'crafted'];
+  styleBtn.onclick = () => {
+    const next = order[(order.indexOf(curVariant) + 1) % order.length];
+    send({ t: 'coop:variant', variant: next });
+  };
+  head.appendChild(styleBtn);
   const end = document.createElement('button');
   end.textContent = 'End'; end.hidden = true; end.onclick = () => { reset(true); send({ t: 'coop:quit' }); };
   head.appendChild(end);
@@ -111,20 +120,24 @@ export function installControls(send, { pauseButton = false, onSwap = null } = {
       if (playing && !next) reset(true);
       playing = next;
       role = p?.role || 'stitch';
+      curVariant = g.variant || 'coastal';
+      const vNames = { coastal: 'Coastal', neon: 'Neon', crafted: 'Crafted' };
+      styleBtn.textContent = `Style: ${vNames[curVariant] || 'Coastal'}`;
+      styleBtn.hidden = !you?.isHost;
       end.hidden = !you?.isHost;
       if (pause) pause.disabled = !playing;
       $('controls').classList.toggle('spectator', !playing);
       const isLumen = role === 'stitch';
       $('identity').textContent = p ? (isLumen ? `${p.name} · LUMEN (SUN-BEAM)` : `${p.name} · TIDE (TIDAL BELL)`) : 'SPECTATING · 2 PLAYERS MAX';
-      $('roleHint').textContent = isLumen ? 'CHARGE CRYSTALS, PLANT PRISMS & BLIND BOSS' : 'SMASH SALT/ICE, LAUNCH SEESAW & DOUSE CORE';
+      $('roleHint').textContent = isLumen ? 'BEAM CRYSTALS/ENEMIES · MOVE+DASH' : 'WAVE ICE/ENEMIES · MOVE+DASH';
       $('power').textContent = isLumen ? 'BEAM' : 'WAVE';
       $('power').classList.toggle('patch', !isLumen);
-      $('alt').textContent = isLumen ? 'RECALL' : 'PING';
+      $('alt').textContent = isLumen ? 'DASH / RECALL' : 'DASH / PING';
     },
     stop() {
       if (stopped) return;
       reset(true); stopped = true; unprotect(); unbindGaps(); clearInterval(timer);
-      listeners.forEach((fn) => fn()); end.remove(); pause?.remove();
+      listeners.forEach((fn) => fn()); styleBtn.remove(); end.remove(); pause?.remove();
     },
   };
 }

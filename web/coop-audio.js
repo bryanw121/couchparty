@@ -418,6 +418,17 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
         tone(150, 0.36, { type: 'sawtooth', vol: 0.20, endFreq: 44, cutoff: 650, reverb: 0.4 });
         noiseBurst(0.30, 0.18, 850);
         tone(587.33, 0.26, { type: 'triangle', vol: 0.13, delay: 0.10, reverb: 0.45 });
+      } else if (name === 'dash') {
+        tone(340, 0.14, { type: 'triangle', vol: 0.14, endFreq: 920, reverb: 0.25, attack: 0.005 });
+        noiseBurst(0.13, 0.09, 2400, 0, sfxBus, 1.2);
+      } else if (name === 'mote') {
+        tone(1046.5, 0.14, { type: 'sine', vol: 0.12, endFreq: 1318.5, reverb: 0.45, attack: 0.005 });
+        tone(1567.98, 0.18, { type: 'triangle', vol: 0.09, delay: 0.05, reverb: 0.5, attack: 0.005 });
+      } else if (name === 'ko') {
+        tone(190, 0.22, { type: 'sawtooth', vol: 0.17, endFreq: 65, cutoff: 800, reverb: 0.3 });
+        tone(587.33, 0.18, { type: 'triangle', vol: 0.13, delay: 0.05, reverb: 0.4 });
+        tone(880, 0.22, { type: 'sine', vol: 0.12, delay: 0.10, reverb: 0.45 });
+        noiseBurst(0.16, 0.12, 1600);
       } else if (name === 'thunder') {
         tone(95, 0.42, { type: 'sawtooth', vol: 0.18, endFreq: 34, cutoff: 380, reverb: 0.5 });
         noiseBurst(0.36, 0.16, 680, 0.01, sfxBus, 0.6);

@@ -1,16 +1,31 @@
-// 3D Three.js Clockwork Lighthouse renderer for Lumen & Tide (TV embedded & /coop-solo).
-// Optimized for smooth 60 FPS on TVs & mobile: no heavy shadow map pass, capped DPR,
-// blob contact shadows, zero per-frame allocations, compactFrame merging & smooth interpolation.
+// 3D Three.js renderer for Lumen & Tide: The Clockwork Lighthouse (TV embedded & /coop-solo).
+// Supports 3 distinct graphic & gameplay prototype variations ('coastal', 'neon', 'crafted')
+// with procedural PBR textures, sculpted islands, spinning rideable gears, patrolling 3D enemies,
+// collectible Star-Motes, Co-op Synergy Tether, Air-Dash trails, squash-and-stretch, and 60 FPS budget.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createAdventure, cleanInput, setInput, step, snapshot } from '../src/games/coop-sim.js';
+import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapshot } from '../src/games/coop-sim.js';
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
+import { buildThemeBackdrop, buildThemedPlatform, buildThemedGear, buildThemedEnemy } from './coop-themes.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const embedded = params.get('mode') === 'tv';
 document.body.className = embedded ? 'tv' : 'solo';
+
+const VARIANT_ORDER = ['coastal', 'neon', 'crafted'];
+const VARIANT_LABELS = { coastal: 'Coastal', neon: 'Neon', crafted: 'Crafted' };
+const VARIANT_DESCS = {
+  coastal: 'Coastal Diorama: Hand-painted wood & mossy cliffs, palm islands, turquoise foam sea & Clockwork Hermit-Crabs.',
+  neon: 'Split-Synth Neon: High-speed hover physics, chain-dash resets, obsidian hex-circuits, synthwave laser grid & Polarity Volt-Drones.',
+  crafted: 'Crafted Storybook: Bouncy toybox physics, pinball head-stomps, stitched felt & cardboard cliffs, origami waves & Wind-Up Tin Bugs.',
+};
+
+const urlVariant = params.get('variant');
+let selectedVariant = VARIANT_ORDER.includes(urlVariant) ? urlVariant : 'coastal';
+const urlCh = Number(params.get('ch'));
+let selectedChapter = [1, 2, 3].includes(urlCh) ? urlCh : 1;
 
 const ref = (window.__COOP_REF__ || '').trim();
 const refQ = /^[0-9a-f]{7,40}$/.test(ref) ? `?ref=${ref}` : '';
@@ -39,115 +54,55 @@ if ($('sound')) {
   };
 }
 
-// Scene & Clockwork Lighthouse twilight ocean atmosphere
+// Scene, lighting rig & swappable themed backdrop
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#142840');
-scene.fog = new THREE.Fog('#142840', 30, 82);
-const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.2, 130);
+scene.background = new THREE.Color('#2f86c8');
+scene.fog = new THREE.Fog('#7ac7e8', 36, 94);
+const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.2, 145);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = false; // Lightweight blob contact shadows keep GPU silky smooth
+renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.18;
 $('world').appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight('#fff2d6', '#214060', 1.45));
-const sun = new THREE.DirectionalLight('#ffe2ad', 2.0);
-sun.position.set(14, 22, 14);
-scene.add(sun);
-const rim = new THREE.DirectionalLight('#5ce0ff', 0.95);
-rim.position.set(-14, 10, -12);
-scene.add(rim);
+const lights = {
+  hemi: new THREE.HemisphereLight('#fff6dc', '#2c6e8a', 1.55),
+  sun: new THREE.DirectionalLight('#ffe4a8', 2.35),
+  rim: new THREE.DirectionalLight('#64ecff', 1.0),
+};
+lights.sun.position.set(14, 24, 15);
+lights.rim.position.set(-14, 11, -12);
+scene.add(lights.hemi, lights.sun, lights.rim);
 
-// Twinkling twilight starfield + moon in the background sky
-const starVerts = [];
-for (let i = 0; i < 140; i++) {
-  starVerts.push((Math.random() - 0.5) * 110, 8 + Math.random() * 28, -32 - Math.random() * 22);
-}
-const starGeo = new THREE.BufferGeometry();
-starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
-scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#fff4d2', size: 0.26, transparent: true, opacity: 0.85 })));
-const moon = new THREE.Mesh(
-  new THREE.SphereGeometry(2.4, 16, 12),
-  new THREE.MeshBasicMaterial({ color: '#fff3cc' })
-);
-moon.position.set(-16, 17, -42);
-scene.add(moon);
+const envGroup = new THREE.Group();
+scene.add(envGroup);
+let envRefs = { ocean: null, beamPivot: null };
 
-// Ocean plane & Clockwork Lighthouse with rotating golden beacon beam
-const ocean = new THREE.Mesh(
-  new THREE.PlaneGeometry(180, 140),
-  new THREE.MeshStandardMaterial({ color: '#134266', roughness: 0.28, metalness: 0.3 })
-);
-ocean.rotation.x = -Math.PI / 2;
-ocean.position.set(6, -2.5, -4);
-scene.add(ocean);
-
-const lighthouse = new THREE.Group();
-lighthouse.position.set(-4, -2.5, -20);
-const lhBase = new THREE.Mesh(
-  new THREE.CylinderGeometry(3.8, 4.8, 3.2, 10),
-  new THREE.MeshStandardMaterial({ color: '#3a4a5e', roughness: 0.85 })
-);
-lhBase.position.y = 1.6;
-const lhTower = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.5, 2.5, 14, 14),
-  new THREE.MeshStandardMaterial({ color: '#d8cfc0', roughness: 0.72 })
-);
-lhTower.position.y = 9.8;
-const lhStripe = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.92, 2.15, 3.2, 14),
-  new THREE.MeshStandardMaterial({ color: '#b83d35', roughness: 0.65 })
-);
-lhStripe.position.y = 9.6;
-const lhLantern = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.3, 1.3, 2.2, 12),
-  new THREE.MeshStandardMaterial({ color: '#ffe58f', emissive: '#ffbb33', emissiveIntensity: 1.8 })
-);
-lhLantern.position.y = 17.8;
-const lhCap = new THREE.Mesh(
-  new THREE.ConeGeometry(1.9, 2.3, 12),
-  new THREE.MeshStandardMaterial({ color: '#243448', roughness: 0.5, metalness: 0.45 })
-);
-lhCap.position.y = 19.9;
-const lhBeamPivot = new THREE.Group();
-lhBeamPivot.position.y = 17.8;
-const lhBeam = new THREE.Mesh(
-  new THREE.ConeGeometry(3.8, 30, 16, 1, true),
-  new THREE.MeshBasicMaterial({ color: '#ffe38a', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
-);
-lhBeam.rotation.z = -Math.PI / 2;
-lhBeam.position.x = 15;
-lhBeamPivot.add(lhBeam);
-lighthouse.add(lhBase, lhTower, lhStripe, lhLantern, lhCap, lhBeamPivot);
-scene.add(lighthouse);
-
-// Shared PBR materials (zero runtime material creation!)
+// Shared PBR materials for interactive puzzle elements
 const mats = {
-  wood: new THREE.MeshStandardMaterial({ color: '#8f6038', roughness: 0.74 }),
   stone: new THREE.MeshStandardMaterial({ color: '#58697c', roughness: 0.78 }),
-  light: new THREE.MeshStandardMaterial({ color: '#ffd966', emissive: '#ffaa22', emissiveIntensity: 0.75, roughness: 0.3 }),
-  ruler: new THREE.MeshStandardMaterial({ color: '#f2c144', roughness: 0.42 }),
-  toolbox: new THREE.MeshStandardMaterial({ color: '#c4312b', roughness: 0.35, metalness: 0.25 }),
-  metal: new THREE.MeshStandardMaterial({ color: '#6b7d91', roughness: 0.38, metalness: 0.65 }),
-  brass: new THREE.MeshStandardMaterial({ color: '#e6b842', roughness: 0.28, metalness: 0.8 }),
-  brassOn: new THREE.MeshStandardMaterial({ color: '#6effb0', emissive: '#22aa66', emissiveIntensity: 0.85 }),
-  spring: new THREE.MeshStandardMaterial({ color: '#5ce8ff', emissive: '#1e90b8', emissiveIntensity: 0.55, roughness: 0.28 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#9cf0ff', emissive: '#3bb8d6', emissiveIntensity: 0.35, transparent: true, opacity: 0.72, roughness: 0.15 }),
-  fuse: new THREE.MeshStandardMaterial({ color: '#ffd94a', emissive: '#ff9d00', emissiveIntensity: 1.15 }),
-  crystalOff: new THREE.MeshStandardMaterial({ color: '#ffd452', emissive: '#e69500', emissiveIntensity: 0.85, roughness: 0.2 }),
-  crystalOn: new THREE.MeshStandardMaterial({ color: '#7dffb8', emissive: '#1fd67a', emissiveIntensity: 1.1, roughness: 0.2 }),
-  peg: new THREE.MeshStandardMaterial({ color: '#46586e', roughness: 0.78 }),
-  socket: new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.85 }),
+  ruler: new THREE.MeshStandardMaterial({ color: '#f2c144', roughness: 0.38 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#6b7d91', roughness: 0.36, metalness: 0.68 }),
+  brass: new THREE.MeshStandardMaterial({ color: '#e6b842', roughness: 0.26, metalness: 0.8 }),
+  brassOn: new THREE.MeshStandardMaterial({ color: '#6effb0', emissive: '#22aa66', emissiveIntensity: 0.9 }),
+  spring: new THREE.MeshStandardMaterial({ color: '#5ce8ff', emissive: '#1e90b8', emissiveIntensity: 0.65, roughness: 0.25 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#9cf0ff', emissive: '#3bb8d6', emissiveIntensity: 0.4, transparent: true, opacity: 0.74, roughness: 0.14 }),
+  fuse: new THREE.MeshStandardMaterial({ color: '#ffd94a', emissive: '#ff9d00', emissiveIntensity: 1.2 }),
+  crystalOff: new THREE.MeshStandardMaterial({ color: '#ffd452', emissive: '#e69500', emissiveIntensity: 0.9, roughness: 0.2 }),
+  crystalOn: new THREE.MeshStandardMaterial({ color: '#7dffb8', emissive: '#1fd67a', emissiveIntensity: 1.15, roughness: 0.2 }),
+  mote: new THREE.MeshStandardMaterial({ color: '#fff08a', emissive: '#ffbb22', emissiveIntensity: 1.1, roughness: 0.15 }),
+  peg: new THREE.MeshStandardMaterial({ color: '#46586e', roughness: 0.75 }),
+  socket: new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.88 }),
   goalLock: new THREE.MeshStandardMaterial({ color: '#556070', roughness: 0.5 }),
-  goalOpen: new THREE.MeshStandardMaterial({ color: '#68ffcf', emissive: '#1bd6a0', emissiveIntensity: 1.2 }),
-  latch: new THREE.MeshStandardMaterial({ color: '#e08e36', emissive: '#7a4200', emissiveIntensity: 0.3, roughness: 0.42 }),
-  latchPin: new THREE.MeshStandardMaterial({ color: '#68e8ff', emissive: '#1a9ab8', emissiveIntensity: 0.9 }),
-  latchDone: new THREE.MeshStandardMaterial({ color: '#52e088', emissive: '#18964c', emissiveIntensity: 0.85 }),
-  suction: new THREE.MeshBasicMaterial({ color: '#5ce8ff', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }),
-  shadow: new THREE.MeshBasicMaterial({ color: '#060c14', transparent: true, opacity: 0.38, depthWrite: false }),
+  goalOpen: new THREE.MeshStandardMaterial({ color: '#68ffcf', emissive: '#1bd6a0', emissiveIntensity: 1.25 }),
+  latch: new THREE.MeshStandardMaterial({ color: '#e08e36', emissive: '#7a4200', emissiveIntensity: 0.32, roughness: 0.4 }),
+  latchPin: new THREE.MeshStandardMaterial({ color: '#68e8ff', emissive: '#1a9ab8', emissiveIntensity: 0.95 }),
+  latchDone: new THREE.MeshStandardMaterial({ color: '#52e088', emissive: '#18964c', emissiveIntensity: 0.9 }),
+  suction: new THREE.MeshBasicMaterial({ color: '#5ce8ff', transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }),
+  shadow: new THREE.MeshBasicMaterial({ color: '#060c14', transparent: true, opacity: 0.36, depthWrite: false }),
 };
 
-// Lightweight contact shadow helper
+// Lightweight contact shadows
 const shadowGeo = new THREE.CircleGeometry(0.48, 16);
 function makeContactShadow(scale = 1) {
   const m = new THREE.Mesh(shadowGeo, mats.shadow);
@@ -163,15 +118,15 @@ bossShadow.visible = false;
 // Procedural fallback sprites & boss (swapped seamlessly when Blender GLBs finish loading)
 function fallbackSprite(isLumen) {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: isLumen ? '#f5b83d' : '#25b0c4', roughness: 0.5 });
-  const headMat = new THREE.MeshStandardMaterial({ color: isLumen ? '#fff3cc' : '#d6f8ff', roughness: 0.45 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: isLumen ? '#f5b83d' : '#25b0c4', roughness: 0.45 });
+  const headMat = new THREE.MeshStandardMaterial({ color: isLumen ? '#fff3cc' : '#d6f8ff', roughness: 0.4 });
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.3, 6, 10), bodyMat);
   torso.position.y = 0.45; g.add(torso);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), headMat);
   head.position.y = 0.88; g.add(head);
   const tool = new THREE.Mesh(
     isLumen ? new THREE.OctahedronGeometry(0.18) : new THREE.ConeGeometry(0.17, 0.28, 10),
-    new THREE.MeshStandardMaterial({ color: isLumen ? '#ffe875' : '#68e8ff', emissive: isLumen ? '#ffaa00' : '#0088aa', emissiveIntensity: 0.6 })
+    new THREE.MeshStandardMaterial({ color: isLumen ? '#ffe875' : '#68e8ff', emissive: isLumen ? '#ffaa00' : '#0088aa', emissiveIntensity: 0.7 })
   );
   tool.position.set(0.32, 0.56, 0.22);
   g.add(tool);
@@ -183,24 +138,20 @@ function fallbackBoss() {
   const body = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 1.8, 16), mats.metal);
   body.position.y = 1.1; g.add(body);
   const core = new THREE.Mesh(
-    new THREE.SphereGeometry(0.38, 14, 10),
-    new THREE.MeshStandardMaterial({ color: '#ff4da6', emissive: '#ff1e88', emissiveIntensity: 1.3 })
+    new THREE.SphereGeometry(0.4, 14, 10),
+    new THREE.MeshStandardMaterial({ color: '#ff4da6', emissive: '#ff1e88', emissiveIntensity: 1.4 })
   );
   core.position.set(0, 2.25, 0); g.add(core);
   return g;
 }
 
-function fallbackPrism() {
-  const g = new THREE.Group();
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), mats.crystalOff);
-  g.add(crystal);
-  return g;
-}
-
 const loader = new GLTFLoader();
 const playerGroups = [new THREE.Group(), new THREE.Group()];
-playerGroups[0].add(fallbackSprite(true));
-playerGroups[1].add(fallbackSprite(false));
+const playerVisuals = [new THREE.Group(), new THREE.Group()];
+playerVisuals[0].add(fallbackSprite(true));
+playerVisuals[1].add(fallbackSprite(false));
+playerGroups[0].add(playerVisuals[0]);
+playerGroups[1].add(playerVisuals[1]);
 scene.add(playerGroups[0], playerGroups[1]);
 
 const bossRoot = new THREE.Group();
@@ -216,7 +167,9 @@ scene.add(bossRoot);
 
 // Pre-allocated VFX pools (zero per-frame allocations!)
 const prismPool = [0, 1].map(() => {
-  const g = new THREE.Group(); g.add(fallbackPrism()); g.visible = false; scene.add(g); return g;
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.34), mats.crystalOff));
+  g.visible = false; scene.add(g); return g;
 });
 
 const beamGeo = new THREE.CylinderGeometry(0.09, 0.14, 1, 8);
@@ -225,10 +178,24 @@ const beamPool = Array.from({ length: 4 }, () => {
   m.visible = false; scene.add(m); return m;
 });
 
-const waveGeo = new THREE.TorusGeometry(1.0, 0.08, 8, 24);
+// Co-op Synergy Tether Beam linking Lumen & Tide when close together!
+const synergyBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.045, 0.045, 1, 6),
+  new THREE.MeshBasicMaterial({ color: '#68ffcf', transparent: true, opacity: 0.55 })
+);
+synergyBeam.visible = false;
+scene.add(synergyBeam);
+
+const waveGeo = new THREE.TorusGeometry(1.0, 0.09, 8, 24);
 const wavePool = Array.from({ length: 4 }, () => {
   const m = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: '#5ce8ff', transparent: true, opacity: 0.85 }));
   m.rotation.x = Math.PI / 2; m.visible = false; scene.add(m); return m;
+});
+
+const trailGeo = new THREE.SphereGeometry(0.24, 8, 6);
+const trailPool = Array.from({ length: 12 }, () => {
+  const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: '#ffe875', transparent: true, opacity: 0.65 }));
+  m.visible = false; scene.add(m); return m;
 });
 
 const hazardRingGeo = new THREE.RingGeometry(0.78, 1.0, 20);
@@ -239,11 +206,11 @@ const hazardPool = Array.from({ length: 4 }, () => {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08;
   const bolt = new THREE.Mesh(boltGeo, new THREE.MeshBasicMaterial({ color: '#a8f6ff', transparent: true, opacity: 0.92 }));
   bolt.position.y = 5.5; bolt.visible = false;
-  g.add(ring, bolt); g.userData = { ring, bolt }; g.visible = false; scene.add(g); return g;
+  g.add(ring, bolt); g.userData = { ring, bolt, wasStruck: false }; g.visible = false; scene.add(g); return g;
 });
 
 const sparkGeo = new THREE.SphereGeometry(0.26, 8, 6);
-const sparkPool = Array.from({ length: 10 }, () => {
+const sparkPool = Array.from({ length: 12 }, () => {
   const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#ffd36b' }));
   m.visible = false; scene.add(m); return m;
 });
@@ -254,13 +221,13 @@ const pingPool = Array.from({ length: 4 }, () => {
   m.rotation.x = Math.PI / 2; m.visible = false; scene.add(m); return m;
 });
 
-// Floating 3D world-space Objective Beacon (guides players intuitively like It Takes Two)
+// Floating 3D world-space Objective Beacon
 const objBeacon = new THREE.Group();
 const objConeMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.92 });
 const objCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 6), objConeMat);
 objCone.rotation.x = Math.PI;
 objCone.position.y = 1.6;
-const objHaloMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+const objHaloMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.58, side: THREE.DoubleSide });
 const objHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 20), objHaloMat);
 objHalo.rotation.x = -Math.PI / 2;
 objHalo.position.y = -0.35;
@@ -268,15 +235,13 @@ objBeacon.add(objCone, objHalo);
 objBeacon.visible = false;
 scene.add(objBeacon);
 
-// Load Blender-authored GLBs asynchronously & swap into live scene cleanly
+// Load Blender-authored GLBs asynchronously
 let bossGlbRequested = false;
 function loadGlb(name, onLoaded) {
-  loader.load(assetUrl(name), (gltf) => {
-    onLoaded(gltf.scene);
-  }, undefined, () => { /* keep procedural fallback */ });
+  loader.load(assetUrl(name), (gltf) => onLoaded(gltf.scene), undefined, () => {});
 }
-loadGlb('lumen-sprite.glb', (root) => { playerGroups[0].clear(); playerGroups[0].add(root.clone()); });
-loadGlb('tide-sprite.glb', (root) => { playerGroups[1].clear(); playerGroups[1].add(root.clone()); });
+loadGlb('lumen-sprite.glb', (root) => { playerVisuals[0].clear(); playerVisuals[0].add(root.clone()); });
+loadGlb('tide-sprite.glb', (root) => { playerVisuals[1].clear(); playerVisuals[1].add(root.clone()); });
 loadGlb('prism-prop.glb', (root) => { for (const slot of prismPool) { slot.clear(); slot.add(root.clone()); } });
 function ensureBossGlb() {
   if (bossGlbRequested) return;
@@ -284,68 +249,77 @@ function ensureBossGlb() {
   loadGlb('tempest-boss.glb', (root) => { bossModelSlot.clear(); bossModelSlot.add(root.clone()); });
 }
 
-// Dynamic chapter geometry container
+// Dynamic chapter & theme geometry container
 const levelGroup = new THREE.Group();
 scene.add(levelGroup);
 
-let builtChapter = -1;
+let builtChapter = -1, builtVariant = '';
 const refs = {
   platforms: new Map(), crystals: new Map(), plates: new Map(), seesaws: new Map(),
-  switches: new Map(), latches: new Map(), crates: new Map(), sockets: [], goal: null,
+  switches: new Map(), latches: new Map(), crates: new Map(),
+  gears: [], motes: [], enemies: [], sockets: [], goal: null,
 };
 
-function rebuildLevel(level, chapter) {
+function rebuildLevel(level, chapter, variant) {
   builtChapter = chapter;
+  builtVariant = variant;
+
+  // Rebuild themed sky dome, ocean, lighting & distant lighthouse!
+  const env = buildThemeBackdrop(variant, envGroup, lights);
+  envRefs = env;
+  scene.fog.color.set(env.fogColor);
+  scene.background.set(env.fogColor);
+
   levelGroup.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
   levelGroup.clear();
   for (const m of [refs.platforms, refs.crystals, refs.plates, refs.seesaws, refs.switches, refs.latches, refs.crates]) m.clear();
-  refs.sockets.length = 0;
+  refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
 
   for (const pl of level.platforms) {
-    const g = new THREE.Group();
-    g.position.set(pl.x, pl.y, pl.z);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(pl.w, pl.h, pl.d), mats[pl.kind] || mats.wood);
-    g.add(body);
-    if (pl.kind === 'wood') {
-      // Pier pilings & warm corner bollards so docks look handcrafted instead of flat boxes
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 2.8, 8), mats.peg);
-          post.position.set(sx * (pl.w / 2 - 0.42), -0.9, sz * (pl.d / 2 - 0.42));
-          g.add(post);
-          if (sz === -1) {
-            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), mats.crystalOff);
-            cap.position.set(sx * (pl.w / 2 - 0.42), pl.h / 2 + 0.52, sz * (pl.d / 2 - 0.42));
-            g.add(cap);
-          }
-        }
-      }
-      // Wooden deck trim rail along back edge
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.4, 0.14, 0.18), mats.brass);
-      rail.position.set(0, pl.h / 2 + 0.35, -pl.d / 2 + 0.42);
-      g.add(rail);
-    }
+    const g = buildThemedPlatform(pl, variant);
     levelGroup.add(g);
     refs.platforms.set(pl.id, g);
+  }
+  for (const gear of level.gears || []) {
+    const g = buildThemedGear(gear, variant);
+    levelGroup.add(g);
+    refs.gears.push(g);
+  }
+  for (const mt of level.motes || []) {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), mats.mote);
+    m.position.set(mt.x, mt.y, mt.z);
+    levelGroup.add(m);
+    refs.motes.push(m);
+  }
+  for (const en of level.enemies || []) {
+    const g = buildThemedEnemy(en, variant);
+    g.position.set(en.x, en.y, en.z);
+    // Dizzy stun halo above enemy head
+    const stunRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38, 0.045, 6, 14),
+      new THREE.MeshBasicMaterial({ color: '#ffe875' })
+    );
+    stunRing.rotation.x = Math.PI / 2;
+    stunRing.position.y = 1.05;
+    stunRing.visible = false;
+    g.add(stunRing);
+    g.userData.stunRing = stunRing;
+    levelGroup.add(g);
+    refs.enemies.push(g);
   }
   for (const cr of level.crystals || []) {
     const g = new THREE.Group(); g.position.set(cr.x, cr.y, cr.z);
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.65, 10), mats.stone);
     ped.position.y = -0.55;
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.52), mats.crystalOff);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.54), mats.crystalOff);
     g.add(ped, gem); g.userData.gem = gem;
     levelGroup.add(g); refs.crystals.set(cr.id, g);
-  }
-  for (const p of level.plates || []) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, 0.14, 18), mats.brass);
-    m.position.set(p.x, p.y, p.z);
-    levelGroup.add(m); refs.plates.set(p.id, m);
   }
   for (const sw of level.seesaws || []) {
     const g = new THREE.Group(); g.position.set(sw.x, sw.y, sw.z);
     const pivot = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.5, 4), mats.metal);
     pivot.position.y = -0.1; g.add(pivot);
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(sw.w, 0.16, 1.4), mats.ruler);
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(sw.w, 0.18, 1.45), mats.ruler);
     g.add(plank);
     levelGroup.add(g); refs.seesaws.set(sw.id, plank);
   }
@@ -358,13 +332,12 @@ function rebuildLevel(level, chapter) {
     m.position.set(l.x, l.y, l.z); levelGroup.add(m); refs.latches.set(l.id, m);
   }
   for (const sp of level.springs || []) {
-    const coil = new THREE.Mesh(new THREE.CylinderGeometry(sp.r * 0.85, sp.r * 0.95, 0.28, 14), mats.spring);
+    const coil = new THREE.Mesh(new THREE.CylinderGeometry(sp.r * 0.85, sp.r * 0.95, 0.3, 14), mats.spring);
     coil.position.set(sp.x, sp.y, sp.z); levelGroup.add(coil);
   }
   for (const c of level.crates || []) {
     const g = new THREE.Group(); g.position.set(c.x, c.y, c.z);
     if (c.id === 'saltTut') {
-      // Wide crystalline Storm-Salt barrier spanning the pier so Tide's WAVE target is unmistakable
       for (const zOff of [-2.4, -0.8, 0.8, 2.4]) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.72, 2.1, 7), mats.glass);
         col.position.set(0, 0.25, zOff);
@@ -407,6 +380,8 @@ function mergeFrame(prev, inc) {
   } else {
     return inc;
   }
+  prev.variant = inc.variant || prev.variant || 'coastal';
+  prev.synergy = !!inc.synergy;
   prev.phase = inc.phase;
   prev.paused = inc.paused;
   prev.event = inc.event;
@@ -418,6 +393,7 @@ function mergeFrame(prev, inc) {
   prev.nails = inc.nails;
   prev.beams = inc.beams;
   prev.waves = inc.waves;
+  prev.trails = inc.trails;
   prev.pings = inc.pings;
   prev.sparks = inc.sparks;
   if (inc.fx) prev.fx = inc.fx;
@@ -443,16 +419,44 @@ function mergeFrame(prev, inc) {
   }
   const crt = prev.level.crates || [];
   if (inc.crates) for (let i = 0; i < crt.length; i++) crt[i].broken = !!inc.crates[i];
+  const grs = prev.level.gears || [];
+  if (inc.gears) for (let i = 0; i < grs.length; i++) grs[i].angle = inc.gears[i];
+  const mts = prev.level.motes || [];
+  if (inc.motes) for (let i = 0; i < mts.length; i++) mts[i].taken = !!inc.motes[i];
+  const ens = prev.level.enemies || [];
+  if (inc.enemies) {
+    for (let i = 0; i < ens.length; i++) {
+      const t = inc.enemies[i];
+      if (t) { ens[i].x = t[0]; ens[i].y = t[1]; ens[i].z = t[2]; ens[i].facing = t[3]; ens[i].state = t[4]; }
+    }
+  }
   if (prev.level.goal) prev.level.goal.unlocked = !!inc.goalOpen;
   if (inc.boss && prev.level.boss) Object.assign(prev.level.boss, inc.boss);
   return prev;
 }
 
 // Standalone solo state vs embedded TV state
-let selectedChapter = 1, activeRole = 0, started = embedded;
-let adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], 1);
+let activeRole = 0, started = embedded;
+let adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter, selectedVariant);
 let state = snapshot(adventure);
 let lastEvent = -1;
+
+function applySelectedVariant(v) {
+  selectedVariant = VARIANT_ORDER.includes(v) ? v : 'coastal';
+  setVariant(adventure, selectedVariant);
+  state.variant = selectedVariant;
+  for (const b of document.querySelectorAll('[data-var]')) b.classList.toggle('on', b.dataset.var === selectedVariant);
+  if ($('varDesc')) $('varDesc').textContent = VARIANT_DESCS[selectedVariant];
+  if ($('styleBtn')) $('styleBtn').textContent = `Style: ${VARIANT_LABELS[selectedVariant]} (V)`;
+}
+
+function cycleVariant() {
+  const cur = state?.variant || selectedVariant;
+  const next = VARIANT_ORDER[(VARIANT_ORDER.indexOf(cur) + 1) % VARIANT_ORDER.length];
+  applySelectedVariant(next);
+}
+
+if ($('styleBtn')) $('styleBtn').onclick = cycleVariant;
 
 function doSwap() {
   activeRole = 1 - activeRole;
@@ -466,20 +470,27 @@ function doSwap() {
 
 const controls = !embedded ? installControls((m) => {
   if (m.t === 'coop:quit') { location.href = '/'; return; }
+  if (m.t === 'coop:variant') { applySelectedVariant(m.variant); return; }
   const activePlayer = adventure.players[activeRole];
   if (activePlayer) setInput(adventure, activePlayer.id, m);
-}, { onSwap: doSwap }) : null;
+}, { onSwap: doSwap, onVariant: cycleVariant }) : null;
 
 let victoryShown = false;
 if (!embedded) {
   for (const btn of document.querySelectorAll('[data-ch]')) {
+    btn.classList.toggle('on', Number(btn.dataset.ch) === selectedChapter);
     btn.onclick = () => {
       selectedChapter = Number(btn.dataset.ch);
       for (const b of document.querySelectorAll('[data-ch]')) b.classList.toggle('on', b === btn);
     };
   }
+  for (const btn of document.querySelectorAll('[data-var]')) {
+    btn.onclick = () => applySelectedVariant(btn.dataset.var);
+  }
+  applySelectedVariant(selectedVariant);
+
   const startAdventure = () => {
-    adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter);
+    adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter, selectedVariant);
     activeRole = 0;
     adventure.players[0].bot = false; adventure.players[1].bot = true;
     state = snapshot(adventure);
@@ -492,10 +503,14 @@ if (!embedded) {
   };
   $('begin').textContent = 'Start Adventure';
   $('begin').onclick = startAdventure;
-  if (window.__COOP_AUTOSTART__) { window.__COOP_AUTOSTART__ = false; startAdventure(); }
+  if (window.__COOP_AUTOSTART__ || params.get('autostart') === '1') {
+    window.__COOP_AUTOSTART__ = false;
+    startAdventure();
+  }
   $('swap').onclick = doSwap;
   $('exit').onclick = () => { location.href = '/'; };
 } else {
+  if (urlVariant) state.variant = selectedVariant;
   window.addEventListener('message', (e) => {
     if (e.source !== parent || e.origin !== location.origin) return;
     if (e.data?.t === 'coop:state' && e.data.g) state = mergeFrame(state, e.data.g);
@@ -518,6 +533,7 @@ resize();
 let lastFrame = performance.now(), acc = 0;
 const lastJump = [false, false];
 const lastGrounded = [true, true];
+const landSquash = [0, 0];
 const dispPos = [new THREE.Vector3(-11.5, 0.6, -1.3), new THREE.Vector3(-11.5, 0.6, 1.3)];
 const dispRot = [0, 0];
 let bossDispAngle = 0;
@@ -534,8 +550,8 @@ function shortestAngleLerp(cur, target, a) {
 
 const SPEAKER_NAMES = { lumen: 'LUMEN', tide: 'TIDE', boss: 'TEMPEST-9' };
 const OBJ_COLORS = { lumen: '#ffd452', tide: '#5ce8ff', both: '#68ffcf' };
-const hudCache = { chapter: '', call: '', story: '', speaker: '', objLabel: '', objWho: '' };
-const lastFx = { beam: 0, wave: 0, spring: 0 };
+const hudCache = { chapter: '', call: '', story: '', speaker: '', objLabel: '', objWho: '', variant: '' };
+const lastFx = { beam: 0, wave: 0, spring: 0, dash: 0, mote: 0, ko: 0 };
 
 function shadowFloorY(level, x, y, z) {
   let best = -2.5;
@@ -546,6 +562,10 @@ function shadowFloorY(level, x, y, z) {
     if (top <= y + 0.35 && Math.abs(x - pl.x) <= pl.w / 2 + 0.35 && Math.abs(z - pl.z) <= pl.d / 2 + 0.35) {
       if (top > best) best = top;
     }
+  }
+  for (const g of level.gears || []) {
+    const top = g.y + 0.22;
+    if (top <= y + 0.35 && Math.hypot(x - g.x, z - g.z) <= g.r + 0.25 && top > best) best = top;
   }
   return best + 0.03;
 }
@@ -566,23 +586,37 @@ function tick(now) {
       if (h) {
         h.querySelector('strong').textContent = 'Starlight Beacon Restored!';
         const combos = state.players.reduce((s, p) => s + (p.stats?.combos || 0), 0);
-        h.querySelector('span').innerHTML = `You and your partner calmed <b>Tempest-9</b> in <b>${Math.round(state.time || 0)}s</b> with <b>${combos}</b> co-op combos! Choose any chapter to play again:`;
+        h.querySelector('span').innerHTML = `You calmed <b>Tempest-9</b> in <b>${Math.round(state.time || 0)}s</b> with <b>${combos}</b> co-op combos! Try another prototype style or chapter:`;
         $('begin').textContent = 'Play Again';
         h.style.display = 'flex';
       }
     }
   }
 
-  if (state.level && builtChapter !== state.chapter) {
-    rebuildLevel(state.level, state.chapter);
+  const curVar = state.variant || selectedVariant || 'coastal';
+  if (state.level && (builtChapter !== state.chapter || builtVariant !== curVar)) {
+    rebuildLevel(state.level, state.chapter, curVar);
     audio.preloadChapter(state.chapter);
   }
 
-  // Animate distant lighthouse beacon & gentle ocean swell
-  lhBeamPivot.rotation.y = now * 0.00055;
-  ocean.position.y = -2.6 + Math.sin(now * 0.0012) * 0.12;
+  // Animate themed lighthouse beacon & scrolling ocean ripples
+  if (envRefs.beamPivot) {
+    if (curVar === 'crafted') envRefs.beamPivot.rotation.z = now * 0.0012;
+    else envRefs.beamPivot.rotation.y = now * 0.00065;
+  }
+  if (envRefs.ocean) {
+    envRefs.ocean.position.y = -2.5 + Math.sin(now * 0.0014) * 0.12;
+    if (envRefs.ocean.material?.map) {
+      envRefs.ocean.material.map.offset.x = (now * 0.00004) % 1;
+      envRefs.ocean.material.map.offset.y = (now * 0.00007) % 1;
+    }
+  }
 
-  // Sync HUD (cached so we never thrash DOM 60x/sec!), objective pill, speaker badge & SFX
+  // Sync HUD (cached)
+  if ($('styleBtn') && hudCache.variant !== curVar) {
+    hudCache.variant = curVar;
+    $('styleBtn').textContent = `Style: ${VARIANT_LABELS[curVar] || 'Coastal'} (V)`;
+  }
   const chTitle = state.chapterTitle || 'Lumen & Tide';
   if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; }
   const callTxt = state.call || '';
@@ -615,8 +649,7 @@ function tick(now) {
     objBeacon.position.set(obj.x, obj.y, obj.z);
     objCone.position.y = 1.55 + Math.sin(now * 0.006) * 0.24;
     objCone.rotation.y = now * 0.0028;
-    const pulse = 0.85 + Math.sin(now * 0.007) * 0.2;
-    objHalo.scale.setScalar(pulse);
+    objHalo.scale.setScalar(0.85 + Math.sin(now * 0.007) * 0.2);
     const col = OBJ_COLORS[obj.who] || '#68ffcf';
     objConeMat.color.set(col);
     objHaloMat.color.set(col);
@@ -630,7 +663,11 @@ function tick(now) {
     if (state.fx.beam > lastFx.beam) audio.play('beam');
     if (state.fx.wave > lastFx.wave) audio.play('wave');
     if (state.fx.spring > lastFx.spring) audio.play('spring');
+    if ((state.fx.dash || 0) > lastFx.dash) audio.play('dash');
+    if ((state.fx.mote || 0) > lastFx.mote) audio.play('mote');
+    if ((state.fx.ko || 0) > lastFx.ko) audio.play('ko');
     lastFx.beam = state.fx.beam; lastFx.wave = state.fx.wave; lastFx.spring = state.fx.spring;
+    lastFx.dash = state.fx.dash || 0; lastFx.mote = state.fx.mote || 0; lastFx.ko = state.fx.ko || 0;
   }
   if (state.event !== lastEvent) {
     lastEvent = state.event;
@@ -649,11 +686,41 @@ function tick(now) {
     else if (/over here/i.test(c)) audio.play('ping');
   }
 
-  // Sync dynamic platforms, crystals, switches, plates, latches, crates, sockets, goal
+  // Sync dynamic platforms, gears, motes, enemies, crystals, switches, latches, crates, goal
   if (state.level) {
     for (const pl of state.level.platforms) {
       const m = refs.platforms.get(pl.id);
       if (m) m.visible = pl.active !== false;
+    }
+    const gears = state.level.gears || [];
+    for (let i = 0; i < refs.gears.length; i++) {
+      if (gears[i]) refs.gears[i].rotation.y = -gears[i].angle;
+    }
+    const motes = state.level.motes || [];
+    for (let i = 0; i < refs.motes.length; i++) {
+      const m = refs.motes[i], mt = motes[i];
+      if (m && mt) {
+        m.visible = !mt.taken;
+        m.rotation.y = now * 0.003 + i;
+        m.position.y = mt.y + Math.sin(now * 0.004 + i) * 0.16;
+      }
+    }
+    const enemies = state.level.enemies || [];
+    for (let i = 0; i < refs.enemies.length; i++) {
+      const g = refs.enemies[i], en = enemies[i];
+      if (!g || !en) continue;
+      g.visible = en.state !== 'ko';
+      if (en.state !== 'ko') {
+        const waddle = en.state === 'patrol' ? Math.abs(Math.sin(now * 0.014 + i)) * 0.09 : 0;
+        g.position.set(en.x, en.y + waddle, en.z);
+        g.rotation.y = -en.facing;
+        g.rotation.z = en.state === 'stunned' ? Math.PI : Math.sin(now * 0.014 + i) * 0.08;
+        if (g.userData.spinPart) g.userData.spinPart.rotation.y = now * (en.state === 'stunned' ? 0.002 : 0.012);
+        if (g.userData.stunRing) {
+          g.userData.stunRing.visible = en.state === 'stunned';
+          g.userData.stunRing.rotation.z = now * 0.01;
+        }
+      }
     }
     for (const cr of state.level.crystals || []) {
       const g = refs.crystals.get(cr.id);
@@ -662,10 +729,6 @@ function tick(now) {
         g.userData.gem.rotation.y = now * 0.0022;
         g.userData.gem.position.y = Math.sin(now * 0.004) * 0.1;
       }
-    }
-    for (const p of state.level.plates || []) {
-      const m = refs.plates.get(p.id);
-      if (m) m.material = p.pressed ? mats.brassOn : mats.brass;
     }
     for (const sw of state.level.seesaws || []) {
       const m = refs.seesaws.get(sw.id);
@@ -727,40 +790,68 @@ function tick(now) {
     }
   }
 
-  // Sync Lumen & Tide 3D sprites with smooth exponential interpolation (zero 30 Hz stutter!)
+  // Sync Lumen & Tide with smooth interpolation, squash-and-stretch & velocity lean!
   const interpAlpha = embedded ? (1 - Math.exp(-18 * dt)) : 1;
   for (let i = 0; i < 2; i++) {
-    const p = state.players[i], g = playerGroups[i], sh = playerShadows[i];
+    const p = state.players[i], g = playerGroups[i], vis = playerVisuals[i], sh = playerShadows[i];
     if (!p) continue;
     if (p.vy > 7.5 && !lastJump[i]) audio.play('jump');
     lastJump[i] = p.vy > 7.5;
-    if (p.grounded && !lastGrounded[i]) audio.play('land');
+    if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; }
     lastGrounded[i] = !!p.grounded;
+    landSquash[i] = Math.max(0, landSquash[i] - dt);
 
     const dx = p.x - dispPos[i].x, dy = p.y - dispPos[i].y, dz = p.z - dispPos[i].z;
-    if (dx * dx + dy * dy + dz * dz > 16) {
-      dispPos[i].set(p.x, p.y, p.z);
-    } else {
-      dispPos[i].x += dx * interpAlpha;
-      dispPos[i].y += dy * interpAlpha;
-      dispPos[i].z += dz * interpAlpha;
-    }
+    if (dx * dx + dy * dy + dz * dz > 16) dispPos[i].set(p.x, p.y, p.z);
+    else { dispPos[i].x += dx * interpAlpha; dispPos[i].y += dy * interpAlpha; dispPos[i].z += dz * interpAlpha; }
+
     const targetYaw = -p.facing + Math.PI / 2;
     dispRot[i] = shortestAngleLerp(dispRot[i], targetYaw, interpAlpha);
 
-    const bob = p.grounded && Math.hypot(p.vx, p.vz) > 0.4 ? Math.abs(Math.sin(now * 0.015)) * 0.08 : 0;
+    const spd = Math.hypot(p.vx, p.vz);
+    const bob = p.grounded && spd > 0.4 ? Math.abs(Math.sin(now * 0.017)) * 0.09 : 0;
     g.position.set(dispPos[i].x, dispPos[i].y + bob, dispPos[i].z);
     g.rotation.y = dispRot[i];
-    g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : 0;
+
+    // Expressive squash-and-stretch + forward velocity lean
+    if ((p.dashAnim || 0) > 0.02) {
+      vis.scale.set(0.84, 0.84, 1.32);
+      g.rotation.x = 0.28;
+    } else if (landSquash[i] > 0) {
+      const s = landSquash[i] / 0.18;
+      vis.scale.set(1 + 0.2 * s, 1 - 0.22 * s, 1 + 0.2 * s);
+      g.rotation.x = 0;
+    } else if (!p.grounded && Math.abs(p.vy) > 2.0) {
+      const stretch = Math.min(0.22, Math.abs(p.vy) * 0.016);
+      vis.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
+      g.rotation.x = clamp(spd * 0.03, 0, 0.22);
+    } else {
+      vis.scale.set(1, 1, 1);
+      g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.028, 0, 0.2);
+    }
 
     const floorY = shadowFloorY(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
     sh.visible = floorY > -2.0;
     sh.position.set(dispPos[i].x, floorY, dispPos[i].z);
-    const shScale = Math.max(0.42, 1.0 - Math.max(0, dispPos[i].y - floorY) * 0.1);
-    sh.scale.setScalar(shScale);
+    sh.scale.setScalar(Math.max(0.42, 1.0 - Math.max(0, dispPos[i].y - floorY) * 0.1));
   }
 
-  // Sync pooled Light-Prisms, 3D Sun-Beams, expanding Tidal Waves, sparks & pings
+  // Co-op Synergy Tether Beam
+  if (state.synergy && state.players[0] && state.players[1]) {
+    synergyBeam.visible = true;
+    _v0.set(dispPos[0].x, dispPos[0].y + 0.55, dispPos[0].z);
+    _v1.set(dispPos[1].x, dispPos[1].y + 0.55, dispPos[1].z);
+    _dir.subVectors(_v1, _v0);
+    const len = Math.max(0.1, _dir.length());
+    synergyBeam.position.addVectors(_v0, _v1).multiplyScalar(0.5);
+    synergyBeam.scale.set(1, len, 1);
+    synergyBeam.quaternion.setFromUnitVectors(_up, _dir.normalize());
+    synergyBeam.material.opacity = 0.38 + Math.sin(now * 0.01) * 0.16;
+  } else {
+    synergyBeam.visible = false;
+  }
+
+  // Sync pooled Light-Prisms, 3D Sun-Beams, Tidal Waves, Dash Trails, sparks & pings
   const nails = state.nails || [];
   for (let i = 0; i < prismPool.length; i++) {
     const obj = prismPool[i], n = nails[i];
@@ -772,9 +863,7 @@ function tick(now) {
     const bm = beamPool[i], b = beams[i];
     bm.visible = !!b;
     if (b) {
-      _v0.set(b.x0, b.y0, b.z0);
-      _v1.set(b.x1, b.y1, b.z1);
-      _dir.subVectors(_v1, _v0);
+      _v0.set(b.x0, b.y0, b.z0); _v1.set(b.x1, b.y1, b.z1); _dir.subVectors(_v1, _v0);
       const len = Math.max(0.1, _dir.length());
       bm.position.addVectors(_v0, _v1).multiplyScalar(0.5);
       bm.scale.set(1, len, 1);
@@ -790,6 +879,16 @@ function tick(now) {
       wv.position.set(w.x, w.y, w.z);
       wv.scale.setScalar(Math.max(0.3, w.r));
       wv.material.opacity = Math.min(0.85, (w.ttl / 0.42) * 0.85);
+    }
+  }
+  const trails = state.trails || [];
+  for (let i = 0; i < trailPool.length; i++) {
+    const tr = trailPool[i], t = trails[i];
+    tr.visible = !!t;
+    if (t) {
+      tr.position.set(t.x, t.y, t.z);
+      tr.scale.setScalar(Math.max(0.15, (t.ttl / 0.24) * 0.95));
+      tr.material.color.set(t.color || '#ffe875');
     }
   }
   const sparks = state.sparks || [];
@@ -812,7 +911,7 @@ function tick(now) {
     }
   }
 
-  // Dynamic shared co-op camera framing both spirits smoothly (zero allocations!)
+  // Dynamic shared co-op camera
   const p0 = state.players[0], p1 = state.players[1];
   if (p0 && p1) {
     const mx = (dispPos[0].x + dispPos[1].x) / 2;
