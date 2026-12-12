@@ -1,0 +1,518 @@
+// Lumen & Tide "golden hour" look: one polished coastal style.
+// Everything is procedural (no textures or models to download) so the TV page stays fast.
+// Exports builders for the sky/ocean backdrop, islands, props, heroes, enemies and the
+// post-processing chain, plus a quality governor that sheds glow/shadows on slow TVs.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const OCEAN_Y = -0.75;
+export const FOG = { color: '#f2b9a0', near: 55, far: 230 };
+const SUN_DIR = new THREE.Vector3(0.55, 0.16, -0.82).normalize();
+
+// ---------- shared materials ----------
+function ramp(stops) {
+  const d = new Uint8Array(stops.length * 4);
+  stops.forEach((v, i) => d.set([v, v, v, 255], i * 4));
+  const t = new THREE.DataTexture(d, stops.length, 1);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+  return t;
+}
+const toonRamp = ramp([95, 170, 235, 255]);
+const matCache = new Map();
+export function toon(c) {
+  const k = 't' + c;
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshToonMaterial({ color: c, gradientMap: toonRamp }));
+  return matCache.get(k);
+}
+export function std(c, r = 0.8, extra = {}) {
+  const k = 's' + c + r + JSON.stringify(extra);
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra }));
+  return matCache.get(k);
+}
+export function glow(c, i = 2) { return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 }); }
+const outlineMat = new THREE.MeshBasicMaterial({ color: '#2a1d36', side: THREE.BackSide });
+function outlined(mesh, w = 0.05) {
+  mesh.geometry.computeBoundingSphere();
+  const o = new THREE.Mesh(mesh.geometry, outlineMat);
+  o.scale.setScalar(1 + w / Math.max(0.15, mesh.geometry.boundingSphere.radius));
+  o.userData.outline = true;
+  mesh.add(o);
+  return mesh;
+}
+export function shadowed(o, cast = true) {
+  o.traverse((m) => { if (m.isMesh && !m.userData.outline && !m.material.transparent) { m.castShadow = cast; m.receiveShadow = true; } });
+  return o;
+}
+function seeded(seed) { let s = seed % 2147483646 || 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function hashId(id) { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 100000; return h + 1; }
+
+// ---------- sky, ocean, horizon ----------
+function makeSky() {
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color('#3a5fae') }, mid: { value: new THREE.Color('#f0a6a0') }, hor: { value: new THREE.Color('#ffd9a0') }, sunDir: { value: SUN_DIR } },
+    vertexShader: 'varying vec3 vP;\nvoid main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform vec3 top,mid,hor,sunDir; varying vec3 vP;
+void main(){ float h = vP.y; vec3 c = mix(hor, mid, smoothstep(0.0,0.18,h)); c = mix(c, top, smoothstep(0.15,0.65,h));
+  float s = max(dot(vP,sunDir),0.); c += vec3(1.,.75,.45)*pow(s,28.)*0.9 + vec3(1.,.9,.7)*pow(s,900.)*6.;
+  c = mix(c, vec3(.42,.66,.86), smoothstep(0.0,-0.2,h)); gl_FragColor = vec4(c,1.); }`,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), m);
+  sky.renderOrder = -10;
+  return sky;
+}
+
+const MAX_ISLES = 12;
+function makeOcean() {
+  const isles = Array.from({ length: MAX_ISLES }, () => new THREE.Vector4(9999, 9999, 0, 0));
+  const mat = new THREE.ShaderMaterial({
+    fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { t: { value: 0 }, sunDir: { value: new THREE.Vector3(0.55, 0.3, -0.82).normalize() }, isles: { value: isles } }]),
+    vertexShader: `varying vec3 vW;
+#include <fog_pars_vertex>
+void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vec4 mvPosition = viewMatrix*w; gl_Position = projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`,
+    fragmentShader: `uniform float t; uniform vec3 sunDir; uniform vec4 isles[${MAX_ISLES}]; varying vec3 vW;
+#include <fog_pars_fragment>
+float h(vec2 p){ return sin(p.x*.35+t*1.1)*.5+sin(p.y*.42-t*.9)*.5+sin((p.x+p.y)*.9+t*1.7)*.25; }
+void main(){
+  float d = 1e3;
+  for(int i=0;i<${MAX_ISLES};i++){ vec2 q = abs(vW.xz-isles[i].xy)-isles[i].zw+1.5; d = min(d, length(max(q,0.))+min(max(q.x,q.y),0.)-1.5); }
+  d += sin(vW.x*1.3)*.25+sin(vW.z*1.7+vW.x*.4)*.25;
+  vec3 deep = vec3(.004,.07,.16), shallow = vec3(.02,.42,.46);
+  vec3 c = mix(shallow, deep, smoothstep(0.,7.,d));
+  float dist = length(cameraPosition.xz - vW.xz); float n = h(vW.xz)*smoothstep(70.,15.,dist); c += vec3(.01,.03,.04)*n;
+  float foam = smoothstep(.35,.0,abs(d-0.15-0.2*sin(t*1.6+vW.x*.5)))*0.85 + smoothstep(.12,0.,abs(d-1.4-0.5*sin(t*1.2+vW.z*.7+vW.x*.3)))*.18*(.5+.5*sin(vW.x*1.7+vW.z*1.3));
+  c = mix(c, vec3(1.,.97,.92), clamp(foam,0.,1.));
+  vec3 V = normalize(cameraPosition - vW); vec3 N = normalize(vec3(-.08*n, 1., -.08*n));
+  float spec = pow(max(dot(reflect(-sunDir,N),V),0.), 400.)*.5;
+  float fres = pow(1.-max(dot(N,V),0.),4.);
+  c = mix(c, vec3(1.,.62,.45), fres*.5) + vec3(1.,.85,.6)*spec*1.5;
+  gl_FragColor = vec4(c,1.);
+#include <fog_fragment>
+}`,
+  });
+  const geo = new THREE.PlaneGeometry(600, 600, 1, 1); geo.rotateX(-Math.PI / 2);
+  const ocean = new THREE.Mesh(geo, mat);
+  ocean.position.y = OCEAN_Y;
+  ocean.userData.setIsles = (platforms) => {
+    let k = 0;
+    for (const pl of platforms) {
+      if (k >= MAX_ISLES) break;
+      if (pl.kind === 'light' || pl.y > 1.2) continue;
+      isles[k++].set(pl.x, pl.z, pl.w / 2 + 0.4, pl.d / 2 + 0.4);
+    }
+    for (; k < MAX_ISLES; k++) isles[k].set(9999, 9999, 0, 0);
+  };
+  return ocean;
+}
+
+// Low-poly rock cluster: a ring of boulders around (cx, cz) plus a few in the middle.
+function rockCluster(rng, cx, cz, w, d, depth = 2.4, top = -0.55) {
+  const geos = [];
+  const n = Math.min(60, Math.round((w + d) * 1.3));
+  const base = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const edge = rng() < 0.75;
+    const g = new THREE.DodecahedronGeometry(edge ? 0.45 + rng() * 0.45 : 0.9 + rng() * 1.1, 0);
+    let x = (rng() - 0.5) * w, z = (rng() - 0.5) * d;
+    if (edge) { if (rng() < 0.5) x = Math.sign(x || 1) * w / 2 * (0.95 + rng() * 0.12); else z = Math.sign(z || 1) * d / 2 * (0.95 + rng() * 0.12); }
+    g.scale(1, 0.75 + rng() * 0.6, 1); g.rotateY(rng() * 6);
+    g.translate(cx + x, (edge ? top : top - 0.35) - rng() * depth * 0.35, cz + z);
+    base.setHSL(0.055 + rng() * 0.04, 0.24 + rng() * 0.08, 0.3 + rng() * 0.08);
+    const cols = new Float32Array(g.attributes.position.count * 3);
+    for (let k = 0; k < g.attributes.position.count; k++) {
+      const shade = g.attributes.position.getY(k) > top - 0.35 ? 1.15 : 0.95;
+      cols.set([base.r * shade, base.g * shade, base.b * shade], k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.deleteAttribute('uv');
+    geos.push(g.index ? g.toNonIndexed() : g);
+  }
+  const m = new THREE.Mesh(mergeGeometries(geos), std('#ffffff', 0.9, { flatShading: true, vertexColors: true }));
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+
+// Rock hanging under a high ledge (inverted cone of boulders).
+function hangingRock(rng, pl) {
+  const geos = [];
+  const n = Math.round((pl.w + pl.d) * 1.1);
+  for (let i = 0; i < n; i++) {
+    const t = rng();
+    const g = new THREE.DodecahedronGeometry(0.6 + rng() * 0.6, 0);
+    const shrink = 1 - t * 0.8;
+    g.translate((rng() - 0.5) * pl.w * shrink, -t * 2.2, (rng() - 0.5) * pl.d * shrink);
+    g.deleteAttribute('uv');
+    geos.push(g.index ? g.toNonIndexed() : g);
+  }
+  const m = new THREE.Mesh(mergeGeometries(geos), std('#a8968a', 0.9, { flatShading: true }));
+  m.position.set(pl.x, pl.y - pl.h / 2 - 0.3, pl.z);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+
+function palm(rng, h = 3.4, lean = 0.2) {
+  const g = new THREE.Group();
+  const seg = 6; let px = 0, py = 0;
+  for (let i = 0; i < seg; i++) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.16 - i * 0.012, 0.2 - i * 0.012, h / seg + 0.05, 8), toon(i % 2 ? '#9c6b3f' : '#b07d4c'));
+    px += lean * 0.18 * i; py += h / seg; s.position.set(px, py - h / seg / 2, 0); s.rotation.z = -lean * 0.3; g.add(s);
+  }
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.1, 4, 1), toon(i % 2 ? '#3fae5a' : '#5cc96a'));
+    leaf.scale.z = 0.25; leaf.geometry.translate(0, 1.05, 0); leaf.position.set(px, py, 0);
+    leaf.rotation.set(0, i / 7 * Math.PI * 2 + rng(), 1.25 + (i % 2) * 0.25); g.add(leaf);
+  }
+  return shadowed(g);
+}
+
+function lantern(withLight) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), std('#3e3346')); pole.position.y = 0.8; g.add(pole);
+  const l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), glow('#ffcf6a', 3)); l.position.y = 1.7; g.add(l);
+  if (withLight) { const pl = new THREE.PointLight('#ffb050', 5, 5, 2); pl.position.y = 1.7; g.add(pl); }
+  return shadowed(g);
+}
+
+// Distant lighthouse landmark with a slow sweeping beam.
+function lighthouse(rng) {
+  const lh = new THREE.Group();
+  lh.add(rockCluster(rng, 0, 0, 10, 10, 4, 0.2));
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(2.2 - i * 0.18, 2.4 - i * 0.18, 3, 20), toon(i % 2 ? '#f6f0e6' : '#e0504a'));
+    s.position.y = 1.5 + i * 3; lh.add(s);
+  }
+  const gal = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.4, 20), std('#3e3346')); gal.position.y = 18.2; lh.add(gal);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), glow('#fff1b0', 4)); lamp.position.y = 19.5; lh.add(lamp);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.7, 2, 20), toon('#3e3346')); roof.position.y = 21.3; lh.add(roof);
+  const pivot = new THREE.Group(); pivot.position.y = 19.5; lh.add(pivot);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(5, 40, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#fff0c0', transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  cone.geometry.translate(0, -20, 0); cone.rotation.z = Math.PI / 2 - 0.08; pivot.add(cone);
+  lh.userData.pivot = pivot;
+  return lh;
+}
+
+function cloud(rng, s) {
+  const mat = new THREE.MeshLambertMaterial({ color: '#fff3ea', emissive: '#f7b89c', emissiveIntensity: 0.25, fog: false });
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat);
+    b.position.set((i - 2.5) * 1.3, Math.sin(i) * 0.4, rng() * 0.6); b.scale.setScalar(1 + rng() * 0.9); g.add(b);
+  }
+  g.scale.setScalar(s);
+  return g;
+}
+
+// Sky, ocean, far islands, lighthouse and the light rig. Call once.
+export function buildBackdrop(scene) {
+  const rng = seeded(11);
+  const group = new THREE.Group();
+  group.add(makeSky());
+  const ocean = makeOcean(); group.add(ocean);
+  const lh = lighthouse(rng); lh.position.set(-24, OCEAN_Y + 0.1, -96); lh.scale.setScalar(0.62); group.add(lh);
+  for (const [x, z, s] of [[-45, -70, 1.6], [70, -80, 2], [-80, -40, 1.2], [8, -95, 1.4], [40, -60, 1.0]]) {
+    const r = rockCluster(rng, 0, 0, 8, 8, 3, 0.2); r.position.set(x, OCEAN_Y, z); r.scale.setScalar(s); r.castShadow = false; group.add(r);
+    const t = palm(rng, 5, 0.2); t.position.set(x + 2, OCEAN_Y + 0.6, z); t.scale.setScalar(s); group.add(t);
+  }
+  for (const [x, y, z, s] of [[-60, 38, -150, 4], [40, 48, -170, 5], [110, 30, -130, 3.5], [-120, 26, -120, 3]]) {
+    const c = cloud(rng, s); c.position.set(x, y, z); group.add(c);
+  }
+  scene.add(group);
+
+  scene.background = null;
+  scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
+  const hemi = new THREE.HemisphereLight('#ffe9cf', '#3a7fa0', 0.9);
+  const sun = new THREE.DirectionalLight('#ffd7a0', 3.2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 16, bottom: -16, near: 1, far: 90 });
+  const fill = new THREE.DirectionalLight('#8ec8ff', 1.1); fill.position.set(26, 10, -18);
+  scene.add(hemi, sun, sun.target, fill);
+
+  return {
+    ocean, sun,
+    setIsles: ocean.userData.setIsles,
+    // Keep the shadow box centred on the action.
+    follow(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x - 16, 26, z + 18); },
+    update(t) { ocean.material.uniforms.t.value = t; lh.userData.pivot.rotation.y = t * 0.35; },
+  };
+}
+
+// ---------- islands ----------
+const PLANK_COLS = ['#c78a4e', '#b87a42', '#d49a5a'];
+export function buildPlatform(pl) {
+  const rng = seeded(hashId(pl.id));
+  const g = new THREE.Group();
+  const top = pl.y + pl.h / 2;
+  const low = pl.y < 1.2;
+  if (pl.kind === 'light') {
+    const n = Math.max(3, Math.floor(pl.w / 0.8));
+    const m = new THREE.MeshStandardMaterial({ color: '#ffe7a0', emissive: '#ffb84a', emissiveIntensity: 0.4, transparent: true, opacity: 0.85, roughness: 0.2 });
+    for (let i = 0; i < n; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(pl.w / n - 0.1, 0.14, pl.d - 0.6), m);
+      p.position.set(pl.x - pl.w / 2 + (i + 0.5) * pl.w / n, top - 0.07, pl.z); g.add(p);
+    }
+    g.userData.planks = g.children.slice();
+    return g;
+  }
+  if (low) g.add(rockCluster(rng, pl.x, pl.z, pl.w, pl.d, 2.4, Math.min(top - 0.75, OCEAN_Y + 0.15)));
+  else g.add(hangingRock(rng, pl));
+  // grass lip under the walking surface
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.5, 0.35, pl.d + 0.5), toon('#7cc865'));
+  lip.position.set(pl.x, top - 0.25, pl.z); g.add(lip);
+  if (low) {
+    // fill between the lip and the water so the island never looks hollow
+    const body = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.2, Math.max(0.1, top - 0.4 - OCEAN_Y), pl.d + 0.2), std('#9a8476', 0.9));
+    body.position.set(pl.x, (top - 0.4 + OCEAN_Y) / 2, pl.z); g.add(body);
+  }
+  if (pl.kind === 'wood') {
+    const n = Math.max(2, Math.floor(pl.w / 0.62));
+    for (let i = 0; i < n; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(pl.w / n - 0.06, 0.16, pl.d - 0.3), std(PLANK_COLS[i % 3], 0.7));
+      p.position.set(pl.x - pl.w / 2 + (i + 0.5) * (pl.w / n), top - 0.08 + (rng() - 0.5) * 0.02, pl.z); g.add(p);
+    }
+    for (const sz of [-1, 1]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.22, 0.26), std('#8a5a33'));
+      beam.position.set(pl.x, top - 0.1, pl.z + sz * (pl.d / 2 - 0.1)); g.add(beam);
+    }
+    // short mooring posts along the back edge only (never in the camera's way)
+    const posts = Math.floor(pl.w / 2.4);
+    for (let i = 0; i <= posts; i++) {
+      const x = pl.x - pl.w / 2 + 0.2 + i * (pl.w - 0.4) / Math.max(1, posts);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.8, 8), std('#7a4c2b', 0.85));
+      post.position.set(x, top + 0.3, pl.z - pl.d / 2 + 0.12); g.add(post);
+    }
+  } else if (pl.kind === 'metal') {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.1, 0.2, pl.d - 0.1), std('#c99438', 0.45, { metalness: 0.3 }));
+    plate.position.set(pl.x, top - 0.1, pl.z); g.add(plate);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), std('#7a5a2a', 0.5, { metalness: 0.3 }));
+      rivet.position.set(pl.x + sx * (pl.w / 2 - 0.35), top, pl.z + sz * (pl.d / 2 - 0.35)); g.add(rivet);
+    }
+  } else {
+    // stone: chunky flagstones in a loose grid
+    const cols = Math.max(1, Math.round(pl.w / 1.6)), rows = Math.max(1, Math.round(pl.d / 1.6));
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(pl.w / cols - 0.08, 0.18, pl.d / rows - 0.08), std(rng() < 0.5 ? '#cbbca8' : '#bfae98', 0.85));
+      s.position.set(pl.x - pl.w / 2 + (i + 0.5) * pl.w / cols, top - 0.09 + rng() * 0.02, pl.z - pl.d / 2 + (j + 0.5) * pl.d / rows); g.add(s);
+    }
+  }
+  // grass tufts and flowers around the rim
+  for (let i = 0; i < Math.min(40, pl.w * 2); i++) {
+    const side = rng() < 0.5 ? -1 : 1, along = rng() < 0.5;
+    const x = along ? pl.x + (rng() - 0.5) * pl.w : pl.x + side * (pl.w / 2 + 0.1);
+    const z = along ? pl.z + side * (pl.d / 2 + 0.12) : pl.z + (rng() - 0.5) * pl.d;
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 5), toon(rng() < 0.5 ? '#6cbf55' : '#8fd66e'));
+    tuft.position.set(x, top + 0.05, z); tuft.rotation.z = (rng() - 0.5) * 0.6; g.add(tuft);
+    if (rng() < 0.3) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), toon(['#ff8fb1', '#fff27a', '#ffffff'][i % 3]));
+      f.position.set(x + 0.1, top + 0.2, z); g.add(f);
+    }
+  }
+  // set dressing on bigger low islands: palm + lantern in back corners, crates
+  if (low && pl.w >= 6 && pl.d >= 6) {
+    const p = palm(rng, 2.8 + rng() * 1.0, (rng() - 0.5) * 0.6);
+    p.position.set(pl.x - pl.w / 2 + 0.6, top, pl.z - pl.d / 2 + 0.6); g.add(p);
+    const l = lantern(true); l.position.set(pl.x + pl.w / 2 - 0.5, top, pl.z - pl.d / 2 + 0.5); g.add(l);
+    if (pl.kind === 'wood') {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), std('#c48a4b'));
+      c.position.set(pl.x - pl.w / 2 + 0.55, top + 0.35, pl.z + pl.d / 2 - 0.6); c.rotation.y = rng(); g.add(c);
+    }
+  }
+  return shadowed(g);
+}
+
+export function buildGear(gear) {
+  const g = new THREE.Group();
+  g.position.set(gear.x, gear.y, gear.z);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(gear.r, gear.r, 0.35, 24), std('#e0aa48', 0.45, { metalness: 0.3 })); g.add(disc);
+  const teeth = 12;
+  for (let i = 0; i < teeth; i++) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.33, 0.45), std('#c99438', 0.45, { metalness: 0.3 }));
+    const a = i / teeth * Math.PI * 2; t.position.set(Math.cos(a) * (gear.r + 0.15), 0, Math.sin(a) * (gear.r + 0.15)); t.rotation.y = -a; g.add(t);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.45, 12), std('#7a4c2b')); g.add(hub);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, Math.max(0.2, gear.y - OCEAN_Y + 0.5), 8), std('#6b5a4a'));
+  shaft.position.y = -(gear.y - OCEAN_Y) / 2; g.add(shaft);
+  return shadowed(g);
+}
+
+// ---------- characters ----------
+function eye(x, y, z, s = 1) {
+  const g = new THREE.Group();
+  const w = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffffff' })); w.scale.set(0.85, 1.15, 0.6); g.add(w);
+  const p = new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 10, 8), new THREE.MeshBasicMaterial({ color: '#1d1530' })); p.position.set(0, -0.01, 0.045 * s); p.scale.set(0.8, 1.1, 0.5); g.add(p);
+  const h = new THREE.Mesh(new THREE.SphereGeometry(0.025 * s, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' })); h.position.set(0.025 * s, 0.04 * s, 0.08 * s); g.add(h);
+  g.position.set(x, y, z);
+  return g;
+}
+function cheeks(head, y, z, c) {
+  const m = new THREE.MeshBasicMaterial({ color: c });
+  for (const s of [-1, 1]) { const ch = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), m); ch.position.set(s * 0.25, y, z); ch.rotation.y = s * 0.5; head.add(ch); }
+}
+
+// Lumen: warm sun-sprite with a crown of rays, red scarf and a lantern staff.
+export function makeLumen() {
+  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
+  const torso = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 16), toon('#ffb83a'))); torso.scale.set(1, 1.05, 0.95); torso.position.y = 0.55; body.add(torso);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), toon('#fff0c8')); belly.scale.set(1, 1, 0.5); belly.position.set(0, 0.48, 0.24); body.add(belly);
+  const head = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 18), toon('#ffe7b0'))); head.position.y = 1.22; body.add(head);
+  head.add(eye(-0.15, 0.04, 0.37), eye(0.15, 0.04, 0.37));
+  cheeks(head, -0.1, 0.37, '#ff9a7a');
+  const crown = new THREE.Group(); crown.position.y = 1.62; body.add(crown);
+  const rayMat = glow('#ffcf3a', 1.6);
+  for (let i = 0; i < 7; i++) {
+    const r = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.32, 6), rayMat);
+    const a = (i - 3) * 0.33; r.position.set(Math.sin(a) * 0.3, Math.cos(a) * 0.1 + 0.08 - 0.1, -0.05); r.rotation.z = -a; crown.add(r);
+  }
+  const scarf = outlined(new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.08, 8, 20), toon('#e8442f'))); scarf.rotation.x = Math.PI / 2; scarf.position.y = 0.86; body.add(scarf);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.06), toon('#e8442f')); tail.position.set(0.18, 0.68, -0.34); tail.rotation.set(0.5, 0, -0.3); body.add(tail);
+  for (const s of [-1, 1]) { const a = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 4, 8), toon('#ffb83a'))); a.position.set(s * 0.44, 0.6, 0.05); a.rotation.z = s * 0.6; body.add(a); }
+  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 6), std('#6b4a2e')); staff.position.set(0.58, 0.75, 0.18); staff.rotation.z = -0.25; body.add(staff);
+  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), glow('#fff0a0', 2.5)); orb.position.set(0.72, 1.32, 0.18); body.add(orb);
+  for (const s of [-1, 1]) { const f = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), toon('#8a4a24'))); f.scale.set(1, 0.6, 1.3); f.position.set(s * 0.18, 0.08, 0.05); body.add(f); }
+  g.userData = { body, orb, crown, head, color: '#ffc94a' };
+  return shadowed(g);
+}
+
+// Tide: sea-sprite in a bell-shaped hood with a wave curl, carrying a hand bell.
+export function makeTide() {
+  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
+  const pts = [];
+  for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(0.5 * Math.pow(1 - t, 0.55) * (1 + 0.15 * Math.sin(t * 3)) + 0.02, t * 1.2)); }
+  const cloak = outlined(new THREE.Mesh(new THREE.LatheGeometry(pts, 24), toon('#2fb6d6')), 0.04); cloak.position.y = 0.05; body.add(cloak);
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 24), toon('#e6fbff')); hem.rotation.x = Math.PI / 2; hem.position.y = 0.1; body.add(hem);
+  const head = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 18), toon('#d8f6ff'))); head.position.y = 1.18; body.add(head);
+  head.add(eye(-0.14, 0.02, 0.34), eye(0.14, 0.02, 0.34));
+  cheeks(head, -0.11, 0.33, '#ff9fb4');
+  const hood = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.47, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), toon('#1f93c0')), 0.04); hood.position.y = 1.2; hood.rotation.x = -0.35; body.add(hood);
+  const curl = outlined(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.07, 8, 16, Math.PI * 1.5), toon('#e6fbff'))); curl.position.set(0, 1.72, -0.12); curl.rotation.set(0, Math.PI / 2, 0.6); body.add(curl);
+  for (const s of [-1, 1]) { const a = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 4, 8), toon('#2fb6d6'))); a.position.set(s * 0.42, 0.62, 0.08); a.rotation.z = s * 0.7; body.add(a); }
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 0.26, 14), new THREE.MeshStandardMaterial({ color: '#ffd25a', roughness: 0.35, metalness: 0.3, emissive: '#5fe6ff', emissiveIntensity: 0.4 }));
+  bell.position.set(-0.64, 0.48, 0.22); body.add(bell);
+  const shell = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 8), toon('#ff9fb4')); shell.position.set(0.2, 1.45, 0.3); shell.rotation.z = -0.6; body.add(shell);
+  g.userData = { body, bell, head, color: '#5fe6ff' };
+  return shadowed(g);
+}
+
+// Clockwork hermit crab. Shell colour says who can hit it (gold = Lumen, teal = Tide).
+export function buildEnemy(enemy) {
+  const g = new THREE.Group();
+  const inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; g.add(inner); // model faces +z; sim faces +x
+  const shellCol = enemy.shield === 'tide' ? '#2fb6d6' : '#f0a030';
+  const shell = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon(shellCol))); shell.scale.y = 0.8; shell.position.y = 0.35; inner.add(shell);
+  const belly = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.45, 0.2, 16), toon('#e8603a')); belly.position.y = 0.3; inner.add(belly);
+  const key = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12), std('#e2b04a', 0.4, { metalness: 0.3 })); key.position.set(0, 0.85, -0.1); inner.add(key);
+  for (const s of [-1, 1]) { const claw = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), toon('#ff7a4a'))); claw.scale.set(1, 0.7, 1.3); claw.position.set(s * 0.6, 0.35, 0.35); inner.add(claw); }
+  inner.add(eye(-0.16, 0.6, 0.38, 1.1), eye(0.16, 0.6, 0.38, 1.1));
+  for (let i = 0; i < 6; i++) {
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 4), std('#5a3a3a'));
+    const s = i < 3 ? -1 : 1; l.position.set(s * 0.45, 0.15, -0.2 + (i % 3) * 0.2); l.rotation.z = s * 0.9; inner.add(l);
+  }
+  g.scale.setScalar(1.15);
+  g.userData.spinPart = key;
+  return shadowed(g);
+}
+
+// Glowing ring under each hero so you can always find yourself.
+export function heroRing(color) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
+// ---------- post-processing + quality governor ----------
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv;\nvoid main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+void main(){ vec4 c = texture2D(tDiffuse,vUv);
+  float v = smoothstep(1.05, .35, length(vUv-.5)*1.25); c.rgb *= mix(.74,1.,v);
+  c.rgb *= vec3(1.025,1.0,.975); gl_FragColor = c; }`,
+};
+
+// level 2 = glow + shadows, 1 = shadows only, 0 = neither. Steps down when the TV can't hold ~45 fps.
+export function createLook(renderer, scene, camera, { quality } = {}) {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.4, 0.45, 1.0);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass(GradeShader));
+  let level = quality === 'low' ? 0 : quality === 'med' ? 1 : 2;
+  const locked = !!quality;
+  let frames = 0, slow = 0, windowStart = 0;
+  const apply = () => { renderer.shadowMap.enabled = level >= 1; scene.traverse((o) => { if (o.material && o.isMesh) o.material.needsUpdate = true; }); };
+  if (level < 2) apply();
+  return {
+    get level() { return level; },
+    setSize(w, h) { composer.setSize(w, h); bloom.resolution.set(Math.max(1, w / 2), Math.max(1, h / 2)); },
+    render(dt, now) {
+      if (!locked && level > 0) {
+        if (!windowStart) windowStart = now;
+        frames++; if (dt > 1 / 45) slow++;
+        if (now - windowStart > 3000) {
+          if (frames > 30 && slow / frames > 0.5) { level--; apply(); }
+          frames = 0; slow = 0; windowStart = now;
+        }
+      }
+      if (level >= 2) composer.render(dt);
+      else renderer.render(scene, camera);
+    },
+  };
+}
+
+// Tempest-9: a chunky clockwork storm automaton with a glowing pink core and a storm-cloud crown.
+export function makeBoss() {
+  const g = new THREE.Group();
+  const bodyCol = '#55638a', trim = '#e2b04a';
+  const base = outlined(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, 0.7, 20), toon('#3e4868')), 0.06); base.position.y = 0.35; g.add(base);
+  const body = outlined(new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 18), toon(bodyCol)), 0.06); body.scale.set(1, 0.95, 0.9); body.position.y = 1.35; g.add(body);
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.12, 8, 28), toon(trim)); belt.rotation.x = Math.PI / 2; belt.position.y = 1.1; g.add(belt);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 14), toon('#2a2f48')); face.scale.set(1.2, 0.7, 0.5); face.position.set(0, 1.55, 0.78); g.add(face);
+  const eyeMat = glow('#ff4da6', 3);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), eyeMat); e.scale.set(1.3, 0.7, 0.6); e.position.set(s * 0.28, 1.6, 1.02); g.add(e); }
+  for (const s of [-1, 1]) {
+    const arm = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.8, 6, 10), toon(bodyCol)), 0.05); arm.position.set(s * 1.35, 1.15, 0.15); arm.rotation.z = s * 0.5; g.add(arm);
+    const fist = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), toon(trim)), 0.05); fist.position.set(s * 1.7, 0.6, 0.35); g.add(fist);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 6), std('#c9c2b0', 0.5)); rod.position.set(s * 0.75, 2.5, -0.2); rod.rotation.z = -s * 0.35; g.add(rod);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), glow('#a8f6ff', 3)); tip.position.set(s * 0.97, 3.05, -0.2); g.add(tip);
+  }
+  const gear = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.16, 6, 14), toon(trim)); gear.position.set(0, 1.5, -1.05); g.add(gear);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14), glow('#ff4da6', 3.5)); core.position.set(0, 2.25, 0); g.add(core);
+  const cloudMat = toon('#c8cfe6');
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const c = new THREE.Mesh(new THREE.SphereGeometry(0.38 + (i % 2) * 0.12, 10, 8), cloudMat); c.position.set(Math.cos(a) * 0.75, 2.55 + (i % 2) * 0.12, Math.sin(a) * 0.6); g.add(c); }
+  g.userData = { gear, core };
+  return shadowed(g);
+}
+
+// Stone block wall (chapter 2 prism wall).
+export function buildBlockWall(pw) {
+  const rng = seeded(hashId('wall'));
+  const g = new THREE.Group();
+  const w = pw.xMax - pw.xMin + 1.2, h = pw.yMax - pw.yMin + 1.2;
+  const cx = (pw.xMin + pw.xMax) / 2, cy = (pw.yMin + pw.yMax) / 2;
+  const rows = Math.max(2, Math.round(h / 0.7)), bw = 1.2;
+  for (let r = 0; r < rows; r++) {
+    const off = r % 2 ? bw / 2 : 0;
+    for (let x = -w / 2 - off; x < w / 2; x += bw) {
+      const x0 = Math.max(-w / 2, x), x1 = Math.min(w / 2, x + bw);
+      if (x1 - x0 < 0.2) continue;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.06, h / rows - 0.06, 0.45), std(['#b5a593', '#a8988a', '#c2b3a0'][Math.floor(rng() * 3)], 0.9));
+      b.position.set(cx + (x0 + x1) / 2, cy - h / 2 + (r + 0.5) * h / rows, pw.z); g.add(b);
+    }
+  }
+  for (let i = 0; i < 5; i++) { const v = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 4), toon('#5cb85a')); v.scale.set(1.4, 0.6, 0.6); v.position.set(cx + (rng() - 0.5) * w, cy + h / 2 - rng() * 0.6, pw.z + 0.2); g.add(v); }
+  return shadowed(g);
+}

@@ -7,23 +7,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapshot } from '../src/games/coop-sim.js';
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
-import { buildThemeBackdrop, buildThemedPlatform, buildThemedGear, buildThemedEnemy } from './coop-themes.js';
+import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const embedded = params.get('mode') === 'tv';
 document.body.className = embedded ? 'tv' : 'solo';
 
-const VARIANT_ORDER = ['coastal', 'neon', 'crafted'];
-const VARIANT_LABELS = { coastal: 'Coastal', neon: 'Neon', crafted: 'Crafted' };
-const VARIANT_DESCS = {
-  coastal: 'Coastal Diorama: Hand-painted wood & mossy cliffs, palm islands, turquoise foam sea & Clockwork Hermit-Crabs.',
-  neon: 'Split-Synth Neon: High-speed hover physics, chain-dash resets, obsidian hex-circuits, synthwave laser grid & Polarity Volt-Drones.',
-  crafted: 'Crafted Storybook: Bouncy toybox physics, pinball head-stomps, stitched felt & cardboard cliffs, origami waves & Wind-Up Tin Bugs.',
-};
-
-const urlVariant = params.get('variant');
-let selectedVariant = VARIANT_ORDER.includes(urlVariant) ? urlVariant : 'coastal';
+// One polished look ("golden hour coast"). The sim still carries a variant field; we always draw coastal.
+const selectedVariant = 'coastal';
 const urlCh = Number(params.get('ch'));
 let selectedChapter = [1, 2, 3].includes(urlCh) ? urlCh : 1;
 
@@ -56,45 +48,29 @@ if ($('sound')) {
 
 // Scene, lighting rig & swappable themed backdrop
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#2f86c8');
-scene.fog = new THREE.Fog('#7ac7e8', 36, 94);
-const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.2, 145);
+const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.3, 400);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = false;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
 $('world').appendChild(renderer.domElement);
-
-const lights = {
-  hemi: new THREE.HemisphereLight('#fff6dc', '#2c6e8a', 1.55),
-  sun: new THREE.DirectionalLight('#ffe4a8', 2.35),
-  rim: new THREE.DirectionalLight('#64ecff', 1.0),
-};
-lights.sun.position.set(14, 24, 15);
-lights.rim.position.set(-14, 11, -12);
-scene.add(lights.hemi, lights.sun, lights.rim);
-
-const envGroup = new THREE.Group();
-scene.add(envGroup);
-let envRefs = { ocean: null, beamPivot: null };
+const backdrop = buildBackdrop(scene);
+const look = createLook(renderer, scene, camera, { quality: params.get('quality') || '' });
 
 // Shared PBR materials for interactive puzzle elements
 const mats = {
-  stone: new THREE.MeshStandardMaterial({ color: '#58697c', roughness: 0.78 }),
+  stone: new THREE.MeshStandardMaterial({ color: '#b7aa9a', roughness: 0.85 }),
   ruler: new THREE.MeshStandardMaterial({ color: '#f2c144', roughness: 0.38 }),
-  metal: new THREE.MeshStandardMaterial({ color: '#6b7d91', roughness: 0.36, metalness: 0.68 }),
-  brass: new THREE.MeshStandardMaterial({ color: '#e6b842', roughness: 0.26, metalness: 0.8 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#8a9ab0', roughness: 0.5, metalness: 0.3 }),
+  brass: new THREE.MeshStandardMaterial({ color: '#e6b842', roughness: 0.4, metalness: 0.3 }),
   brassOn: new THREE.MeshStandardMaterial({ color: '#6effb0', emissive: '#22aa66', emissiveIntensity: 0.9 }),
   spring: new THREE.MeshStandardMaterial({ color: '#5ce8ff', emissive: '#1e90b8', emissiveIntensity: 0.65, roughness: 0.25 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#9cf0ff', emissive: '#3bb8d6', emissiveIntensity: 0.4, transparent: true, opacity: 0.74, roughness: 0.14 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#c8f6ff', emissive: '#3ac8ff', emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.1, flatShading: true }),
   fuse: new THREE.MeshStandardMaterial({ color: '#ffd94a', emissive: '#ff9d00', emissiveIntensity: 1.2 }),
   crystalOff: new THREE.MeshStandardMaterial({ color: '#ffd452', emissive: '#e69500', emissiveIntensity: 0.9, roughness: 0.2 }),
-  crystalOn: new THREE.MeshStandardMaterial({ color: '#7dffb8', emissive: '#1fd67a', emissiveIntensity: 1.15, roughness: 0.2 }),
-  mote: new THREE.MeshStandardMaterial({ color: '#fff08a', emissive: '#ffbb22', emissiveIntensity: 1.1, roughness: 0.15 }),
+  crystalOn: new THREE.MeshStandardMaterial({ color: '#fff3b0', emissive: '#ffc23a', emissiveIntensity: 3.2, roughness: 0.2 }),
+  mote: new THREE.MeshStandardMaterial({ color: '#fff08a', emissive: '#ffbb22', emissiveIntensity: 2.2, roughness: 0.15 }),
   peg: new THREE.MeshStandardMaterial({ color: '#46586e', roughness: 0.75 }),
   socket: new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.88 }),
-  goalLock: new THREE.MeshStandardMaterial({ color: '#556070', roughness: 0.5 }),
-  goalOpen: new THREE.MeshStandardMaterial({ color: '#68ffcf', emissive: '#1bd6a0', emissiveIntensity: 1.25 }),
+  goalLock: new THREE.MeshStandardMaterial({ color: '#b39a7a', roughness: 0.6 }),
+  goalOpen: new THREE.MeshStandardMaterial({ color: '#b8fff0', emissive: '#2fe0b0', emissiveIntensity: 3.0 }),
   latch: new THREE.MeshStandardMaterial({ color: '#e08e36', emissive: '#7a4200', emissiveIntensity: 0.32, roughness: 0.4 }),
   latchPin: new THREE.MeshStandardMaterial({ color: '#68e8ff', emissive: '#1a9ab8', emissiveIntensity: 0.95 }),
   latchDone: new THREE.MeshStandardMaterial({ color: '#52e088', emissive: '#18964c', emissiveIntensity: 0.9 }),
@@ -111,52 +87,27 @@ function makeContactShadow(scale = 1) {
   scene.add(m);
   return m;
 }
+// Blob shadows only show when real shadows are switched off on a slow TV.
 const playerShadows = [makeContactShadow(1.0), makeContactShadow(1.0)];
 const bossShadow = makeContactShadow(3.1);
 bossShadow.visible = false;
 
 // Procedural fallback sprites & boss (swapped seamlessly when Blender GLBs finish loading)
-function fallbackSprite(isLumen) {
-  const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: isLumen ? '#f5b83d' : '#25b0c4', roughness: 0.45 });
-  const headMat = new THREE.MeshStandardMaterial({ color: isLumen ? '#fff3cc' : '#d6f8ff', roughness: 0.4 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.3, 6, 10), bodyMat);
-  torso.position.y = 0.45; g.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), headMat);
-  head.position.y = 0.88; g.add(head);
-  const tool = new THREE.Mesh(
-    isLumen ? new THREE.OctahedronGeometry(0.18) : new THREE.ConeGeometry(0.17, 0.28, 10),
-    new THREE.MeshStandardMaterial({ color: isLumen ? '#ffe875' : '#68e8ff', emissive: isLumen ? '#ffaa00' : '#0088aa', emissiveIntensity: 0.7 })
-  );
-  tool.position.set(0.32, 0.56, 0.22);
-  g.add(tool);
-  return g;
-}
-
-function fallbackBoss() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 1.8, 16), mats.metal);
-  body.position.y = 1.1; g.add(body);
-  const core = new THREE.Mesh(
-    new THREE.SphereGeometry(0.4, 14, 10),
-    new THREE.MeshStandardMaterial({ color: '#ff4da6', emissive: '#ff1e88', emissiveIntensity: 1.4 })
-  );
-  core.position.set(0, 2.25, 0); g.add(core);
-  return g;
-}
-
 const loader = new GLTFLoader();
 const playerGroups = [new THREE.Group(), new THREE.Group()];
 const playerVisuals = [new THREE.Group(), new THREE.Group()];
-playerVisuals[0].add(fallbackSprite(true));
-playerVisuals[1].add(fallbackSprite(false));
+const heroes = [makeLumen(), makeTide()];
+heroes.forEach((h, i) => { h.scale.setScalar(1.3); playerVisuals[i].add(h); });
+const heroRings = heroes.map((h) => { const r = heroRing(h.userData.color); scene.add(r); return r; });
 playerGroups[0].add(playerVisuals[0]);
 playerGroups[1].add(playerVisuals[1]);
 scene.add(playerGroups[0], playerGroups[1]);
 
 const bossRoot = new THREE.Group();
 const bossModelSlot = new THREE.Group();
-bossModelSlot.add(fallbackBoss());
+const bossModel = makeBoss();
+bossModel.scale.setScalar(1.25);
+bossModelSlot.add(bossModel);
 bossRoot.add(bossModelSlot);
 const suctionCone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 7.2, 16, 1, true), mats.suction);
 suctionCone.rotation.x = -Math.PI / 2;
@@ -173,8 +124,11 @@ const prismPool = [0, 1].map(() => {
 });
 
 const beamGeo = new THREE.CylinderGeometry(0.09, 0.14, 1, 8);
+const beamGlowGeo = new THREE.CylinderGeometry(0.3, 0.36, 1, 12, 1, true);
 const beamPool = Array.from({ length: 4 }, () => {
-  const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: '#ffe875', transparent: true, opacity: 0.92 }));
+  const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6c8').multiplyScalar(3), transparent: true, opacity: 0.95, toneMapped: false }));
+  const sheath = new THREE.Mesh(beamGlowGeo, new THREE.MeshBasicMaterial({ color: '#ffb02e', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.add(sheath);
   m.visible = false; scene.add(m); return m;
 });
 
@@ -188,7 +142,7 @@ scene.add(synergyBeam);
 
 const waveGeo = new THREE.TorusGeometry(1.0, 0.09, 8, 24);
 const wavePool = Array.from({ length: 4 }, () => {
-  const m = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: '#5ce8ff', transparent: true, opacity: 0.85 }));
+  const m = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#9ff4ff').multiplyScalar(2), transparent: true, opacity: 0.85, toneMapped: false }));
   m.rotation.x = Math.PI / 2; m.visible = false; scene.add(m); return m;
 });
 
@@ -209,11 +163,35 @@ const hazardPool = Array.from({ length: 4 }, () => {
   g.add(ring, bolt); g.userData = { ring, bolt, wasStruck: false }; g.visible = false; scene.add(g); return g;
 });
 
-const sparkGeo = new THREE.SphereGeometry(0.26, 8, 6);
-const sparkPool = Array.from({ length: 12 }, () => {
-  const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#ffd36b' }));
-  m.visible = false; scene.add(m); return m;
+// Each sim spark becomes a little burst of glowing shards flying outward.
+const sparkGeo = new THREE.OctahedronGeometry(0.09, 0);
+const SHARDS = 7;
+const shardDirs = Array.from({ length: SHARDS }, (_, k) => {
+  const a = (k / SHARDS) * Math.PI * 2;
+  return new THREE.Vector3(Math.cos(a), 0.6 + (k % 3) * 0.35, Math.sin(a)).normalize();
 });
+const sparkPool = Array.from({ length: 12 }, () => {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: '#ffd36b', toneMapped: false });
+  for (let k = 0; k < SHARDS; k++) g.add(new THREE.Mesh(sparkGeo, mat));
+  g.userData.mat = mat;
+  g.visible = false; scene.add(g); return g;
+});
+const _sparkCol = new THREE.Color();
+
+// Landing dust puffs
+const dustGeo = new THREE.SphereGeometry(0.16, 8, 6);
+const dustMat = new THREE.MeshBasicMaterial({ color: '#f6e6d0', transparent: true, opacity: 0.7, depthWrite: false });
+const dustPool = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(dustGeo, dustMat.clone()); m.visible = false; m.userData = { life: 0, vx: 0, vz: 0 }; scene.add(m); return m; });
+let dustNext = 0;
+function puffDust(x, y, z) {
+  for (let k = 0; k < 6; k++) {
+    const d = dustPool[dustNext]; dustNext = (dustNext + 1) % dustPool.length;
+    const a = (k / 6) * Math.PI * 2;
+    d.position.set(x, y + 0.1, z); d.userData.life = 1; d.userData.vx = Math.cos(a) * 1.6; d.userData.vz = Math.sin(a) * 1.6; d.visible = true;
+  }
+}
+let shake = 0;
 
 const pingGeo = new THREE.TorusGeometry(0.45, 0.06, 8, 16);
 const pingPool = Array.from({ length: 4 }, () => {
@@ -236,18 +214,11 @@ objBeacon.visible = false;
 scene.add(objBeacon);
 
 // Load Blender-authored GLBs asynchronously
-let bossGlbRequested = false;
 function loadGlb(name, onLoaded) {
   loader.load(assetUrl(name), (gltf) => onLoaded(gltf.scene), undefined, () => {});
 }
-loadGlb('lumen-sprite.glb', (root) => { playerVisuals[0].clear(); playerVisuals[0].add(root.clone()); });
-loadGlb('tide-sprite.glb', (root) => { playerVisuals[1].clear(); playerVisuals[1].add(root.clone()); });
 loadGlb('prism-prop.glb', (root) => { for (const slot of prismPool) { slot.clear(); slot.add(root.clone()); } });
-function ensureBossGlb() {
-  if (bossGlbRequested) return;
-  bossGlbRequested = true;
-  loadGlb('tempest-boss.glb', (root) => { bossModelSlot.clear(); bossModelSlot.add(root.clone()); });
-}
+
 
 // Dynamic chapter & theme geometry container
 const levelGroup = new THREE.Group();
@@ -264,11 +235,7 @@ function rebuildLevel(level, chapter, variant) {
   builtChapter = chapter;
   builtVariant = variant;
 
-  // Rebuild themed sky dome, ocean, lighting & distant lighthouse!
-  const env = buildThemeBackdrop(variant, envGroup, lights);
-  envRefs = env;
-  scene.fog.color.set(env.fogColor);
-  scene.background.set(env.fogColor);
+  backdrop.setIsles(level.platforms);
 
   levelGroup.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
   levelGroup.clear();
@@ -276,12 +243,12 @@ function rebuildLevel(level, chapter, variant) {
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
 
   for (const pl of level.platforms) {
-    const g = buildThemedPlatform(pl, variant);
+    const g = buildPlatform(pl);
     levelGroup.add(g);
     refs.platforms.set(pl.id, g);
   }
   for (const gear of level.gears || []) {
-    const g = buildThemedGear(gear, variant);
+    const g = buildGear(gear);
     levelGroup.add(g);
     refs.gears.push(g);
   }
@@ -292,7 +259,7 @@ function rebuildLevel(level, chapter, variant) {
     refs.motes.push(m);
   }
   for (const en of level.enemies || []) {
-    const g = buildThemedEnemy(en, variant);
+    const g = buildEnemy(en);
     g.position.set(en.x, en.y, en.z);
     // Dizzy stun halo above enemy head
     const stunRing = new THREE.Mesh(
@@ -300,7 +267,7 @@ function rebuildLevel(level, chapter, variant) {
       new THREE.MeshBasicMaterial({ color: '#ffe875' })
     );
     stunRing.rotation.x = Math.PI / 2;
-    stunRing.position.y = 1.05;
+    stunRing.position.y = 1.25;
     stunRing.visible = false;
     g.add(stunRing);
     g.userData.stunRing = stunRing;
@@ -355,9 +322,7 @@ function rebuildLevel(level, chapter, variant) {
   if (level.pegWall) {
     const pw = level.pegWall;
     const w = pw.xMax - pw.xMin + 1.2, h = pw.yMax - pw.yMin + 1.2;
-    const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.45), mats.peg);
-    wallMesh.position.set((pw.xMin + pw.xMax) / 2, (pw.yMin + pw.yMax) / 2, pw.z);
-    levelGroup.add(wallMesh);
+    levelGroup.add(buildBlockWall(pw));
   }
   for (const sock of level.pegSockets || []) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.07, 8, 18), mats.socket);
@@ -441,22 +406,11 @@ let adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedC
 let state = snapshot(adventure);
 let lastEvent = -1;
 
-function applySelectedVariant(v) {
-  selectedVariant = VARIANT_ORDER.includes(v) ? v : 'coastal';
-  setVariant(adventure, selectedVariant);
-  state.variant = selectedVariant;
-  for (const b of document.querySelectorAll('[data-var]')) b.classList.toggle('on', b.dataset.var === selectedVariant);
-  if ($('varDesc')) $('varDesc').textContent = VARIANT_DESCS[selectedVariant];
-  if ($('styleBtn')) $('styleBtn').textContent = `Style: ${VARIANT_LABELS[selectedVariant]} (V)`;
+function applySelectedVariant() {
+  setVariant(adventure, 'coastal');
+  state.variant = 'coastal';
 }
-
-function cycleVariant() {
-  const cur = state?.variant || selectedVariant;
-  const next = VARIANT_ORDER[(VARIANT_ORDER.indexOf(cur) + 1) % VARIANT_ORDER.length];
-  applySelectedVariant(next);
-}
-
-if ($('styleBtn')) $('styleBtn').onclick = cycleVariant;
+const cycleVariant = () => {};
 
 function doSwap() {
   activeRole = 1 - activeRole;
@@ -470,7 +424,7 @@ function doSwap() {
 
 const controls = !embedded ? installControls((m) => {
   if (m.t === 'coop:quit') { location.href = '/'; return; }
-  if (m.t === 'coop:variant') { applySelectedVariant(m.variant); return; }
+  if (m.t === 'coop:variant') return;
   const activePlayer = adventure.players[activeRole];
   if (activePlayer) setInput(adventure, activePlayer.id, m);
 }, { onSwap: doSwap, onVariant: cycleVariant }) : null;
@@ -484,10 +438,7 @@ if (!embedded) {
       for (const b of document.querySelectorAll('[data-ch]')) b.classList.toggle('on', b === btn);
     };
   }
-  for (const btn of document.querySelectorAll('[data-var]')) {
-    btn.onclick = () => applySelectedVariant(btn.dataset.var);
-  }
-  applySelectedVariant(selectedVariant);
+  applySelectedVariant();
 
   const startAdventure = () => {
     adventure = createAdventure([{ id: 'solo-lumen', name: 'Lumen' }], selectedChapter, selectedVariant);
@@ -510,7 +461,6 @@ if (!embedded) {
   $('swap').onclick = doSwap;
   $('exit').onclick = () => { location.href = '/'; };
 } else {
-  if (urlVariant) state.variant = selectedVariant;
   window.addEventListener('message', (e) => {
     if (e.source !== parent || e.origin !== location.origin) return;
     if (e.data?.t === 'coop:state' && e.data.g) state = mergeFrame(state, e.data.g);
@@ -523,6 +473,7 @@ function resize() {
   if (!w || !h) return;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.setSize(w, h, false);
+  look.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -537,7 +488,7 @@ const landSquash = [0, 0];
 const dispPos = [new THREE.Vector3(-11.5, 0.6, -1.3), new THREE.Vector3(-11.5, 0.6, 1.3)];
 const dispRot = [0, 0];
 let bossDispAngle = 0;
-const camPos = new THREE.Vector3(-4, 7, 15), camLook = new THREE.Vector3(0, 1.5, 0);
+const camPos = new THREE.Vector3(-8, 6, 12), camLook = new THREE.Vector3(-9, 1.5, 0);
 const _wantPos = new THREE.Vector3(), _wantLook = new THREE.Vector3();
 const _v0 = new THREE.Vector3(), _v1 = new THREE.Vector3(), _dir = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
@@ -586,37 +537,22 @@ function tick(now) {
       if (h) {
         h.querySelector('strong').textContent = 'Starlight Beacon Restored!';
         const combos = state.players.reduce((s, p) => s + (p.stats?.combos || 0), 0);
-        h.querySelector('span').innerHTML = `You calmed <b>Tempest-9</b> in <b>${Math.round(state.time || 0)}s</b> with <b>${combos}</b> co-op combos! Try another prototype style or chapter:`;
+        h.querySelector('span').innerHTML = `You calmed <b>Tempest-9</b> in <b>${Math.round(state.time || 0)}s</b> with <b>${combos}</b> co-op combos! Play again or pick a chapter:`;
         $('begin').textContent = 'Play Again';
         h.style.display = 'flex';
       }
     }
   }
 
-  const curVar = state.variant || selectedVariant || 'coastal';
+  const curVar = 'coastal';
   if (state.level && (builtChapter !== state.chapter || builtVariant !== curVar)) {
     rebuildLevel(state.level, state.chapter, curVar);
     audio.preloadChapter(state.chapter);
   }
 
-  // Animate themed lighthouse beacon & scrolling ocean ripples
-  if (envRefs.beamPivot) {
-    if (curVar === 'crafted') envRefs.beamPivot.rotation.z = now * 0.0012;
-    else envRefs.beamPivot.rotation.y = now * 0.00065;
-  }
-  if (envRefs.ocean) {
-    envRefs.ocean.position.y = -2.5 + Math.sin(now * 0.0014) * 0.12;
-    if (envRefs.ocean.material?.map) {
-      envRefs.ocean.material.map.offset.x = (now * 0.00004) % 1;
-      envRefs.ocean.material.map.offset.y = (now * 0.00007) % 1;
-    }
-  }
+  backdrop.update(now / 1000);
 
   // Sync HUD (cached)
-  if ($('styleBtn') && hudCache.variant !== curVar) {
-    hudCache.variant = curVar;
-    $('styleBtn').textContent = `Style: ${VARIANT_LABELS[curVar] || 'Coastal'} (V)`;
-  }
   const chTitle = state.chapterTitle || 'Lumen & Tide';
   if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; }
   const callTxt = state.call || '';
@@ -644,6 +580,9 @@ function tick(now) {
       }
     }
   }
+  const allMotes = state.level?.motes || [];
+  const moteTxt = `${allMotes.filter((m) => m.taken).length} / ${allMotes.length}`;
+  if ($('moteCount') && hudCache.motes !== moteTxt) { hudCache.motes = moteTxt; $('moteCount').querySelector('b').textContent = moteTxt; }
   if (obj && state.phase !== 'victory') {
     objBeacon.visible = true;
     objBeacon.position.set(obj.x, obj.y, obj.z);
@@ -657,7 +596,6 @@ function tick(now) {
     objBeacon.visible = false;
   }
 
-  if (state.chapter === 3) ensureBossGlb();
   audio.setMode(state.phase === 'victory' ? 'victory' : state.chapter === 3 ? 'boss' : 'explore');
   if (state.fx) {
     if (state.fx.beam > lastFx.beam) audio.play('beam');
@@ -665,7 +603,7 @@ function tick(now) {
     if (state.fx.spring > lastFx.spring) audio.play('spring');
     if ((state.fx.dash || 0) > lastFx.dash) audio.play('dash');
     if ((state.fx.mote || 0) > lastFx.mote) audio.play('mote');
-    if ((state.fx.ko || 0) > lastFx.ko) audio.play('ko');
+    if ((state.fx.ko || 0) > lastFx.ko) { audio.play('ko'); shake = Math.max(shake, 0.18); }
     lastFx.beam = state.fx.beam; lastFx.wave = state.fx.wave; lastFx.spring = state.fx.spring;
     lastFx.dash = state.fx.dash || 0; lastFx.mote = state.fx.mote || 0; lastFx.ko = state.fx.ko || 0;
   }
@@ -677,7 +615,7 @@ function tick(now) {
     }
     const c = state.call || '';
     if (/restored|victory/i.test(c)) audio.play('victory');
-    else if (/core struck/i.test(c)) audio.play('bossHit');
+    else if (/core struck/i.test(c)) { audio.play('bossHit'); shake = 0.45; }
     else if (/blinded/i.test(c)) audio.play('blind');
     else if (/shattered/i.test(c)) audio.play('shatter');
     else if (/recalled/i.test(c)) audio.play('recall');
@@ -768,6 +706,8 @@ function tick(now) {
       bossDispAngle = shortestAngleLerp(bossDispAngle, b.angle, 1 - Math.exp(-14 * dt));
       bossRoot.position.set(b.x, b.y + (b.state === 'hurt' ? Math.sin(now * 0.04) * 0.18 : 0), b.z);
       bossRoot.rotation.y = bossDispAngle;
+      bossModel.userData.gear.rotation.z = now * 0.002;
+      bossModel.userData.core.scale.setScalar(1 + Math.sin(now * 0.012) * 0.12);
       bossShadow.position.set(b.x, 0.06, b.z);
       suctionCone.visible = !!b.suctionActive && b.state === 'sweep';
       suctionCone.rotation.z = now * 0.008;
@@ -781,7 +721,7 @@ function tick(now) {
         const charge = 1 - Math.max(0, h.ttl / 1.35);
         g.userData.ring.scale.setScalar(h.r * (0.55 + charge * 0.45));
         g.userData.ring.material.color.set(h.struck ? '#a8f6ff' : '#ff4da6');
-        if (h.struck && !g.userData.wasStruck) audio.play('thunder');
+        if (h.struck && !g.userData.wasStruck) { audio.play('thunder'); shake = Math.max(shake, 0.25); }
         g.userData.wasStruck = !!h.struck;
         g.userData.bolt.visible = !!h.struck;
       } else {
@@ -797,7 +737,7 @@ function tick(now) {
     if (!p) continue;
     if (p.vy > 7.5 && !lastJump[i]) audio.play('jump');
     lastJump[i] = p.vy > 7.5;
-    if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; }
+    if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); }
     lastGrounded[i] = !!p.grounded;
     landSquash[i] = Math.max(0, landSquash[i] - dt);
 
@@ -830,8 +770,19 @@ function tick(now) {
       g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.028, 0, 0.2);
     }
 
+    const hu = heroes[i].userData;
+    const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
+    hu.body.scale.set(1 + idle * 0.025, 1 - idle * 0.03, 1 + idle * 0.025);
+    hu.head.rotation.z = Math.sin(now * 0.0013 + i) * 0.08;
+    if (hu.orb) hu.orb.material.emissiveIntensity = p.powerAnim > 0 ? 6 : 2.5 + Math.sin(now * 0.006) * 0.5;
+    if (hu.crown) hu.crown.rotation.z = Math.sin(now * 0.002) * 0.06;
+    if (hu.bell) hu.bell.rotation.z = p.powerAnim > 0 ? Math.sin(now * 0.05) * 0.6 : Math.sin(now * 0.003) * 0.1;
+
     const floorY = shadowFloorY(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
-    sh.visible = floorY > -2.0;
+    sh.visible = floorY > -2.0 && look.level === 0;
+    heroRings[i].position.set(dispPos[i].x, floorY + 0.02, dispPos[i].z);
+    heroRings[i].visible = floorY > -2.0;
+    heroRings[i].material.opacity = 0.5 + Math.sin(now * 0.004 + i) * 0.2;
     sh.position.set(dispPos[i].x, floorY, dispPos[i].z);
     sh.scale.setScalar(Math.max(0.42, 1.0 - Math.max(0, dispPos[i].y - floorY) * 0.1));
   }
@@ -893,13 +844,27 @@ function tick(now) {
   }
   const sparks = state.sparks || [];
   for (let i = 0; i < sparkPool.length; i++) {
-    const orb = sparkPool[i], sp = sparks[i];
-    orb.visible = !!sp;
+    const burst = sparkPool[i], sp = sparks[i];
+    burst.visible = !!sp;
     if (sp) {
-      orb.position.set(sp.x, sp.y, sp.z);
-      orb.scale.setScalar(Math.max(0.1, sp.ttl / 0.5));
-      orb.material.color.set(sp.color);
+      const life = clamp(1 - sp.ttl / 0.6, 0, 1);
+      burst.position.set(sp.x, sp.y, sp.z);
+      for (let k = 0; k < SHARDS; k++) {
+        const sh = burst.children[k], d = shardDirs[k];
+        sh.position.set(d.x * life * 1.5, d.y * life * 1.3 - life * life * 0.7, d.z * life * 1.5);
+        sh.scale.setScalar(1.6 * (1 - life) + 0.2);
+        sh.rotation.set(life * 6 + k, life * 4, 0);
+      }
+      burst.userData.mat.color.copy(_sparkCol.set(sp.color)).multiplyScalar(2.5);
     }
+  }
+  for (const d of dustPool) {
+    if (!d.visible) continue;
+    d.userData.life -= dt * 2.4;
+    if (d.userData.life <= 0) { d.visible = false; continue; }
+    d.position.x += d.userData.vx * dt; d.position.z += d.userData.vz * dt; d.position.y += dt * 0.5;
+    d.scale.setScalar(1 + (1 - d.userData.life) * 1.6);
+    d.material.opacity = 0.7 * d.userData.life;
   }
   const pings = state.pings || [];
   for (let i = 0; i < pingPool.length; i++) {
@@ -918,15 +883,23 @@ function tick(now) {
     const my = Math.max(0.8, (dispPos[0].y + dispPos[1].y) / 2 + 1.0);
     const mz = (dispPos[0].z + dispPos[1].z) / 2;
     const spread = Math.hypot(dispPos[0].x - dispPos[1].x, dispPos[0].z - dispPos[1].z);
-    const dist = Math.max(12.5, Math.min(24, 11.5 + spread * 0.85));
-    _wantPos.set(mx, my + dist * 0.48, mz + dist * 0.92);
-    _wantLook.set(mx, my, mz - 0.5);
-    const a = 1 - Math.exp(-5.5 * dt);
+    const dist = Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
+    // Lower and slightly to the side for a diorama feel; pulls back when the pair split up.
+    _wantPos.set(mx + dist * 0.12, my + dist * 0.45, mz + dist * 0.92);
+    _wantLook.set(mx + 0.6, my + 0.3, mz - 0.8);
+    const a = 1 - Math.exp(-4.5 * dt);
     camPos.lerp(_wantPos, a); camLook.lerp(_wantLook, a);
-    camera.position.copy(camPos); camera.lookAt(camLook);
+    camera.position.copy(camPos);
+    if (shake > 0) {
+      shake = Math.max(0, shake - dt);
+      const k = shake * shake * 1.6;
+      camera.position.x += Math.sin(now * 0.09) * k; camera.position.y += Math.sin(now * 0.11 + 1) * k;
+    }
+    camera.lookAt(camLook);
+    backdrop.follow(camLook.x, camLook.z);
   }
 
-  renderer.render(scene, camera);
+  look.render(dt, now);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
