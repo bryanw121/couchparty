@@ -39,20 +39,8 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 .actions #power{background:#52d6e8;color:#0e2630}
 .actions #power.patch{background:#ffb84d;color:#2b1908}
 .actions #alt{background:#7d91d0;color:#101c30}
-#phoneView{display:none;flex:0 0 44%;min-height:170px;background:linear-gradient(180deg,#122033,#1b3148);border-bottom:2px solid #ffd88a44;padding:max(8px,env(safe-area-inset-top)) 12px 8px;flex-direction:column;gap:5px;overflow:hidden}
-.pv-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
-.pv-top strong{color:#ffe6a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pv-top span{color:#8ef5ff;font-weight:800;white-space:nowrap}
-#pvBoss{height:8px;width:100%}
-#pvBoss[hidden]{display:none}
-.pv-btrack{height:100%;background:#263040;border-radius:999px;overflow:hidden;border:1px solid #ff5c4d88}
-#pvBossFill{height:100%;background:linear-gradient(90deg,#ff3d68,#ff9f43);transition:width .2s}
-#miniMap{width:100%;flex:1;min-height:92px;border-radius:12px;background:#0e1928;border:1px solid #8bd4e833;display:block}
-#pvStory{font-size:11px;line-height:1.35;color:#e6f2f8;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.controller #phoneView{display:flex}
 .controller #world,.controller #hud,.controller #bossBar,.controller #call,.controller #story,.controller #help{display:none}
 .controller #controls{display:flex;flex:1;flex-direction:column}
-@media(orientation:landscape) and (max-height:460px){#phoneView{flex:0 0 36%;min-height:110px}#pvStory{display:none}}
 .solo #controls{display:flex;flex-direction:column;height:36%;min-height:220px}
 .solo #world{bottom:max(36%,220px)}
 .solo #story{bottom:calc(max(36%,220px) + 12px)}

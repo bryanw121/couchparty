@@ -745,6 +745,7 @@ function renderCoop(){
   coopFrame.contentWindow.postMessage({t:'coop:state',g:{...S.g,paused:!!S.paused},you:YOU},location.origin);
 }
 function clearCoopFocus(){if(coopFrame)coopFrame.contentWindow.postMessage({t:'coop:reset'},location.origin);}
+window.clearCoopFocus=clearCoopFocus;
 function stopCoop(){if(coopFrame){clearCoopFocus();coopFrame.remove();coopFrame=null;}}
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||!coopFrame||e.source!==coopFrame.contentWindow||S?.g?.kind!=='coop')return;

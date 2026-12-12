@@ -5,7 +5,7 @@
  function fit(){var width=viewport.clientWidth;if(lastWidth&&lastWidth!==width)clearInput();lastWidth=width;tv.style.transform='scale('+(width/1280)+')';}
  if(window.ResizeObserver)new ResizeObserver(fit).observe(viewport);else window.addEventListener('resize',fit);
  fit();
- function clearInput(){try{if(phone.contentWindow.clearKartFocus)phone.contentWindow.clearKartFocus(true);if(phone.contentWindow.clearVolleyFocus)phone.contentWindow.clearVolleyFocus();}catch(e){}}
+ function clearInput(){try{if(phone.contentWindow.clearKartFocus)phone.contentWindow.clearKartFocus(true);if(phone.contentWindow.clearVolleyFocus)phone.contentWindow.clearVolleyFocus();if(phone.contentWindow.clearCoopFocus)phone.contentWindow.clearCoopFocus();}catch(e){}}
  document.getElementById('tvOnly').onclick=function(){clearInput();var on=this.getAttribute('aria-pressed')!=='true';this.setAttribute('aria-pressed',String(on));this.textContent=on?'Show controls':'TV only';document.getElementById('testStage').classList.toggle('tv-only',on);fit();};
  document.getElementById('testSound').onclick=function(){try{if(tv.contentWindow.CPTestSound){tv.contentWindow.CPTestSound();this.textContent='Sound enabled';}else status.textContent='The TV is still loading. Tap Enable sound again in a moment.';}catch(e){status.textContent='Tap the TV preview to enable sound.';}};
  function stopGuests(){for(var i=0;i<guests.length;i++){clearTimeout(guests[i].timer);guests[i].stopped=true;guests[i].ws.close();}guests=[];}

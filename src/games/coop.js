@@ -20,11 +20,11 @@ export function start(ctx) {
       if (now - nextBroadcast > 1000 / 15) nextBroadcast = now;
       nextBroadcast += 1000 / 30;
       const snap = snapshot(s);
-      if (s.event !== lastEvent || now - lastPhone >= 1000) {
+      if (s.event !== lastEvent || now - lastPhone >= 800) {
         lastEvent = s.event; lastPhone = now;
         ctx.broadcast();
       } else {
-        ctx.toAll({ t: 'coop:frame', g: snap });
+        ctx.toTv({ t: 'coop:frame', g: snap });
       }
     }
     if (s.phase === 'victory') {

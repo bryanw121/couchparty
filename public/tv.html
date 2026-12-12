@@ -234,7 +234,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   var ws = null, code = null, S = null, retry = 500, tick = null, lastPhase = '';
   var embeddedTest = /[?&]test=1(?:&|$)/.test(location.search) && window.parent !== window;
   function testMessage(message) { if (embeddedTest) window.parent.postMessage(message, location.origin); }
-  if (embeddedTest) window.CPTestSound = function () { ac(); loadSamples(); music(true); volleySound(); soundHint(); };
+  if (embeddedTest) window.CPTestSound = function () { ac(); loadSamples(); music(true); volleySound(); coopSound(); soundHint(); };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -318,6 +318,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function musicFor(s) {
     if(s.paused){for(var name in musicTracks)musicTracks[name].pause();return;}
     var g = s && s.phase !== 'lobby' && s.g;
+    if (g && g.kind === 'coop') { for (var cn in musicTracks) musicTracks[cn].pause(); $('menuMusicCredit').style.display = 'none'; return; }
     var volley=g && g.kind==='volley', volleyResults=s && s.phase==='final' && s.selected==='volley';
     if (!g || g.kind !== 'kart' || g.phase === 'menu' || (g.phase === 'race' && g.raceId !== victoryRaceId)) kartCelebrating = false;
     var kartResults = s && s.phase === 'final' && s.selected === 'kart' && s.results && s.results.length;
@@ -850,13 +851,13 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     // Otherwise choosing a setting accidentally sends the global start command.
     if(e.target&&/^(SELECT|OPTION|INPUT|BUTTON)$/.test(e.target.tagName))return;
     var k = e.keyCode, key = null;
-    ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100);
+    ac(); loadSamples(); music(true); volleySound(); coopSound(); setTimeout(soundHint, 100);
     if (k === 13 || k === 32 || k === 179 || k === 415 || k === 10252) key = 'ok';
     else if (k === 37) key = 'left';
     else if (k === 39) key = 'right';
     if (key) { sendKey(key); if (e.preventDefault) e.preventDefault(); }
   });
-  document.addEventListener('click', function () { ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100); });
+  document.addEventListener('click', function () { ac(); loadSamples(); music(true); volleySound(); coopSound(); setTimeout(soundHint, 100); });
 
   soundHint();
   connect();
