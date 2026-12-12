@@ -31,7 +31,7 @@ let lastSpokenEvent = -1;
 function unlockAudio() {
   if (audio.unlock()) {
     const btn = $('sound');
-    if (btn) { btn.textContent = 'Sound on'; btn.setAttribute('aria-pressed', 'true'); }
+    if (btn) { btn.textContent = '🔊'; btn.setAttribute('aria-pressed', 'true'); }
     audio.preloadChapter(state?.chapter || 1);
     if (state?.voiceId && lastSpokenEvent !== state.event) {
       lastSpokenEvent = state.event;
@@ -43,7 +43,7 @@ window.CPCoopSound = unlockAudio;
 if ($('sound')) {
   $('sound').onclick = () => {
     if (!audio.isEnabled()) unlockAudio();
-    else { audio.setEnabled(false); $('sound').textContent = 'Sound off'; $('sound').setAttribute('aria-pressed', 'false'); }
+    else { audio.setEnabled(false); $('sound').textContent = '🔇'; $('sound').setAttribute('aria-pressed', 'false'); }
   };
 }
 
@@ -233,6 +233,40 @@ const pingPool = Array.from({ length: 4 }, () => {
 });
 
 // Floating 3D world-space Objective Beacon
+// ---- wordless hints: hero-coloured power glyphs (sun = Lumen's BEAM, ripples = Tide's WAVE) ----
+const GLYPH_COL = { sun: '#ffd452', wave: '#5ce8ff', go: '#8affd8' };
+const glyphTex = {};
+for (const kind of ['sun', 'wave', 'go']) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), col = GLYPH_COL[kind];
+  x.translate(64, 64);
+  // dark disc so the icon reads on any background
+  x.fillStyle = 'rgba(26,22,48,0.72)'; x.beginPath(); x.arc(0, 0, 58, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 6; x.strokeStyle = col; x.stroke();
+  x.fillStyle = col; x.strokeStyle = col; x.lineCap = 'round';
+  if (kind === 'sun') {
+    x.beginPath(); x.arc(0, 0, 17, 0, Math.PI * 2); x.fill();
+    x.lineWidth = 7;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(Math.cos(a) * 27, Math.sin(a) * 27); x.lineTo(Math.cos(a) * 40, Math.sin(a) * 40); x.stroke(); }
+  } else if (kind === 'wave') {
+    // a little bell with ripples
+    x.beginPath(); x.moveTo(-13, 8); x.quadraticCurveTo(-13, -16, 0, -16); x.quadraticCurveTo(13, -16, 13, 8); x.lineTo(17, 12); x.lineTo(-17, 12); x.closePath(); x.fill();
+    x.beginPath(); x.arc(0, 15, 4, 0, Math.PI * 2); x.fill();
+    x.lineWidth = 5;
+    for (const r of [26, 37]) { for (const sgn of [-1, 1]) { x.beginPath(); x.arc(0, 0, r, sgn < 0 ? Math.PI * 0.75 : -Math.PI * 0.25, sgn < 0 ? Math.PI * 1.25 : Math.PI * 0.25); x.stroke(); } }
+  } else {
+    x.lineWidth = 9; x.lineJoin = 'round';
+    for (const y0 of [-16, 6]) { x.beginPath(); x.moveTo(-18, y0); x.lineTo(0, y0 + 16); x.lineTo(18, y0); x.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; glyphTex[kind] = t;
+}
+function makeGlyph(kind, size = 0.8) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glyphTex[kind], transparent: true, depthWrite: false, toneMapped: false }));
+  sp.scale.setScalar(size); sp.renderOrder = 5; return sp;
+}
+const ACTION_GLYPHS = { BEAM: ['sun'], TOUCH: ['sun'], WAVE: ['wave'], GO: ['go'], HOLD: ['sun', 'wave'], SAVE: ['sun', 'wave'] };
+const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1) };
+
 const objBeacon = new THREE.Group();
 const objConeMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.92 });
 const objCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 6), objConeMat);
@@ -242,7 +276,7 @@ const objHaloMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: 
 const objHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 20), objHaloMat);
 objHalo.rotation.x = -Math.PI / 2;
 objHalo.position.y = -0.35;
-objBeacon.add(objCone, objHalo);
+objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go);
 objBeacon.visible = false;
 scene.add(objBeacon);
 
@@ -262,7 +296,7 @@ const refs = {
   platforms: new Map(), crystals: new Map(), plates: new Map(), seesaws: new Map(),
   switches: new Map(), latches: new Map(), crates: new Map(),
   gears: [], motes: [], enemies: [], sockets: [], goal: null,
-  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null,
+  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [],
 };
 
 function rebuildLevel(level, chapter, variant) {
@@ -276,7 +310,7 @@ function rebuildLevel(level, chapter, variant) {
   for (const m of [refs.platforms, refs.crystals, refs.plates, refs.seesaws, refs.switches, refs.latches, refs.crates]) m.clear();
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
   refs.walls.length = 0; refs.pumps.length = 0; refs.bells.length = 0; refs.mirrors.length = 0;
-  refs.lock = refs.storm = null;
+  refs.lock = refs.storm = null; refs.glyphs.length = 0;
 
   for (const pl of level.platforms) {
     const g = buildPlatform(pl, level.platforms);
@@ -421,6 +455,18 @@ function rebuildLevel(level, chapter, variant) {
     refs.lock = buildTargetCrystal(rig.lock, rig.y, floorAt(rig.lock.x, rig.y, rig.lock.z), false); levelGroup.add(refs.lock);
     refs.storm = buildTargetCrystal(rig.storm, rig.y, floorAt(rig.storm.x, rig.y, rig.storm.z), true); levelGroup.add(refs.storm);
   }
+
+  // Small glyphs on everything a power acts on, so players learn "gold = Lumen, cyan = Tide" without reading.
+  const glyph = (kind, x, y, z, done) => { const g = makeGlyph(kind, 0.62); g.position.set(x, y, z); g.userData.y0 = y; g.userData.done = done; levelGroup.add(g); refs.glyphs.push(g); };
+  (level.walls || []).forEach((w, i) => { if (w.breakBy) glyph(w.breakBy === 'patch' ? 'wave' : 'sun', w.x, floorAt(w.x, w.y + 0.3, w.z) + 3.0, w.z, (L) => L.walls[i].open); });
+  (level.pumps || []).forEach((pm) => glyph('wave', pm.x, floorAt(pm.x, pm.y + 0.3, pm.z) + 2.4, pm.z, null));
+  (level.bells || []).forEach((b, i) => glyph('wave', b.x, b.y + 1.0, b.z, (L) => L.bells[i].rung));
+  if (rig) {
+    rig.mirrors.forEach((m) => glyph('wave', m.x, rig.y + 1.3, m.z, (L) => L.mirrorRig.lock.lit));
+    glyph('sun', rig.padX, floorAt(rig.padX, rig.y, rig.padZ) + 1.6, rig.padZ, (L) => L.mirrorRig.lock.lit);
+  }
+  (level.crystals || []).forEach((c, i) => glyph('sun', c.x, c.y + 1.3, c.z, (L) => L.crystals[i].charged));
+  (level.crates || []).forEach((c, i) => glyph('wave', c.x, c.y + 1.6, c.z, (L) => L.crates[i].broken));
 
   if (level.goal) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.16, 10, 22), mats.goalLock);
@@ -654,7 +700,8 @@ function tick(now) {
 
   // Sync HUD (cached)
   const chTitle = state.chapterTitle || 'Lumen & Tide';
-  if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; }
+  if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; hudCache.chapterAt = now; }
+  $('hud').classList.toggle('quiet', now - (hudCache.chapterAt || 0) > 3500);
   const callTxt = state.call || '';
   if (hudCache.call !== callTxt) { hudCache.call = callTxt; $('call').textContent = callTxt; }
   const storyTxt = state.story || '';
@@ -692,6 +739,9 @@ function tick(now) {
     const col = OBJ_COLORS[obj.who] || '#68ffcf';
     objConeMat.color.set(col);
     objHaloMat.color.set(col);
+    const gl = ACTION_GLYPHS[obj.action] || [];
+    const pop = 1.1 * (1 + Math.max(0, Math.sin(now * 0.008)) * 0.12);
+    ['sun', 'wave', 'go'].forEach((k) => { const sp = objGlyphs[k], idx = gl.indexOf(k); sp.visible = idx >= 0; if (idx >= 0) { sp.position.set(gl.length > 1 ? (idx ? 0.65 : -0.65) : 0, 2.25 + Math.sin(now * 0.006) * 0.2, 0); sp.scale.setScalar(pop); } });
   } else {
     objBeacon.visible = false;
   }
@@ -815,6 +865,13 @@ function tick(now) {
     for (const c of state.level.crates || []) {
       const m = refs.crates.get(c.id);
       if (m) m.visible = !c.broken;
+    }
+    for (const g of refs.glyphs) {
+      const done = g.userData.done ? !!g.userData.done(state.level) : false;
+      // the big goal marker already sits on it
+      const underGoal = obj && state.phase !== 'victory' && Math.hypot(g.position.x - obj.x, g.position.z - obj.z) < 1.6;
+      g.visible = !done && !underGoal;
+      if (!done) g.position.y = g.userData.y0 + Math.sin(now * 0.003 + g.userData.y0 * 3) * 0.08;
     }
     // co-op puzzle pieces
     const walls = state.level.walls || [];
