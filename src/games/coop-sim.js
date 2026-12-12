@@ -7,6 +7,11 @@ export const MOVE_SPEED = 6.6;
 export const JUMP_SPEED = 10.4;
 export const SPRING_SPEED = 14.8;
 export const DASH_SPEED = 15.8;
+// Second jump is weaker than the first so a double jump can't skip the seesaw / prism puzzles.
+export const DOUBLE_JUMP_SPEED = 7.0;
+export const RECALL_HOLD = 0.6; // seconds Lumen must hold ALT (standing still) to recall prisms
+export const BOSS_BEAM_RANGE = 5.5;
+export const BOSS_BEAM_ARC = 0.9; // radians either side of Lumen's facing
 export const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, -1, 1) : 0);
 
@@ -123,7 +128,7 @@ function makeChapter(chapter) {
         { id: 'relay2', x: 23.0, y: 1.85, z: -1.2, r: 1.3, pinned: false, locked: false, phase: 0 },
       ],
       springs: [
-        { id: 'sp2a', x: 4.8, y: 0.1, z: 1.5, r: 1.1, power: 14.8 },
+        { id: 'sp2a', x: 4.8, y: 0.1, z: 1.5, r: 1.1, power: 13.4 },
       ],
       crates: [
         { id: 'fuseJar', x: 7.4, y: 4.95, z: -1.8, r: 1.2, broken: false, opens: 'bridge2', label: 'TIDE: SHATTER ICE' },
@@ -213,7 +218,7 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     facing: 0,
     grounded: false, coyote: 0, jumpBuf: 0, canDoubleJump: true,
     powerCd: 0, powerAnim: 0,
-    dashCd: 0, dashTimer: 0, dashAnim: 0, dashDx: 1, dashDz: 0,
+    dashCd: 0, dashTimer: 0, dashAnim: 0, dashDx: 1, dashDz: 0, recallHold: 0,
     input: cleanInput(), prev: cleanInput(), lastInput: -100,
     stats: { nails: 0, smashes: 0, combos: 0, falls: 0 },
   }));
@@ -376,10 +381,12 @@ function fireSunBeam(s, lumen) {
   // 3. Tempest-9 Boss Storm-Shield
   if (!targetId && level.boss && level.boss.state === 'sweep') {
     const b = level.boss;
-    if (Math.hypot(b.latchX - lumen.x, b.latchZ - lumen.z) < 10.0) {
+    const ddx = b.latchX - lumen.x, ddz = b.latchZ - lumen.z;
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(ddz, ddx) - lumen.facing), Math.cos(Math.atan2(ddz, ddx) - lumen.facing)));
+    if (Math.hypot(ddx, ddz) < BOSS_BEAM_RANGE && off < BOSS_BEAM_ARC) {
       tx = b.latchX; ty = b.latchY; tz = b.latchZ; targetId = 'boss-latch';
       b.state = 'jammed';
-      b.stateTimer = 7.5;
+      b.stateTimer = 5.5;
       b.suctionActive = false;
       lumen.stats.combos++;
       say(s, 'Storm-shield blinded!', "Storm-shield blinded! Tide, bounce off a geyser and Wave that glowing pink core!", 'lumen', 'ch3_blind');
@@ -413,7 +420,11 @@ function fireSunBeam(s, lumen) {
     }
   }
 
-  if (s.nails.length >= 2) s.nails.shift();
+  // Keep the two wall prisms (Tide may be standing on them); only stray beam markers get recycled.
+  if (!targetId?.startsWith('peg-')) {
+    const loose = s.nails.filter((n) => !n.targetId?.startsWith('peg-'));
+    if (loose.length >= 2) s.nails = s.nails.filter((n) => n !== loose[0]);
+  }
   s.nails.push({ id: s.nextNailId++, x: tx, y: ty, z: tz, pinned: true, driven: false, targetId, age: 0 });
   s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: tx, y1: ty, z1: tz, ttl: 0.42 });
   s.sparks.push({ x: tx, y: ty, z: tz, color: '#ffe875', ttl: 0.45 });
@@ -516,7 +527,7 @@ function botAI(s, p) {
   const level = s.level;
   let gx = other.x + (p.role === 'stitch' ? -1.4 : 1.4);
   let gz = other.z;
-  let wantJump = false, wantPower = false;
+  let wantJump = false, wantPower = false, aim = null;
 
   if (s.chapter === 1) {
     const sun = level.crystals[0];
@@ -552,8 +563,20 @@ function botAI(s, p) {
         gx = 1.4; gz = -1.4;
         if (pegNails.length < 2 && Math.abs(p.x - gx) < 2.4) wantPower = true;
       } else if (pegNails.length >= 2) {
-        if (p.y < 1.5) { gx = pegNails[0].x; gz = pegNails[0].z; wantJump = Math.abs(p.x - gx) < 1.6; }
-        else if (p.y < 3.0) { gx = pegNails[1].x; gz = pegNails[1].z; wantJump = true; }
+        const [lo, hi] = pegNails[0].y <= pegNails[1].y ? pegNails : [pegNails[1], pegNails[0]];
+        if (p.y < 1.5) { gx = lo.x; gz = lo.z; wantJump = p.grounded ? Math.hypot(p.x - gx, p.z - gz) < 0.5 : p.vy < 0 && p.y < lo.y - 0.1; }
+        else if (p.y < 3.0) {
+          gx = hi.x; gz = hi.z;
+          // Settle on the low prism first, then hop up to the high one.
+          const onLo = p.grounded && Math.abs(p.y - lo.y) < 0.2;
+          if (onLo && p.botClimb !== 'up') p.botClimb = 'onLo';
+          if (!p.grounded && p.botClimb !== 'up') { gx = lo.x; gz = lo.z; } // still arriving: land on the low prism
+          else if (onLo && Math.hypot(p.x - lo.x, p.z - lo.z) >= 0.3) { gx = lo.x; gz = lo.z; }
+          else if (onLo) { wantJump = true; p.botClimb = 'up'; }
+          else if (!p.grounded && p.vy < 0 && p.y < hi.y - 0.1) wantJump = true;
+          else if (p.grounded) p.botClimb = null; // landed somewhere else: start over
+        }
+        else if (p.y < 4.0) { gx = jar.x - 1.6; gz = jar.z; wantJump = p.grounded || p.vy < 0; }
         else { gx = jar.x - 0.8; gz = jar.z; if (Math.hypot(p.x - jar.x, p.z - jar.z) < 2.2) wantPower = true; }
       }
     } else if (!level.latches[0].locked) {
@@ -571,7 +594,10 @@ function botAI(s, p) {
     const b = level.boss;
     if (p.role === 'stitch') {
       gx = -3.8; gz = 2.4;
-      if (b.state === 'sweep' && Math.hypot(p.x - b.latchX, p.z - b.latchZ) < 9.0) wantPower = true;
+      if (b.state === 'sweep') {
+        gx = b.latchX - 2.6; gz = b.latchZ + 2.6; aim = { x: b.latchX, z: b.latchZ };
+        if (Math.hypot(p.x - gx, p.z - gz) < 0.6) wantPower = true;
+      }
     } else {
       if (b.state === 'jammed') {
         gx = b.x; gz = b.z + 1.4;
@@ -586,11 +612,19 @@ function botAI(s, p) {
   }
 
   const dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz);
+  // In the air, steer against current speed so the bot lands on small prisms instead of sailing past.
+  const lead = p.grounded ? 0 : 0.3;
+  const ex = dx - p.vx * lead, ez = dz - p.vz * lead, ed = Math.hypot(ex, ez);
+  let ix = d > 0.35 || !p.grounded ? clamp(ex / Math.max(1, ed), -1, 1) : 0;
+  let iz = d > 0.35 || !p.grounded ? clamp(ez / Math.max(1, ed), -1, 1) : 0;
+  if (aim && d <= 0.35) { const a = Math.atan2(aim.z - p.z, aim.x - p.x); ix = Math.cos(a) * 0.2; iz = Math.sin(a) * 0.2; }
+  const jumpWanted = wantJump || (d > 1.2 && Math.abs(dx) > 0.5 && Math.abs(p.vx) < 0.05 && p.grounded);
+  // Bots tap buttons like a person would: a fresh press each time, never a held button.
   return {
-    x: d > 0.35 ? clamp(dx / Math.max(1, d), -1, 1) : 0,
-    z: d > 0.35 ? clamp(dz / Math.max(1, d), -1, 1) : 0,
-    jump: wantJump || (d > 1.2 && Math.abs(dx) > 0.5 && Math.abs(p.vx) < 0.05 && p.grounded),
-    power: wantPower,
+    x: ix,
+    z: iz,
+    jump: jumpWanted && !p.prev.jump && (p.grounded || p.coyote > 0 || (p.canDoubleJump && p.vy < 1.5)),
+    power: wantPower && !p.prev.power,
     alt: false,
   };
 }
@@ -717,18 +751,28 @@ export function step(s, dt = 1 / 60) {
     }
 
     if (p.jumpBuf > 0 && (p.coyote > 0 || p.canDoubleJump)) {
-      if (p.coyote <= 0) p.canDoubleJump = false;
-      p.vy = JUMP_SPEED; p.grounded = false; p.coyote = 0; p.jumpBuf = 0;
+      const second = p.coyote <= 0;
+      if (second) p.canDoubleJump = false;
+      p.vy = second ? Math.max(p.vy, DOUBLE_JUMP_SPEED) : JUMP_SPEED; p.grounded = false; p.coyote = 0; p.jumpBuf = 0;
     }
 
     if (inp.power && !p.prev.power) {
       if (p.role === 'stitch') fireSunBeam(s, p);
       else ringTidalWave(s, p);
     }
+    if (p.role === 'stitch') {
+      const holding = inp.alt && !moving && p.grounded;
+      const before = p.recallHold;
+      p.recallHold = holding ? p.recallHold + dt : 0;
+      if (holding && before < RECALL_HOLD && p.recallHold >= RECALL_HOLD && s.nails.length) {
+        const under = (n) => s.players.some((q) => q !== p && q.grounded && Math.abs(q.x - n.x) < 1.2 && Math.abs(q.z - n.z) < 1.0 && Math.abs(q.y - n.y) < 0.3);
+        s.nails = s.nails.filter(under);
+        say(s, 'Prisms recalled!', "Light-Prisms recalled!", 'lumen', 'ch2_recall');
+      }
+    }
     if (inp.alt && !p.prev.alt && !moving && p.grounded) {
       if (p.role === 'stitch') {
-        s.nails = [];
-        say(s, 'Prisms recalled!', "Light-Prisms recalled!", 'lumen', 'ch2_recall');
+        // Recall needs a hold (handled above) so a stray tap can't drop Tide.
       } else {
         s.pings.push({ x: p.x, y: p.y + 1.3, z: p.z, color: p.color, ttl: 1.8 });
         say(s, `${p.name}: Over here!`, null, 'tide', 'tide_ping');
@@ -824,7 +868,7 @@ export function step(s, dt = 1 / 60) {
 
     for (const sp of level.springs) {
       if (Math.hypot(p.x - sp.x, p.z - sp.z) < sp.r && Math.abs(p.y - sp.y) < 0.85 && p.vy <= 1) {
-        p.vy = (sp.power || SPRING_SPEED) * rules.springMul; p.grounded = false; p.canDoubleJump = true;
+        p.vy = (sp.power || SPRING_SPEED) * rules.springMul; p.grounded = false; p.canDoubleJump = false;
         s.fx.spring++;
         s.sparks.push({ x: sp.x, y: sp.y + 0.3, z: sp.z, color: '#68f0ff', ttl: 0.45 });
       }
