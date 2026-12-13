@@ -153,9 +153,20 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     return true;
   }
 
+  function connectOut(node, targetBus, pan = 0) {
+    const dest = targetBus || sfxBus;
+    if (ctx && ctx.createStereoPanner && Math.abs(pan) > 0.02) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      node.connect(p).connect(dest);
+    } else {
+      node.connect(dest);
+    }
+  }
+
   function tone(freq, dur, {
     type = 'triangle', vol = 0.15, endFreq = null, delay = 0,
-    bus = sfxBus, reverb = 0, cutoff = 0, attack = 0.014,
+    bus = sfxBus, reverb = 0, cutoff = 0, attack = 0.014, pan = 0,
   } = {}) {
     if (!enabled || !ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime + delay;
@@ -176,7 +187,7 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       out = f;
     }
     out.connect(g);
-    g.connect(bus || sfxBus);
+    connectOut(g, bus || sfxBus, pan);
     if (reverb > 0 && reverbSend) {
       const rs = ctx.createGain();
       rs.gain.value = reverb;
@@ -186,7 +197,7 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     o.stop(t + dur + 0.03);
   }
 
-  function noiseBurst(dur = 0.14, vol = 0.12, cutoff = 1200, delay = 0, bus = sfxBus, q = 1.0) {
+  function noiseBurst(dur = 0.14, vol = 0.12, cutoff = 1200, delay = 0, bus = sfxBus, q = 1.0, pan = 0) {
     if (!enabled || !ctx || !noiseBuf || ctx.state !== 'running') return;
     const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
@@ -198,7 +209,8 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(flt).connect(g).connect(bus || sfxBus);
+    src.connect(flt).connect(g);
+    connectOut(g, bus || sfxBus, pan);
     src.start(t, Math.random() * 1.5, dur + 0.02);
   }
 
@@ -401,43 +413,60 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
         noiseBurst(0.18, 0.08, 420, 0.02);
       }
     },
-    play(name) {
+    step(surface = 'wood', pan = 0) {
+      if (!enabled || !ctx) return;
+      const j = (Math.random() - 0.5) * 18;
+      if (surface === 'light') {
+        tone(1140 + j * 2, 0.068, { type: 'sine', vol: 0.036, endFreq: 1420, reverb: 0.28, attack: 0.004, pan });
+      } else if (surface === 'metal' || surface === 'gear') {
+        tone(510 + j * 1.5, 0.048, { type: 'triangle', vol: 0.04, endFreq: 380, attack: 0.004, pan });
+        noiseBurst(0.024, 0.018, 2800, 0, sfxBus, 2.2, pan);
+      } else if (surface === 'stone') {
+        tone(255 + j, 0.04, { type: 'sine', vol: 0.045, endFreq: 128, attack: 0.004, pan });
+        noiseBurst(0.028, 0.028, 1850, 0, sfxBus, 1.8, pan);
+      } else {
+        // Warm hollow boardwalk / floating crate knock
+        tone(148 + j, 0.055, { type: 'triangle', vol: 0.052, endFreq: 76, attack: 0.004, pan });
+        noiseBurst(0.034, 0.024, 680, 0, sfxBus, 1.4, pan);
+      }
+    },
+    play(name, pan = 0) {
       if (!enabled || !ctx) return;
       if (name === 'jump') {
-        tone(280, 0.13, { type: 'sine', vol: 0.14, endFreq: 590, reverb: 0.15 });
-        noiseBurst(0.07, 0.04, 1800);
+        tone(280, 0.13, { type: 'sine', vol: 0.14, endFreq: 590, reverb: 0.15, pan });
+        noiseBurst(0.07, 0.04, 1800, 0, sfxBus, 1.0, pan);
       } else if (name === 'land') {
-        tone(125, 0.08, { type: 'sine', vol: 0.11, endFreq: 52 });
-        noiseBurst(0.05, 0.045, 520);
+        tone(125, 0.08, { type: 'sine', vol: 0.11, endFreq: 52, pan });
+        noiseBurst(0.05, 0.045, 520, 0, sfxBus, 1.0, pan);
       } else if (name === 'beam') {
-        tone(660, 0.18, { type: 'triangle', vol: 0.15, endFreq: 1320, reverb: 0.45 });
-        tone(990, 0.22, { type: 'sine', vol: 0.11, endFreq: 1760, delay: 0.02, reverb: 0.5 });
-        noiseBurst(0.1, 0.045, 3200);
+        tone(660, 0.18, { type: 'triangle', vol: 0.15, endFreq: 1320, reverb: 0.45, pan });
+        tone(990, 0.22, { type: 'sine', vol: 0.11, endFreq: 1760, delay: 0.02, reverb: 0.5, pan });
+        noiseBurst(0.1, 0.045, 3200, 0, sfxBus, 1.0, pan);
       } else if (name === 'recall') {
-        tone(980, 0.18, { type: 'sine', vol: 0.12, endFreq: 420, reverb: 0.35 });
-        tone(660, 0.16, { type: 'triangle', vol: 0.08, endFreq: 330, delay: 0.04, reverb: 0.35 });
+        tone(980, 0.18, { type: 'sine', vol: 0.12, endFreq: 420, reverb: 0.35, pan });
+        tone(660, 0.16, { type: 'triangle', vol: 0.08, endFreq: 330, delay: 0.04, reverb: 0.35, pan });
       } else if (name === 'wave') {
         // Resonant bronze lighthouse bell + deep water sub-boom
-        tone(246.94, 0.48, { type: 'sine', vol: 0.18, endFreq: 244, reverb: 0.55, attack: 0.005 });
-        tone(592.6, 0.32, { type: 'triangle', vol: 0.09, reverb: 0.5, attack: 0.005 });
-        tone(960.0, 0.20, { type: 'sine', vol: 0.05, reverb: 0.5, attack: 0.005 });
-        tone(110, 0.22, { type: 'sine', vol: 0.16, endFreq: 52 });
-        noiseBurst(0.22, 0.09, 1100, 0.02);
+        tone(246.94, 0.48, { type: 'sine', vol: 0.18, endFreq: 244, reverb: 0.55, attack: 0.005, pan });
+        tone(592.6, 0.32, { type: 'triangle', vol: 0.09, reverb: 0.5, attack: 0.005, pan });
+        tone(960.0, 0.20, { type: 'sine', vol: 0.05, reverb: 0.5, attack: 0.005, pan });
+        tone(110, 0.22, { type: 'sine', vol: 0.16, endFreq: 52, pan });
+        noiseBurst(0.22, 0.09, 1100, 0.02, sfxBus, 1.0, pan);
       } else if (name === 'ping') {
-        tone(880, 0.12, { type: 'sine', vol: 0.12, reverb: 0.35 });
-        tone(1174.66, 0.18, { type: 'sine', vol: 0.11, delay: 0.09, reverb: 0.4 });
+        tone(880, 0.12, { type: 'sine', vol: 0.12, reverb: 0.35, pan });
+        tone(1174.66, 0.18, { type: 'sine', vol: 0.11, delay: 0.09, reverb: 0.4, pan });
       } else if (name === 'spring') {
-        tone(210, 0.24, { type: 'sine', vol: 0.17, endFreq: 860, reverb: 0.3 });
-        tone(420, 0.20, { type: 'triangle', vol: 0.10, endFreq: 1120, delay: 0.04, reverb: 0.35 });
-        noiseBurst(0.18, 0.08, 1500);
+        tone(210, 0.24, { type: 'sine', vol: 0.17, endFreq: 860, reverb: 0.3, pan });
+        tone(420, 0.20, { type: 'triangle', vol: 0.10, endFreq: 1120, delay: 0.04, reverb: 0.35, pan });
+        noiseBurst(0.18, 0.08, 1500, 0, sfxBus, 1.0, pan);
       } else if (name === 'switch') {
-        tone(440, 0.14, { type: 'triangle', vol: 0.15, reverb: 0.35 });
-        tone(659.25, 0.18, { type: 'triangle', vol: 0.15, delay: 0.08, reverb: 0.4 });
-        tone(880, 0.26, { type: 'sine', vol: 0.14, delay: 0.16, reverb: 0.45 });
+        tone(440, 0.14, { type: 'triangle', vol: 0.15, reverb: 0.35, pan });
+        tone(659.25, 0.18, { type: 'triangle', vol: 0.15, delay: 0.08, reverb: 0.4, pan });
+        tone(880, 0.26, { type: 'sine', vol: 0.14, delay: 0.16, reverb: 0.45, pan });
       } else if (name === 'shatter') {
-        noiseBurst(0.26, 0.16, 3200, 0, sfxBus, 0.7);
+        noiseBurst(0.26, 0.16, 3200, 0, sfxBus, 0.7, pan);
         [1568, 1318.5, 1046.5, 880].forEach((f, i) =>
-          tone(f, 0.16, { type: 'triangle', vol: 0.11, delay: i * 0.032, reverb: 0.45 })
+          tone(f, 0.16, { type: 'triangle', vol: 0.11, delay: i * 0.032, reverb: 0.45, pan })
         );
       } else if (name === 'blind') {
         tone(523.25, 0.20, { type: 'sawtooth', vol: 0.13, endFreq: 1046.5, cutoff: 2400, reverb: 0.4 });
@@ -447,16 +476,16 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
         noiseBurst(0.30, 0.18, 850);
         tone(587.33, 0.26, { type: 'triangle', vol: 0.13, delay: 0.10, reverb: 0.45 });
       } else if (name === 'dash') {
-        tone(340, 0.14, { type: 'triangle', vol: 0.14, endFreq: 920, reverb: 0.25, attack: 0.005 });
-        noiseBurst(0.13, 0.09, 2400, 0, sfxBus, 1.2);
+        tone(340, 0.14, { type: 'triangle', vol: 0.14, endFreq: 920, reverb: 0.25, attack: 0.005, pan });
+        noiseBurst(0.13, 0.09, 2400, 0, sfxBus, 1.2, pan);
       } else if (name === 'mote') {
-        tone(1046.5, 0.14, { type: 'sine', vol: 0.12, endFreq: 1318.5, reverb: 0.45, attack: 0.005 });
-        tone(1567.98, 0.18, { type: 'triangle', vol: 0.09, delay: 0.05, reverb: 0.5, attack: 0.005 });
+        tone(1046.5, 0.14, { type: 'sine', vol: 0.12, endFreq: 1318.5, reverb: 0.45, attack: 0.005, pan });
+        tone(1567.98, 0.18, { type: 'triangle', vol: 0.09, delay: 0.05, reverb: 0.5, attack: 0.005, pan });
       } else if (name === 'ko') {
-        tone(190, 0.22, { type: 'sawtooth', vol: 0.17, endFreq: 65, cutoff: 800, reverb: 0.3 });
-        tone(587.33, 0.18, { type: 'triangle', vol: 0.13, delay: 0.05, reverb: 0.4 });
-        tone(880, 0.22, { type: 'sine', vol: 0.12, delay: 0.10, reverb: 0.45 });
-        noiseBurst(0.16, 0.12, 1600);
+        tone(190, 0.22, { type: 'sawtooth', vol: 0.17, endFreq: 65, cutoff: 800, reverb: 0.3, pan });
+        tone(587.33, 0.18, { type: 'triangle', vol: 0.13, delay: 0.05, reverb: 0.4, pan });
+        tone(880, 0.22, { type: 'sine', vol: 0.12, delay: 0.10, reverb: 0.45, pan });
+        noiseBurst(0.16, 0.12, 1600, 0, sfxBus, 1.0, pan);
       } else if (name === 'thunder') {
         tone(95, 0.42, { type: 'sawtooth', vol: 0.18, endFreq: 34, cutoff: 380, reverb: 0.5 });
         noiseBurst(0.36, 0.16, 680, 0.01, sfxBus, 0.6);

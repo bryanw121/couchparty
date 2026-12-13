@@ -24,18 +24,168 @@ function ramp(stops) {
 }
 const toonRamp = ramp([95, 170, 235, 255]);
 const matCache = new Map();
+const windTime = { value: 0 };
+
+// ---------- studio hand-painted trim-sheet textures (wood grain, chiseled stone, brushed brass) ----------
+const trimCache = new Map();
+function makeTrimTex(key, size, rx, ry, srgb, draw) {
+  const k = `${key}:${rx}x${ry}`;
+  if (trimCache.has(k)) return trimCache.get(k);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  trimCache.set(k, t);
+  return t;
+}
+function woodTrim(rx = 1, ry = 2) {
+  return makeTrimTex('wood', 128, rx, ry, true, (x, s) => {
+    x.fillStyle = '#e8d5be'; x.fillRect(0, 0, s, s);
+    for (let i = 0; i < 18; i++) {
+      x.strokeStyle = i % 3 === 0 ? 'rgba(110,68,34,0.24)' : 'rgba(150,98,52,0.16)';
+      x.lineWidth = 1.5 + (i % 3);
+      const gx = (i / 18) * s;
+      x.beginPath(); x.moveTo(gx, 0);
+      x.bezierCurveTo(gx + (i % 2 ? 7 : -7), s * 0.35, gx - 5, s * 0.7, gx + 2, s);
+      x.stroke();
+    }
+    // Subtle baked AO bevel along plank edges + nail dimples
+    const gr = x.createLinearGradient(0, 0, s, 0);
+    gr.addColorStop(0, 'rgba(65,35,14,0.24)'); gr.addColorStop(0.12, 'rgba(255,255,255,0.06)');
+    gr.addColorStop(0.88, 'rgba(255,255,255,0.04)'); gr.addColorStop(1, 'rgba(65,35,14,0.24)');
+    x.fillStyle = gr; x.fillRect(0, 0, s, s);
+    x.fillStyle = 'rgba(75,42,18,0.38)';
+    for (const ny of [12, s - 12]) { x.beginPath(); x.arc(s * 0.26, ny, 3.2, 0, Math.PI * 2); x.arc(s * 0.74, ny, 3.2, 0, Math.PI * 2); x.fill(); }
+  });
+}
+function stoneTrim(rx = 1, ry = 1) {
+  return makeTrimTex('stone', 128, rx, ry, true, (x, s) => {
+    x.fillStyle = '#ebe4da'; x.fillRect(0, 0, s, s);
+    for (let i = 0; i < 45; i++) {
+      x.fillStyle = i % 4 === 0 ? 'rgba(115,158,95,0.18)' : i % 2 ? 'rgba(120,104,90,0.14)' : 'rgba(255,252,245,0.18)';
+      x.beginPath(); x.arc((i * 53) % s, (i * 89) % s, 3 + (i % 7), 0, Math.PI * 2); x.fill();
+    }
+    x.strokeStyle = 'rgba(85,72,62,0.22)'; x.lineWidth = 2;
+    x.strokeRect(2, 2, s - 4, s - 4);
+  });
+}
+function brassTrim() {
+  return makeTrimTex('brass', 128, 1, 1, true, (x, s) => {
+    x.fillStyle = '#f2e2c4'; x.fillRect(0, 0, s, s);
+    x.strokeStyle = 'rgba(120,78,22,0.22)';
+    for (let r = 10; r < s * 0.7; r += 9) {
+      x.lineWidth = r % 18 === 10 ? 2.2 : 1.1;
+      x.beginPath(); x.arc(s / 2, s / 2, r, 0, Math.PI * 2); x.stroke();
+    }
+  });
+}
+
 export function toon(c) {
   const k = 't' + c;
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshToonMaterial({ color: c, gradientMap: toonRamp }));
   return matCache.get(k);
+}
+export function windToon(c, amp = 0.08) {
+  const k = `wt:${c}:${amp}`;
+  if (matCache.has(k)) return matCache.get(k);
+  const m = new THREE.MeshToonMaterial({ color: c, gradientMap: toonRamp });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = windTime;
+    sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      float wH = max(0.0, position.y);
+      transformed.x += sin(uWind * 2.1 + modelMatrix[3].x * 0.7 + modelMatrix[3].z * 0.5) * ${amp.toFixed(3)} * wH;
+      transformed.z += cos(uWind * 1.7 + modelMatrix[3].z * 0.6) * ${(amp * 0.6).toFixed(3)} * wH;`
+    );
+  };
+  matCache.set(k, m);
+  return m;
 }
 export function std(c, r = 0.8, extra = {}) {
   const k = 's' + c + r + JSON.stringify(extra);
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra }));
   return matCache.get(k);
 }
+export function woodStd(c, r = 0.68) {
+  const k = 'ws' + c + r;
+  if (!matCache.has(k)) {
+    const tex = woodTrim(1, 2);
+    matCache.set(k, new THREE.MeshStandardMaterial({ color: c, map: tex, bumpMap: tex, bumpScale: 0.025, roughness: r }));
+  }
+  return matCache.get(k);
+}
+export function stoneStd(c, r = 0.82) {
+  const k = 'ss' + c + r;
+  if (!matCache.has(k)) {
+    const tex = stoneTrim(1, 1);
+    matCache.set(k, new THREE.MeshStandardMaterial({ color: c, map: tex, bumpMap: tex, bumpScale: 0.03, roughness: r }));
+  }
+  return matCache.get(k);
+}
+export function brassStd(c = '#e0aa48', r = 0.34, metalness = 0.55) {
+  const k = `bs:${c}:${r}:${metalness}`;
+  if (!matCache.has(k)) {
+    const tex = brassTrim();
+    matCache.set(k, new THREE.MeshStandardMaterial({ color: c, map: tex, bumpMap: tex, bumpScale: 0.02, roughness: r, metalness }));
+  }
+  return matCache.get(k);
+}
 export function glow(c, i = 2) { return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 }); }
 const outlineMat = new THREE.MeshBasicMaterial({ color: '#2a1d36', side: THREE.BackSide });
+const skinnedOutlineMat = (() => {
+  const m = new THREE.MeshToonMaterial({ color: '#000000', emissive: '#2a1d36', emissiveIntensity: 1, side: THREE.BackSide, gradientMap: toonRamp });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <project_vertex>',
+      'transformed += normalize(objectNormal) * 0.028;\n#include <project_vertex>'
+    );
+  };
+  return m;
+})();
+
+// Convert a loaded Blender rigged GLB into our Golden-Hour Toon + Skinned Ink-Outline style!
+export function stylizeRiggedGlb(root, { shellColor = null, addOutline = true } = {}) {
+  const skinnedMeshes = [];
+  let orbMat = null;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const old = o.material;
+    const mName = old?.name || '';
+    if (mName === 'LumenOrbMat') {
+      o.material = glow('#fff0a0', 2.8);
+      orbMat = o.material;
+    } else if (mName === 'LumenRay') {
+      o.material = glow('#ffcf3a', 1.7);
+    } else if (mName === 'TideBell') {
+      o.material = new THREE.MeshStandardMaterial({ color: '#ffd25a', roughness: 0.3, metalness: 0.5, emissive: '#5fe6ff', emissiveIntensity: 0.45 });
+    } else if (mName.includes('Brass')) {
+      o.material = brassStd('#e2b04a', 0.32, 0.6);
+    } else if (mName.includes('Eye') || mName === 'Cheek') {
+      const col = old?.color ? '#' + old.color.getHexString() : '#ffffff';
+      o.material = new THREE.MeshBasicMaterial({ color: col });
+    } else if (mName === 'CrabShellMat' && shellColor) {
+      o.material = toon(shellColor);
+    } else {
+      const col = old?.color ? '#' + old.color.getHexString() : '#ffb83a';
+      o.material = new THREE.MeshToonMaterial({ color: col, gradientMap: toonRamp });
+    }
+    o.castShadow = o.receiveShadow = true;
+    if (o.isSkinnedMesh && addOutline) skinnedMeshes.push(o);
+  });
+  for (const sm of skinnedMeshes) {
+    const out = new THREE.SkinnedMesh(sm.geometry, skinnedOutlineMat);
+    out.userData.outline = true;
+    out.bind(sm.skeleton, sm.bindMatrix);
+    out.frustumCulled = false;
+    sm.frustumCulled = false;
+    sm.parent.add(out);
+  }
+  root.userData.orbMat = orbMat;
+  return root;
+}
 function outlined(mesh, w = 0.05) {
   mesh.geometry.computeBoundingSphere();
   const o = new THREE.Mesh(mesh.geometry, outlineMat);
@@ -132,8 +282,10 @@ function rockCluster(rng, cx, cz, w, d, depth = 2.4, top = -0.55, ceil = Infinit
     base.setHSL(0.055 + rng() * 0.04, 0.24 + rng() * 0.08, 0.3 + rng() * 0.08);
     const cols = new Float32Array(g.attributes.position.count * 3);
     for (let k = 0; k < g.attributes.position.count; k++) {
-      const shade = g.attributes.position.getY(k) > top - 0.35 ? 1.15 : 0.95;
-      cols.set([base.r * shade, base.g * shade, base.b * shade], k * 3);
+      const vy = g.attributes.position.getY(k);
+      // Smooth vertex-baked Ambient Occlusion (darkens deep crevices & under-deck crevices)
+      const ao = THREE.MathUtils.clamp(0.58 + (vy - (top - depth)) / Math.max(0.6, depth) * 0.58, 0.52, 1.18);
+      cols.set([base.r * ao, base.g * ao, base.b * ao], k * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     g.deleteAttribute('uv');
@@ -183,7 +335,7 @@ function palm(rng, h = 3.4, lean = 0.2) {
     px += lean * 0.18 * i; py += h / seg; s.position.set(px, py - h / seg / 2, 0); s.rotation.z = -lean * 0.3; g.add(s);
   }
   for (let i = 0; i < 7; i++) {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.1, 4, 1), toon(i % 2 ? '#3fae5a' : '#5cc96a'));
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.1, 4, 1), windToon(i % 2 ? '#3fae5a' : '#5cc96a', 0.09));
     leaf.scale.z = 0.25; leaf.geometry.translate(0, 1.05, 0); leaf.position.set(px, py, 0);
     leaf.rotation.set(0, i / 7 * Math.PI * 2 + rng(), 1.25 + (i % 2) * 0.25); g.add(leaf);
   }
@@ -241,11 +393,44 @@ export function buildBackdrop(scene) {
   for (const [x, y, z, s] of [[-60, 38, -150, 4], [40, 48, -170, 5], [110, 30, -130, 3.5], [-120, 26, -120, 3]]) {
     const c = cloud(rng, s); c.position.set(x, y, z); group.add(c);
   }
+  // Golden-hour drifting sea-breeze pollen / spray sparkles
+  const breezeCnt = 85;
+  const breezePos = new Float32Array(breezeCnt * 3);
+  for (let i = 0; i < breezeCnt; i++) {
+    breezePos[i * 3] = (rng() - 0.3) * 58;
+    breezePos[i * 3 + 1] = 0.4 + rng() * 6.5;
+    breezePos[i * 3 + 2] = (rng() - 0.5) * 20;
+  }
+  const breezeGeo = new THREE.BufferGeometry();
+  breezeGeo.setAttribute('position', new THREE.BufferAttribute(breezePos, 3));
+  const breezeMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uT: { value: 0 } },
+    vertexShader: `uniform float uT; varying float vA;
+      void main(){
+        vec3 p = position;
+        p.x += sin(uT * 0.45 + position.z * 0.6 + position.y) * 1.4;
+        p.y += sin(uT * 0.8 + position.x * 0.4) * 0.45;
+        vA = 0.35 + 0.45 * sin(uT * 1.9 + position.x * 1.3 + position.z);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp(52.0 / max(1.0, -mv.z), 2.0, 6.5);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vA;
+      void main(){
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        if (d > 1.0) discard;
+        gl_FragColor = vec4(vec3(1.0, 0.91, 0.65), (1.0 - d * d) * max(0.0, vA));
+      }`,
+  });
+  const breeze = new THREE.Points(breezeGeo, breezeMat);
+  breeze.frustumCulled = false;
+  group.add(breeze);
   scene.add(group);
 
   scene.background = null;
   scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
-  const hemi = new THREE.HemisphereLight('#ffe9cf', '#3a7fa0', 0.9);
+  const hemi = new THREE.HemisphereLight('#ffe9cf', '#3a7fa0', 0.95);
   const sun = new THREE.DirectionalLight('#ffd7a0', 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
@@ -256,9 +441,14 @@ export function buildBackdrop(scene) {
   return {
     ocean, sun,
     setIsles: ocean.userData.setIsles,
-    // Keep the shadow box centred on the action.
-    follow(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x - 16, 26, z + 18); },
-    update(t) { ocean.material.uniforms.t.value = t; lh.userData.pivot.rotation.y = t * 0.35; },
+    // Keep the shadow box & ambient breeze centred on the action.
+    follow(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x - 16, 26, z + 18); breeze.position.set(x * 0.65, 0, z * 0.5); },
+    update(t) {
+      windTime.value = t;
+      ocean.material.uniforms.t.value = t;
+      breezeMat.uniforms.uT.value = t;
+      lh.userData.pivot.rotation.y = t * 0.35;
+    },
   };
 }
 
@@ -294,44 +484,44 @@ export function buildPlatform(pl, all = []) {
   if (pl.kind === 'wood') {
     const n = Math.max(2, Math.floor(pl.w / 0.62));
     for (let i = 0; i < n; i++) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(pl.w / n - 0.06, 0.16, pl.d - 0.3), std(PLANK_COLS[i % 3], 0.7));
+      const p = new THREE.Mesh(new THREE.BoxGeometry(pl.w / n - 0.06, 0.16, pl.d - 0.3), woodStd(PLANK_COLS[i % 3], 0.68));
       p.position.set(pl.x - pl.w / 2 + (i + 0.5) * (pl.w / n), top - 0.08 + (rng() - 0.5) * 0.02, pl.z); g.add(p);
     }
     for (const sz of [-1, 1]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.22, 0.26), std('#8a5a33'));
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.22, 0.26), woodStd('#8a5a33', 0.74));
       beam.position.set(pl.x, top - 0.1, pl.z + sz * (pl.d / 2 - 0.1)); g.add(beam);
     }
     // short mooring posts along the back edge only (never in the camera's way)
     const posts = Math.floor(pl.w / 2.4);
     for (let i = 0; i <= posts; i++) {
       const x = pl.x - pl.w / 2 + 0.2 + i * (pl.w - 0.4) / Math.max(1, posts);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.8, 8), std('#7a4c2b', 0.85));
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.8, 8), woodStd('#7a4c2b', 0.8));
       post.position.set(x, top + 0.1, pl.z - pl.d / 2 - 0.22); g.add(post);
     }
   } else if (pl.kind === 'metal') {
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.1, 0.2, pl.d - 0.1), std('#c99438', 0.45, { metalness: 0.3 }));
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.1, 0.2, pl.d - 0.1), brassStd('#d49e3e', 0.36, 0.55));
     plate.position.set(pl.x, top - 0.1, pl.z); g.add(plate);
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), std('#7a5a2a', 0.5, { metalness: 0.3 }));
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), brassStd('#8a642c', 0.4, 0.6));
       rivet.position.set(pl.x + sx * (pl.w / 2 - 0.35), top, pl.z + sz * (pl.d / 2 - 0.35)); g.add(rivet);
     }
   } else {
-    // stone: chunky flagstones in a loose grid
+    // stone: chunky flagstones with chiseled trim texture & mortar relief
     const cols = Math.max(1, Math.round(pl.w / 1.6)), rows = Math.max(1, Math.round(pl.d / 1.6));
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(pl.w / cols - 0.08, 0.18, pl.d / rows - 0.08), std(rng() < 0.5 ? '#cbbca8' : '#bfae98', 0.85));
+      const s = new THREE.Mesh(new THREE.BoxGeometry(pl.w / cols - 0.08, 0.18, pl.d / rows - 0.08), stoneStd(rng() < 0.5 ? '#cbbca8' : '#bfae98', 0.82));
       s.position.set(pl.x - pl.w / 2 + (i + 0.5) * pl.w / cols, top - 0.09 + rng() * 0.02, pl.z - pl.d / 2 + (j + 0.5) * pl.d / rows); g.add(s);
     }
   }
-  // grass tufts and flowers around the rim
+  // grass tufts and flowers around the rim (gently swaying in the GPU wind!)
   for (let i = 0; i < Math.min(40, pl.w * 2); i++) {
     const side = rng() < 0.5 ? -1 : 1, along = rng() < 0.5;
     const x = along ? pl.x + (rng() - 0.5) * pl.w : pl.x + side * (pl.w / 2 + 0.1);
     const z = along ? pl.z + side * (pl.d / 2 + 0.12) : pl.z + (rng() - 0.5) * pl.d;
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 5), toon(rng() < 0.5 ? '#6cbf55' : '#8fd66e'));
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 5), windToon(rng() < 0.5 ? '#6cbf55' : '#8fd66e', 0.11));
     tuft.position.set(x, top + 0.05, z); tuft.rotation.z = (rng() - 0.5) * 0.6; g.add(tuft);
     if (rng() < 0.3) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), toon(['#ff8fb1', '#fff27a', '#ffffff'][i % 3]));
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), windToon(['#ff8fb1', '#fff27a', '#ffffff'][i % 3], 0.09));
       f.position.set(x + 0.1, top + 0.2, z); g.add(f);
     }
   }
@@ -356,13 +546,13 @@ export function buildPlatform(pl, all = []) {
 export function buildGear(gear) {
   const g = new THREE.Group();
   g.position.set(gear.x, gear.y, gear.z);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(gear.r, gear.r, 0.35, 24), std('#e0aa48', 0.45, { metalness: 0.3 })); g.add(disc);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(gear.r, gear.r, 0.35, 24), brassStd('#e4b04e', 0.34, 0.6)); g.add(disc);
   const teeth = 12;
   for (let i = 0; i < teeth; i++) {
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.33, 0.45), std('#c99438', 0.45, { metalness: 0.3 }));
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.33, 0.45), brassStd('#c99438', 0.38, 0.58));
     const a = i / teeth * Math.PI * 2; t.position.set(Math.cos(a) * (gear.r + 0.15), 0, Math.sin(a) * (gear.r + 0.15)); t.rotation.y = -a; g.add(t);
   }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.45, 12), std('#7a4c2b')); g.add(hub);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.45, 12), woodStd('#7a4c2b', 0.72)); g.add(hub);
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, Math.max(0.2, gear.y - OCEAN_Y + 0.5), 8), std('#6b5a4a'));
   shaft.position.y = -(gear.y - OCEAN_Y) / 2; g.add(shaft);
   return shadowed(g);
@@ -465,24 +655,43 @@ void main(){ vec4 c = texture2D(tDiffuse,vUv);
 // level 2 = glow + shadows, 1 = shadows only, 0 = neither. Steps down when the TV can't hold ~45 fps.
 export function createLook(renderer, scene, camera, { quality } = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  // Bake a Studio Golden-Hour IBL Environment Map so brass gears, bells, mirrors & crystals reflect sky & sunset!
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(makeSky());
+    scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    scene.environmentIntensity = 0.65;
+    pmrem.dispose();
+  } catch {}
+
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.4, 0.45, 1.0);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.42, 0.45, 0.96);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass(GradeShader));
   let level = quality === 'low' ? 0 : quality === 'med' ? 1 : 2;
+  let bloomBoost = 0;
   const locked = !!quality;
   let frames = 0, slow = 0, windowStart = 0;
   const apply = () => { renderer.shadowMap.enabled = level >= 1; scene.traverse((o) => { if (o.material && o.isMesh) o.material.needsUpdate = true; }); };
   if (level < 2) apply();
   return {
     get level() { return level; },
+    pulseBloom(amount = 0.35) { bloomBoost = Math.max(bloomBoost, amount); },
     setSize(w, h) { composer.setSize(w, h); bloom.resolution.set(Math.max(1, w / 2), Math.max(1, h / 2)); },
     render(dt, now) {
+      if (bloomBoost > 0) {
+        bloomBoost = Math.max(0, bloomBoost - dt * 1.8);
+        bloom.strength = 0.42 + bloomBoost;
+      } else {
+        bloom.strength = 0.42;
+      }
       if (!locked && level > 0) {
         if (!windowStart) windowStart = now;
         frames++; if (dt > 1 / 45) slow++;
@@ -535,7 +744,7 @@ export function buildBlockWall(pw, floor = 0) {
     for (let x = -w / 2 - off; x < w / 2; x += bw) {
       const x0 = Math.max(-w / 2, x), x1 = Math.min(w / 2, x + bw);
       if (x1 - x0 < 0.2) continue;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.06, h / rows - 0.06, 0.45), std(['#b5a593', '#a8988a', '#c2b3a0'][Math.floor(rng() * 3)], 0.9));
+      const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.06, h / rows - 0.06, 0.45), stoneStd(['#b5a593', '#a8988a', '#c2b3a0'][Math.floor(rng() * 3)], 0.85));
       b.position.set(cx + (x0 + x1) / 2, cy - h / 2 + (r + 0.5) * h / rows, wz); g.add(b);
     }
   }
@@ -556,7 +765,7 @@ export function buildWall(w, floor) {
   const posts = (h, mat, r = 0.18) => { for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.15, h, 8), mat); p.position.set(along === 'z' ? 0 : s * len / 2, h / 2, along === 'z' ? s * len / 2 : 0); g.add(p); } };
   g.userData.kind = w.kind;
   if (w.kind === 'rail') {
-    const wood = std('#8a5a33');
+    const wood = woodStd('#8a5a33', 0.74);
     const n = Math.max(2, Math.round(len / 1.6));
     for (let i = 0; i <= n; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.1, 6), wood); const t = -len / 2 + i * len / n; p.position.set(along === 'z' ? 0 : t, 0.55, along === 'z' ? t : 0); g.add(p); }
     box(0.12, 0.12, len, wood, 0, 1.05); box(0.1, 0.1, len, wood, 0, 0.6);
@@ -564,11 +773,10 @@ export function buildWall(w, floor) {
   }
   if (w.kind === 'gate') {
     // brass portcullis between stone posts; the bars slide down into the deck when it opens
-    // squat stone posts with brass caps (no lintel: it hid the heroes from the high camera)
-    posts(VIS_H - 0.2, std('#b7aa9a', 0.85), 0.28);
-    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), std('#d9a441', 0.45, { metalness: 0.3 })); c.position.set(along === 'z' ? 0 : s * len / 2, VIS_H - 0.05, along === 'z' ? s * len / 2 : 0); g.add(c); }
+    posts(VIS_H - 0.2, stoneStd('#b7aa9a', 0.82), 0.28);
+    const brass = brassStd('#d9a441', 0.34, 0.6);
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), brass); c.position.set(along === 'z' ? 0 : s * len / 2, VIS_H - 0.05, along === 'z' ? s * len / 2 : 0); g.add(c); }
     const bars = new THREE.Group(); g.add(bars);
-    const brass = std('#d9a441', 0.45, { metalness: 0.3 });
     const n = Math.max(3, Math.round(len / 0.55));
     for (let i = 1; i < n; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, VIS_H, 6), brass); const t = -len / 2 + i * len / n; b.position.set(along === 'z' ? 0 : t, VIS_H / 2, along === 'z' ? t : 0); bars.add(b); }
     for (const y of [0.5, VIS_H - 0.3]) { const r = new THREE.Mesh(along === 'z' ? new THREE.BoxGeometry(0.16, 0.16, len) : new THREE.BoxGeometry(len, 0.16, 0.16), brass); r.position.y = y; bars.add(r); }
@@ -604,9 +812,9 @@ export function buildWall(w, floor) {
 export function buildFloatCrate(pl) {
   const g = new THREE.Group();
   const top = pl.y + pl.h / 2;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.9, pl.d), std('#c48a4b')); body.position.set(pl.x, top - 0.45, pl.z); g.add(body);
-  for (const y of [top - 0.14, top - 0.8]) { const band = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.04, 0.1, pl.d + 0.04), std('#7a4c2b')); band.position.set(pl.x, y, pl.z); g.add(band); }
-  for (const s of [-1, 1]) { const slat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, pl.d + 0.04), std('#8a5a33')); slat.position.set(pl.x + s * (pl.w / 2 - 0.06), top - 0.45, pl.z); g.add(slat); }
+  const body = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.9, pl.d), woodStd('#c48a4b', 0.7)); body.position.set(pl.x, top - 0.45, pl.z); g.add(body);
+  for (const y of [top - 0.14, top - 0.8]) { const band = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.04, 0.1, pl.d + 0.04), woodStd('#7a4c2b', 0.78)); band.position.set(pl.x, y, pl.z); g.add(band); }
+  for (const s of [-1, 1]) { const slat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, pl.d + 0.04), woodStd('#8a5a33', 0.75)); slat.position.set(pl.x + s * (pl.w / 2 - 0.06), top - 0.45, pl.z); g.add(slat); }
   const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.09, 8, 16), toon('#e0504a')); buoy.position.set(pl.x, top - 0.45, pl.z + pl.d / 2 + 0.05); g.add(buoy);
   return shadowed(g);
 }
@@ -625,10 +833,10 @@ export function buildDarkStep(pl) {
 // Brass tide pump: Tide rings it to raise the crates.
 export function buildPump(p, floor) {
   const g = new THREE.Group(); g.position.set(p.x, floor, p.z);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 12), std('#b7aa9a', 0.85)); base.position.y = 0.15; g.add(base);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 12), std('#d9a441', 0.45, { metalness: 0.3 })); tank.position.y = 0.85; g.add(tank);
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 6, 14), std('#e0504a', 0.6)); wheel.position.set(0, 1.55, 0); wheel.rotation.x = Math.PI / 2; g.add(wheel);
-  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 8), std('#c99438', 0.45)); spout.position.set(0.45, 1.05, 0); spout.rotation.z = Math.PI / 2; g.add(spout);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 12), stoneStd('#b7aa9a', 0.82)); base.position.y = 0.15; g.add(base);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 12), brassStd('#d9a441', 0.34, 0.6)); tank.position.y = 0.85; g.add(tank);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 6, 14), std('#e0504a', 0.5)); wheel.position.set(0, 1.55, 0); wheel.rotation.x = Math.PI / 2; g.add(wheel);
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 8), brassStd('#c99438', 0.36, 0.58)); spout.position.set(0.45, 1.05, 0); spout.rotation.z = Math.PI / 2; g.add(spout);
   const gem = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), glow('#5fe6ff', 1)); gem.position.y = 1.55; g.add(gem);
   g.userData = { wheel, gem };
   return shadowed(g);
@@ -636,11 +844,11 @@ export function buildPump(p, floor) {
 
 export function buildBellPost(b, floor) {
   const g = new THREE.Group(); g.position.set(b.x, floor, b.z);
-  const wood = std('#7a4c2b');
+  const wood = woodStd('#7a4c2b', 0.76);
   for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 6), wood); p.position.set(s * 0.55, 0.95, 0); g.add(p); }
   const beam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.14), wood); beam.position.y = 1.9; g.add(beam);
   const pivot = new THREE.Group(); pivot.position.y = 1.85; g.add(pivot);
-  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.6, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#e2b04a', roughness: 0.35, metalness: 0.3, emissive: '#ffb000', emissiveIntensity: 0, side: THREE.DoubleSide }));
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.6, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#e2b04a', roughness: 0.28, metalness: 0.55, emissive: '#ffb000', emissiveIntensity: 0, side: THREE.DoubleSide }));
   bell.position.y = -0.32; pivot.add(bell);
   g.userData = { pivot, bell };
   return shadowed(g);
@@ -650,10 +858,10 @@ export function buildBellPost(b, floor) {
 export const mirrorYaw = (o) => (o === 0 ? Math.PI / 4 : -Math.PI / 4);
 export function buildMirror(m, y, floor) {
   const g = new THREE.Group(); g.position.set(m.x, floor, m.z);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 14), std('#d9a441', 0.45, { metalness: 0.3 })); base.position.y = 0.15; g.add(base);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 14), brassStd('#d9a441', 0.34, 0.6)); base.position.y = 0.15; g.add(base);
   const turn = new THREE.Group(); turn.position.y = 0.3; g.add(turn);
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.7, 0.14), std('#7a4c2b')); frame.position.y = y - floor - 0.3; turn.add(frame);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.16), new THREE.MeshStandardMaterial({ color: '#e8f8ff', roughness: 0.05, metalness: 0.6, emissive: '#9fdcff', emissiveIntensity: 0.25 })); glass.position.copy(frame.position); turn.add(glass);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.7, 0.14), woodStd('#7a4c2b', 0.75)); frame.position.y = y - floor - 0.3; turn.add(frame);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.16), new THREE.MeshStandardMaterial({ color: '#e8f8ff', roughness: 0.04, metalness: 0.85, emissive: '#9fdcff', emissiveIntensity: 0.22 })); glass.position.copy(frame.position); turn.add(glass);
   turn.rotation.y = mirrorYaw(m.o);
   g.userData = { turn };
   return shadowed(g);
@@ -662,8 +870,8 @@ export function buildMirror(m, y, floor) {
 // Glowing crystal sconce: gold lock target or purple storm crystal.
 export function buildTargetCrystal(o, y, floor, storm) {
   const g = new THREE.Group(); g.position.set(o.x, floor, o.z);
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, y - floor - 0.4, 10), std(storm ? '#6a6080' : '#b7aa9a', 0.85)); ped.position.y = (y - floor - 0.4) / 2; g.add(ped);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: storm ? '#c8a0ff' : '#fff3b0', emissive: storm ? '#8a3cff' : '#ffb000', emissiveIntensity: 0.6, roughness: 0.2 }));
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, y - floor - 0.4, 10), stoneStd(storm ? '#6a6080' : '#b7aa9a', 0.82)); ped.position.y = (y - floor - 0.4) / 2; g.add(ped);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: storm ? '#c8a0ff' : '#fff3b0', emissive: storm ? '#8a3cff' : '#ffb000', emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.1 }));
   gem.scale.y = 1.4; gem.position.y = y - floor; g.add(gem);
   g.userData = { gem };
   return shadowed(g);
@@ -671,7 +879,7 @@ export function buildTargetCrystal(o, y, floor, storm) {
 
 export function buildSunPad(rig, floor) {
   const g = new THREE.Group(); g.position.set(rig.padX, floor + 0.04, rig.padZ);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.12, 24), std('#d9a441', 0.4, { metalness: 0.3 })); g.add(disc);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.12, 24), brassStd('#d9a441', 0.32, 0.6)); g.add(disc);
   const sun = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.6, 24), new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.85 })); sun.rotation.x = -Math.PI / 2; sun.position.y = 0.07; g.add(sun);
   for (let i = 0; i < 8; i++) { const r = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 4), toon('#ffcf3a')); const a = i / 8 * Math.PI * 2; r.position.set(Math.cos(a) * 0.75, 0.1, Math.sin(a) * 0.75); r.rotation.set(Math.PI / 2, 0, -a + Math.PI / 2); g.add(r); }
   return g;

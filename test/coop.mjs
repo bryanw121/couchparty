@@ -169,4 +169,16 @@ assert.equal(snapshot(cVar).variant, 'neon', 'setVariant switches to Split-Synth
 setVariant(cVar, 'crafted');
 assert.equal(compactFrame(cVar).variant, 'crafted', 'setVariant switches to Crafted Storybook ruleset');
 
-console.log(`PASS Lumen & Tide: 4-beat onboarding, dash, gears, tag-team enemies, 3 prototype variations, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B)`);
+// 8. Verify rigged Blender 5.3 GLBs (skins + skeletal animation clips + assetType allowlist)
+for (const [file, minClips] of [['lumen-rigged.glb', 5], ['tide-rigged.glb', 5], ['crab-rigged.glb', 3]]) {
+  const p = `public/coop-assets/${file}`;
+  assert.equal(assetType(p), 'model/gltf-binary', `${p} must be allowed by assetType()`);
+  const buf = fs.readFileSync(p);
+  assert.equal(buf.toString('ascii', 0, 4), 'glTF', `${p} must have glTF binary header`);
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen));
+  assert.equal(gltf.skins?.length, 1, `${p} must contain 1 armature skin`);
+  assert.ok((gltf.animations?.length || 0) >= minClips, `${p} must contain >= ${minClips} skeletal clips`);
+}
+
+console.log(`PASS Lumen & Tide: 4-beat onboarding, dash, gears, tag-team enemies, rigged GLB skins/clips, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B)`);

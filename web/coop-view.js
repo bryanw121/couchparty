@@ -4,11 +4,12 @@
 // collectible Star-Motes, Co-op Synergy Tether, Air-Dash trails, squash-and-stretch, and 60 FPS budget.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapshot } from '../src/games/coop-sim.js';
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
+  buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike, stylizeRiggedGlb } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -280,11 +281,65 @@ objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go);
 objBeacon.visible = false;
 scene.add(objBeacon);
 
-// Load Blender-authored GLBs asynchronously
+// Load Blender-authored GLBs asynchronously (including rigged characters & multi-clip skeletal animations!)
 function loadGlb(name, onLoaded) {
-  loader.load(assetUrl(name), (gltf) => onLoaded(gltf.scene), undefined, () => {});
+  loader.load(assetUrl(name), (gltf) => onLoaded(gltf.scene, gltf), undefined, () => {});
 }
 loadGlb('prism-prop.glb', (root) => { for (const slot of prismPool) { slot.clear(); slot.add(root.clone()); } });
+
+const heroRigs = [null, null];
+function fadeRigAnim(rig, next, fade = 0.12) {
+  if (!rig || !rig.actions[next]) return null;
+  const act = rig.actions[next];
+  if (rig.cur !== next) {
+    const prev = rig.actions[rig.cur];
+    if (prev) prev.fadeOut(fade);
+    act.reset().fadeIn(fade).play();
+    rig.cur = next;
+  }
+  return act;
+}
+function loadRiggedHero(idx, file) {
+  loadGlb(file, (root, gltf) => {
+    stylizeRiggedGlb(root);
+    root.scale.setScalar(1.18);
+    playerVisuals[idx].clear();
+    playerVisuals[idx].add(root);
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = {};
+    for (const clip of gltf.animations || []) actions[clip.name] = mixer.clipAction(clip);
+    if (actions.Idle) actions.Idle.play();
+    heroRigs[idx] = { root, mixer, actions, cur: 'Idle', orbMat: root.userData.orbMat };
+  });
+}
+loadRiggedHero(0, 'lumen-rigged.glb');
+loadRiggedHero(1, 'tide-rigged.glb');
+
+let crabTemplate = null;
+function attachRiggedCrab(g, en) {
+  if (!crabTemplate || !g || !en) return;
+  const cloned = cloneSkinned(crabTemplate.scene);
+  stylizeRiggedGlb(cloned, { shellColor: en.shield === 'tide' ? '#2fb6d6' : '#f0a030' });
+  cloned.scale.setScalar(1.12);
+  const stunRing = g.userData.stunRing;
+  while (g.children.length) g.remove(g.children[0]);
+  g.add(cloned);
+  if (stunRing) g.add(stunRing);
+  const mixer = new THREE.AnimationMixer(cloned);
+  const actions = {};
+  for (const clip of crabTemplate.animations || []) actions[clip.name] = mixer.clipAction(clip);
+  const initClip = en.state === 'stunned' ? 'Stun' : 'Run';
+  if (actions[initClip]) actions[initClip].play();
+  g.userData.rig = { mixer, actions, cur: initClip };
+  g.userData.spinPart = null;
+}
+loadGlb('crab-rigged.glb', (root, gltf) => {
+  crabTemplate = { scene: root, animations: gltf.animations || [] };
+  const ens = state?.level?.enemies || [];
+  for (let i = 0; i < refs.enemies.length; i++) {
+    if (ens[i]) attachRiggedCrab(refs.enemies[i], ens[i]);
+  }
+});
 
 
 // Dynamic chapter & theme geometry container
@@ -341,6 +396,7 @@ function rebuildLevel(level, chapter, variant) {
     stunRing.visible = false;
     g.add(stunRing);
     g.userData.stunRing = stunRing;
+    if (crabTemplate) attachRiggedCrab(g, en);
     levelGroup.add(g);
     refs.enemies.push(g);
   }
@@ -649,28 +705,74 @@ const SPEAKER_NAMES = { lumen: 'LUMEN', tide: 'TIDE', boss: 'TEMPEST-9' };
 const OBJ_COLORS = { lumen: '#ffd452', tide: '#5ce8ff', both: '#68ffcf' };
 const hudCache = { chapter: '', call: '', story: '', speaker: '', objLabel: '', objWho: '', variant: '' };
 const lastFx = { beam: 0, wave: 0, spring: 0, dash: 0, mote: 0, ko: 0 };
+const stepTimers = [0.06, 0.19];
+let hitStop = 0;
+let lastCutawayAt = -9999;
+const cutaway = { x: 0, y: 0, z: 0, ttl: 0, max: 1.35 };
+const prevPuzzle = { plats: new Map(), walls: [], lockLit: false, goalOpen: false, seeded: false };
 
-function shadowFloorY(level, x, y, z) {
-  let best = -2.5;
-  if (!level?.platforms) return best;
-  for (const pl of level.platforms) {
-    if (pl.active === false) continue;
-    const top = pl.y + pl.h / 2;
-    if (top <= y + 0.35 && Math.abs(x - pl.x) <= pl.w / 2 + 0.35 && Math.abs(z - pl.z) <= pl.d / 2 + 0.35) {
-      if (top > best) best = top;
+function seedPuzzleState(level) {
+  prevPuzzle.plats.clear();
+  prevPuzzle.walls.length = 0;
+  if (!level) { prevPuzzle.seeded = false; return; }
+  for (const pl of level.platforms || []) prevPuzzle.plats.set(pl.id, pl.active !== false);
+  for (const w of level.walls || []) prevPuzzle.walls.push(!!w.open);
+  prevPuzzle.lockLit = !!level.mirrorRig?.lock?.lit;
+  prevPuzzle.goalOpen = !!level.goal?.unlocked;
+  prevPuzzle.seeded = true;
+  cutaway.ttl = 0;
+}
+
+function triggerCutaway(x, y, z, now, dur = 1.35) {
+  if (now - lastCutawayAt < 1800) return;
+  lastCutawayAt = now;
+  cutaway.x = x; cutaway.y = y; cutaway.z = z;
+  cutaway.ttl = dur; cutaway.max = dur;
+}
+
+function triggerImpact(shakeAmt = 0.22, bloomAmt = 0.38, freezeSec = 0.046) {
+  shake = Math.max(shake, shakeAmt);
+  hitStop = Math.max(hitStop, freezeSec);
+  look.pulseBloom?.(bloomAmt);
+  try { navigator.vibrate?.(20); } catch {}
+}
+
+const panOf = (x) => clamp((x - camLook.x) / 10.5, -0.75, 0.75);
+const _floorInfo = { y: -2.47, surface: 'wood' };
+function floorInfoAt(level, x, y, z) {
+  let best = -2.5, surf = 'wood';
+  if (level?.platforms) {
+    for (const pl of level.platforms) {
+      if (pl.active === false) continue;
+      const top = pl.y + pl.h / 2;
+      if (top <= y + 0.35 && Math.abs(x - pl.x) <= pl.w / 2 + 0.35 && Math.abs(z - pl.z) <= pl.d / 2 + 0.35) {
+        if (top > best) { best = top; surf = pl.dark ? 'light' : (pl.kind || 'wood'); }
+      }
     }
   }
-  for (const g of level.gears || []) {
+  for (const g of level?.gears || []) {
     const top = g.y + 0.22;
-    if (top <= y + 0.35 && Math.hypot(x - g.x, z - g.z) <= g.r + 0.25 && top > best) best = top;
+    if (top <= y + 0.35 && Math.hypot(x - g.x, z - g.z) <= g.r + 0.25 && top > best) {
+      best = top; surf = 'gear';
+    }
   }
-  return best + 0.03;
+  _floorInfo.y = best + 0.03;
+  _floorInfo.surface = surf;
+  return _floorInfo;
+}
+
+function shadowFloorY(level, x, y, z) {
+  return floorInfoAt(level, x, y, z).y;
 }
 
 function tick(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
-  if (!embedded && started) {
+  const inHitStop = hitStop > 0;
+  if (inHitStop) hitStop = Math.max(0, hitStop - dt);
+  const animDt = inHitStop ? 0 : dt;
+
+  if (!embedded && started && !inHitStop) {
     acc += dt;
     let n = 0;
     while (acc >= 1 / 60 && n++ < 6) { step(adventure, 1 / 60); acc -= 1 / 60; }
@@ -693,6 +795,7 @@ function tick(now) {
   const curVar = 'coastal';
   if (state.level && (builtChapter !== state.chapter || builtVariant !== curVar)) {
     rebuildLevel(state.level, state.chapter, curVar);
+    seedPuzzleState(state.level);
     audio.preloadChapter(state.chapter);
   }
 
@@ -747,13 +850,14 @@ function tick(now) {
   }
 
   audio.setMode(state.phase === 'victory' ? 'victory' : state.chapter === 3 ? 'boss' : 'explore');
+  const lumenPan = panOf(dispPos[0].x), tidePan = panOf(dispPos[1].x);
   if (state.fx) {
-    if (state.fx.beam > lastFx.beam) audio.play('beam');
-    if (state.fx.wave > lastFx.wave) audio.play('wave');
-    if (state.fx.spring > lastFx.spring) audio.play('spring');
-    if ((state.fx.dash || 0) > lastFx.dash) audio.play('dash');
-    if ((state.fx.mote || 0) > lastFx.mote) audio.play('mote');
-    if ((state.fx.ko || 0) > lastFx.ko) { audio.play('ko'); shake = Math.max(shake, 0.18); }
+    if (state.fx.beam > lastFx.beam) audio.play('beam', lumenPan);
+    if (state.fx.wave > lastFx.wave) audio.play('wave', tidePan);
+    if (state.fx.spring > lastFx.spring) audio.play('spring', (lumenPan + tidePan) * 0.5);
+    if ((state.fx.dash || 0) > lastFx.dash) audio.play('dash', (lumenPan + tidePan) * 0.5);
+    if ((state.fx.mote || 0) > lastFx.mote) audio.play('mote', (lumenPan + tidePan) * 0.5);
+    if ((state.fx.ko || 0) > lastFx.ko) { audio.play('ko', (lumenPan + tidePan) * 0.5); triggerImpact(0.22, 0.36, 0.045); }
     lastFx.beam = state.fx.beam; lastFx.wave = state.fx.wave; lastFx.spring = state.fx.spring;
     lastFx.dash = state.fx.dash || 0; lastFx.mote = state.fx.mote || 0; lastFx.ko = state.fx.ko || 0;
   }
@@ -764,14 +868,42 @@ function tick(now) {
       audio.speak(state.voiceId, state.speaker);
     }
     const c = state.call || '';
-    if (/restored|victory/i.test(c)) audio.play('victory');
-    else if (/core struck/i.test(c)) { audio.play('bossHit'); shake = 0.45; }
-    else if (/blinded/i.test(c)) audio.play('blind');
-    else if (/shattered/i.test(c)) audio.play('shatter');
-    else if (/recalled/i.test(c)) audio.play('recall');
-    else if (/geyser/i.test(c)) audio.play('spring');
+    if (/restored|victory/i.test(c)) { audio.play('victory'); look.pulseBloom?.(0.6); }
+    else if (/core struck/i.test(c)) { audio.play('bossHit'); triggerImpact(0.46, 0.55, 0.056); }
+    else if (/blinded/i.test(c)) { audio.play('blind'); look.pulseBloom?.(0.32); }
+    else if (/shattered/i.test(c)) { audio.play('shatter', tidePan); triggerImpact(0.2, 0.34, 0.042); }
+    else if (/recalled/i.test(c)) audio.play('recall', lumenPan);
+    else if (/geyser/i.test(c)) audio.play('spring', tidePan);
     else if (/raised|lowered|recovered|complete|sun-bridge/i.test(c)) audio.play('switch');
     else if (/over here/i.test(c)) audio.play('ping');
+  }
+
+  // Detect puzzle-reveal milestones for Hazelight-style 1.3s directed camera cutaways!
+  if (state.level && prevPuzzle.seeded && state.phase !== 'victory') {
+    for (const pl of state.level.platforms) {
+      const was = prevPuzzle.plats.get(pl.id);
+      const isNow = pl.active !== false;
+      if (was === false && isNow && !pl.dark) triggerCutaway(pl.x, pl.y + 0.5, pl.z, now, 1.3);
+      prevPuzzle.plats.set(pl.id, isNow);
+    }
+    const wls = state.level.walls || [];
+    for (let i = 0; i < wls.length; i++) {
+      const isNow = !!wls[i].open;
+      if (prevPuzzle.walls[i] === false && isNow) triggerCutaway(wls[i].x, wls[i].y + 1.0, wls[i].z, now, 1.35);
+      prevPuzzle.walls[i] = isNow;
+    }
+    const lockNow = !!state.level.mirrorRig?.lock?.lit;
+    if (!prevPuzzle.lockLit && lockNow) {
+      const lk = state.level.mirrorRig.lock;
+      triggerCutaway(lk.x, state.level.mirrorRig.y + 0.6, lk.z, now, 1.4);
+    }
+    prevPuzzle.lockLit = lockNow;
+    const goalNow = !!state.level.goal?.unlocked;
+    if (!prevPuzzle.goalOpen && goalNow && state.chapter !== 3) {
+      const gl = state.level.goal;
+      triggerCutaway(gl.x, gl.y + 1.2, gl.z, now, 1.4);
+    }
+    prevPuzzle.goalOpen = goalNow;
   }
 
   // Sync dynamic platforms, gears, motes, enemies, crystals, switches, latches, crates, goal
@@ -828,11 +960,20 @@ function tick(now) {
       if (!g || !en) continue;
       g.visible = en.state !== 'ko' && en.state !== 'hidden';
       if (g.visible) {
-        const waddle = en.state === 'patrol' ? Math.abs(Math.sin(now * 0.014 + i)) * 0.09 : 0;
-        g.position.set(en.x, en.y + waddle, en.z);
-        g.rotation.y = -en.facing;
-        g.rotation.z = en.state === 'stunned' ? Math.PI : Math.sin(now * 0.014 + i) * 0.08;
-        if (g.userData.spinPart) g.userData.spinPart.rotation.y = now * (en.state === 'stunned' ? 0.002 : 0.012);
+        const rig = g.userData.rig;
+        if (rig) {
+          g.position.set(en.x, en.y, en.z);
+          g.rotation.y = -en.facing;
+          g.rotation.z = 0;
+          fadeRigAnim(rig, en.state === 'stunned' ? 'Stun' : 'Run', 0.1);
+          rig.mixer.update(animDt);
+        } else {
+          const waddle = en.state === 'patrol' ? Math.abs(Math.sin(now * 0.014 + i)) * 0.09 : 0;
+          g.position.set(en.x, en.y + waddle, en.z);
+          g.rotation.y = -en.facing;
+          g.rotation.z = en.state === 'stunned' ? Math.PI : Math.sin(now * 0.014 + i) * 0.08;
+          if (g.userData.spinPart) g.userData.spinPart.rotation.y = now * (en.state === 'stunned' ? 0.002 : 0.012);
+        }
         if (g.userData.stunRing) {
           g.userData.stunRing.visible = en.state === 'stunned';
           g.userData.stunRing.rotation.z = now * 0.01;
@@ -969,14 +1110,15 @@ function tick(now) {
     }
   }
 
-  // Sync Lumen & Tide with smooth interpolation, squash-and-stretch & velocity lean!
+  // Sync Lumen & Tide with smooth interpolation, skeletal AnimationMixer, footsteps & squash-and-stretch!
   const interpAlpha = embedded ? (1 - Math.exp(-18 * dt)) : 1;
   for (let i = 0; i < 2; i++) {
     const p = state.players[i], g = playerGroups[i], vis = playerVisuals[i], sh = playerShadows[i];
     if (!p) continue;
-    if (p.vy > 7.5 && !lastJump[i]) audio.play('jump');
+    const hPan = panOf(dispPos[i].x);
+    if (p.vy > 7.5 && !lastJump[i]) audio.play('jump', hPan);
     lastJump[i] = p.vy > 7.5;
-    if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); }
+    if (p.grounded && !lastGrounded[i]) { audio.play('land', hPan); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); stepTimers[i] = 0.22; }
     lastGrounded[i] = !!p.grounded;
     landSquash[i] = Math.max(0, landSquash[i] - dt);
 
@@ -988,7 +1130,8 @@ function tick(now) {
     dispRot[i] = shortestAngleLerp(dispRot[i], targetYaw, interpAlpha);
 
     const spd = Math.hypot(p.vx, p.vz);
-    const bob = p.grounded && spd > 0.4 ? Math.abs(Math.sin(now * 0.017)) * 0.09 : 0;
+    const rig = heroRigs[i];
+    const bob = !rig && p.grounded && spd > 0.4 ? Math.abs(Math.sin(now * 0.017)) * 0.09 : 0;
     g.position.set(dispPos[i].x, dispPos[i].y + bob, dispPos[i].z);
     g.rotation.y = dispRot[i];
 
@@ -1006,18 +1149,38 @@ function tick(now) {
       g.rotation.x = clamp(spd * 0.03, 0, 0.22);
     } else {
       vis.scale.set(1, 1, 1);
-      g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.028, 0, 0.2);
+      g.rotation.x = (!rig && p.powerAnim > 0) ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.024, 0, 0.16);
     }
 
-    const hu = heroes[i].userData;
-    const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
-    hu.body.scale.set(1 + idle * 0.025, 1 - idle * 0.03, 1 + idle * 0.025);
-    hu.head.rotation.z = Math.sin(now * 0.0013 + i) * 0.08;
-    if (hu.orb) hu.orb.material.emissiveIntensity = p.powerAnim > 0 ? 6 : 2.5 + Math.sin(now * 0.006) * 0.5;
-    if (hu.crown) hu.crown.rotation.z = Math.sin(now * 0.002) * 0.06;
-    if (hu.bell) hu.bell.rotation.z = p.powerAnim > 0 ? Math.sin(now * 0.05) * 0.6 : Math.sin(now * 0.003) * 0.1;
+    if (rig) {
+      let clip = 'Idle';
+      if ((p.stun || 0) > 0) clip = 'Stun';
+      else if ((p.powerAnim || 0) > 0.04) clip = 'Cast';
+      else if (!p.grounded) clip = 'Jump';
+      else if (spd > 0.45) clip = 'Run';
+      const act = fadeRigAnim(rig, clip, clip === 'Cast' ? 0.06 : 0.12);
+      if (act) act.timeScale = clip === 'Run' ? clamp(spd / 5.2, 0.82, 1.48) : 1.0;
+      rig.mixer.update(animDt);
+      if (rig.orbMat) rig.orbMat.emissiveIntensity = p.powerAnim > 0 ? 6.0 : 2.6 + Math.sin(now * 0.006) * 0.5;
+    } else {
+      const hu = heroes[i].userData;
+      const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
+      hu.body.scale.set(1 + idle * 0.025, 1 - idle * 0.03, 1 + idle * 0.025);
+      hu.head.rotation.z = Math.sin(now * 0.0013 + i) * 0.08;
+      if (hu.orb) hu.orb.material.emissiveIntensity = p.powerAnim > 0 ? 6 : 2.5 + Math.sin(now * 0.006) * 0.5;
+      if (hu.crown) hu.crown.rotation.z = Math.sin(now * 0.002) * 0.06;
+      if (hu.bell) hu.bell.rotation.z = p.powerAnim > 0 ? Math.sin(now * 0.05) * 0.6 : Math.sin(now * 0.003) * 0.1;
+    }
 
-    const floorY = shadowFloorY(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
+    const fl = floorInfoAt(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
+    const floorY = fl.y;
+    if (p.grounded && spd > 1.15 && (p.stun || 0) <= 0 && !inHitStop) {
+      stepTimers[i] -= dt * clamp(spd / 4.8, 0.78, 1.35);
+      if (stepTimers[i] <= 0) {
+        audio.step(fl.surface, hPan);
+        stepTimers[i] = 0.27;
+      }
+    }
     sh.visible = floorY > -2.0 && look.level === 0;
     heroRings[i].position.set(dispPos[i].x, floorY + 0.02, dispPos[i].z);
     heroRings[i].visible = floorY > -2.0;
@@ -1131,7 +1294,7 @@ function tick(now) {
     }
   }
 
-  // Dynamic shared co-op camera
+  // Hazelight-style directed co-op camera: contextual zones + 1.3s puzzle-reveal cutaways
   const p0 = state.players[0], p1 = state.players[1];
   if (p0 && p1) {
     const mx = (dispPos[0].x + dispPos[1].x) / 2;
@@ -1139,9 +1302,49 @@ function tick(now) {
     const mz = (dispPos[0].z + dispPos[1].z) / 2;
     const spread = Math.hypot(dispPos[0].x - dispPos[1].x, dispPos[0].z - dispPos[1].z);
     const dist = Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
-    // Lower and slightly to the side for a diorama feel; pulls back when the pair split up.
-    _wantPos.set(mx + dist * 0.12, my + dist * 0.45, mz + dist * 0.92);
+
+    // Contextual camera zone biases so multi-lane puzzles & boss arena read effortlessly
+    let xBias = 0, yBias = 0, zBias = 0;
+    if (state.chapter === 1 && mx > 24) {
+      // Split Pier: elevate slightly so both front & back co-op lanes frame clearly
+      yBias = 1.7; zBias = 1.1;
+    } else if (state.chapter === 2 && mx > 23 && mx < 37) {
+      // Mirror Turn chamber: crisp overhead puzzle angle for reflected sun-beams
+      yBias = 2.5; zBias = 0.8;
+    } else if (state.chapter === 2 && mx >= 37) {
+      // Lantern Stairs: slight side yaw to showcase the vertical bell-stair climb
+      xBias = -1.8; yBias = 1.4;
+    }
+
+    _wantPos.set(mx + dist * 0.12 + xBias, my + dist * 0.45 + yBias, mz + dist * 0.92 + zBias);
     _wantLook.set(mx + 0.6, my + 0.3, mz - 0.8);
+
+    // Ch. 3 Arena: keep Tempest-9 framed alongside both heroes
+    const boss = state.level?.boss;
+    if (state.chapter === 3 && boss && boss.state !== 'defeated') {
+      _wantLook.x += (boss.x - _wantLook.x) * 0.24;
+      _wantLook.y += (1.5 - _wantLook.y) * 0.2;
+      _wantLook.z += (boss.z - _wantLook.z) * 0.24;
+    }
+
+    // 1.3s smooth puzzle-reveal cutaway pan & subtle FOV focus
+    let wantFov = 40;
+    if (cutaway.ttl > 0) {
+      cutaway.ttl = Math.max(0, cutaway.ttl - dt);
+      const env = Math.sin(clamp(cutaway.ttl / cutaway.max, 0, 1) * Math.PI);
+      const w = env * 0.56;
+      _wantLook.x += (cutaway.x - _wantLook.x) * w;
+      _wantLook.y += (cutaway.y + 0.6 - _wantLook.y) * w;
+      _wantLook.z += (cutaway.z - _wantLook.z) * w;
+      _wantPos.x += (cutaway.x - mx) * (w * 0.35);
+      _wantPos.z += (cutaway.z - mz) * (w * 0.35);
+      wantFov = 40 - env * 3.8;
+    }
+    if (Math.abs(camera.fov - wantFov) > 0.015) {
+      camera.fov += (wantFov - camera.fov) * (1 - Math.exp(-6 * dt));
+      camera.updateProjectionMatrix();
+    }
+
     const a = 1 - Math.exp(-4.5 * dt);
     camPos.lerp(_wantPos, a); camLook.lerp(_wantLook, a);
     camera.position.copy(camPos);
