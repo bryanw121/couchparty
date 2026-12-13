@@ -2,6 +2,7 @@
 // Features an intuitive, ramped-up onboarding flow (inspired by It Takes Two / Split Fiction),
 // 3 handcrafted chapters, telegraphed 3-phase Tempest-9 boss, and compact wire snapshots.
 
+import { updateGags, gag, gagsOut } from './coop-gags.js';
 export const GRAVITY = 24;
 export const MOVE_SPEED = 6.6;
 export const JUMP_SPEED = 10.4;
@@ -1676,6 +1677,7 @@ export function step(s, dt = 1 / 60) {
       p.canDoubleJump = true;
       s.fx.spring++;
       s.sparks.push({ x: p.x, y: p.y, z: p.z, color: '#68ffcf', ttl: 0.4 });
+      gag(s, 'bonk', s.players.indexOf(p), s.players.indexOf(other));
     }
 
     // Collectible Star-Motes along jump arcs
@@ -1757,6 +1759,7 @@ export function step(s, dt = 1 / 60) {
 
   updateChase(s, dt);
   updateView(s);
+  updateGags(s, dt);
   updatePads(s);
 
   updateGlide(s, dt);
@@ -1907,6 +1910,7 @@ export function snapshot(s) {
     pings: s.pings.map((p) => ({ ...p })),
     sparks: s.sparks.map((p) => ({ ...p })),
     fx: { ...s.fx },
+    gags: gagsOut(s),
   };
 }
 
@@ -1971,6 +1975,7 @@ export function compactFrame(s) {
     pings: s.pings.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
     sparks: s.sparks.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
     fx: { ...s.fx },
+    gags: gagsOut(s),
   };
 }
 

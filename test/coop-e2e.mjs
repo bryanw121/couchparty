@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 // The bot brain isn't exported; load the sim with it exposed so "human" players can be driven like phones.
-const simSrc = fs.readFileSync(new URL('../src/games/coop-sim.js', import.meta.url), 'utf8') + '\nexport { botAI };\n';
+const simUrl = new URL('../src/games/coop-sim.js', import.meta.url);
+const simSrc = fs.readFileSync(simUrl, 'utf8')
+  .replace(/from '\.\/([^']+)'/g, (_, f) => `from '${new URL(f, simUrl).href}'`) // data: URLs can't resolve relative imports
+  + '\nexport { botAI };\n';
 const sim = await import('data:text/javascript;base64,' + Buffer.from(simSrc).toString('base64'));
 const { createAdventure, setInput, step, snapshot, compactFrame, botAI, powerOf } = sim;
 const DT = 1 / 60;
