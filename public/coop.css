@@ -78,3 +78,7 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 #heroChips .hero{padding:5px!important}
 #heroChips .hero.t{padding:5px!important}
 #hud .tools button{min-width:44px;font-size:18px}
+#flash{position:absolute;inset:0;background:#e8fdff;opacity:0;pointer-events:none;z-index:5}
+#flash.on{animation:flash .7s ease-out}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#flash.on{animation:none}}

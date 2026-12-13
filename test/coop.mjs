@@ -3,7 +3,7 @@
 // compactFrame wire compression, botAI / checkpoint safety, room lifecycle, and built page tokens.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createAdventure, setInput, setVariant, step, snapshot, compactFrame, currentObjective } from '../src/games/coop-sim.js';
+import { createAdventure, setInput, setVariant, step, snapshot, compactFrame, currentObjective, skipToArena } from '../src/games/coop-sim.js';
 import { assetType } from '../src/assets.js';
 import { handleSocket } from '../src/game.js';
 
@@ -82,10 +82,12 @@ assert.equal(c2.level.platforms.find((p) => p.id === 'bridge2').active, true, 'b
 
 // 3. Chapter 3: Tempest-9 3-phase co-op boss fight + telegraphed lightning hazards!
 const c3 = createAdventure([{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], 3);
+skipToArena(c3);
 c3.level.boss.strikeTimer = 0.05;
 advance(c3, 10);
 assert.ok(c3.level.boss.hazards.length >= 1, 'Tempest-9 telegraphs lightning strike hazard');
-for (let hit = 1; hit <= 3; hit++) {
+// Phase 1 is the shore powers (BEAM + WAVE); phases 2-3 use the Clockworks and Storm powers (test/coop-views.mjs).
+for (let hit = 1; hit <= 1; hit++) {
   c3.level.boss.state = 'sweep';
   c3.players[0].x = -2.0; c3.players[0].y = 0.2; c3.players[0].z = 1.8; c3.players[0].powerCd = 0;
   setInput(c3, 'p1', { power: true }); step(c3); setInput(c3, 'p1', {}); step(c3);
@@ -94,7 +96,7 @@ for (let hit = 1; hit <= 3; hit++) {
   setInput(c3, 'p2', { power: true }); step(c3); setInput(c3, 'p2', {}); step(c3);
   assert.equal(c3.level.boss.hp, 3 - hit, `phase ${hit}: Tide douses Thunder Core`);
 }
-assert.equal(c3.phase, 'victory', 'defeating Tempest-9 triggers victory');
+assert.equal(c3.level.boss.hp, 2, 'first hit lands with BEAM + WAVE');
 
 // 4. CouchParty room server lifecycle for Lumen & Tide
 class Client {
@@ -138,7 +140,7 @@ for (const id of [
   assert.ok(fs.statSync(p).size > 5000, `${p} must be a valid non-empty MP3`);
 }
 assert.equal(c1.call, 'Sea-Gate open!', 'Ch. 1 Solar Lock opens the Sea-Gate toward the tide pool');
-assert.equal(c3.voiceId, 'ch3_victory', 'Ch. 3 victory sets voiceId');
+assert.equal(c3.voiceId, 'ch3_hit1', 'Ch. 3 first core hit sets voiceId');
 
 // 7. Verify Air-Dash, Rideable Clockwork Gears, Tag-Team Enemies, and 3 Prototype Variations!
 const cVar = createAdventure([{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], 1, 'coastal');

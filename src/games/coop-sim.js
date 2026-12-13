@@ -76,6 +76,12 @@ function makeChapter(chapter) {
         // Split Pier: two lanes split by a tall railing. North lane (z < 0) is Lumen's, south lane is Tide's.
         { id: 'laneDeck', x: 56.0, y: -0.5, z: 0, w: 17.5, h: 1.0, d: 7.6, kind: 'wood' },
         { id: 'exitDeck', x: 69.4, y: -0.5, z: 0, w: 9.3, h: 1.0, d: 7.6, kind: 'wood' },
+        // Storm wave chase: a narrow breakwater run seen from the side. Tide raises water bumps over the gaps.
+        { id: 'run1', x: 80.025, y: -0.5, z: 0, w: 11.95, h: 1.0, d: 2.6, kind: 'stone' },
+        { id: 'bump1', x: 94.0, y: -0.21, z: 0, w: 6.0, h: 0.42, d: 2.6, kind: 'bump', active: false, timer: 0, gap: [86.0, 102.0] },
+        { id: 'run2', x: 108.5, y: -0.5, z: 0, w: 13.0, h: 1.0, d: 2.6, kind: 'stone' },
+        { id: 'bump2', x: 123.0, y: -0.21, z: 0, w: 6.0, h: 0.42, d: 2.6, kind: 'bump', active: false, timer: 0, gap: [115.0, 131.0] },
+        { id: 'run3', x: 137.5, y: -0.5, z: 0, w: 13.0, h: 1.0, d: 2.6, kind: 'stone' },
       ],
       pool: { x: 36.25, z: 0, w: 14.0, d: 7.6, y: -0.6 },
       liftTimer: 0,
@@ -94,9 +100,23 @@ function makeChapter(chapter) {
         { id: 'dark1', x: 54.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
         { id: 'ice2', x: 58.0, y: 0, z: -2.0, w: 0.6, h: 8, d: 3.6, kind: 'ice', breakBy: 'patch', open: false },
         { id: 'dark2', x: 62.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
+        { id: 'chaseGate', x: 74.3, y: 0, z: 0, w: 0.5, h: 8, d: 7.6, kind: 'gate', open: false },
+        // Two cages block the breakwater: Lumen's BEAM frees the turtle, Tide's WAVE frees the gull. Whoever acts first chooses.
+        { id: 'cages', x: 78.0, y: 0, z: 0, w: 1.2, h: 6, d: 2.6, kind: 'cages', open: false },
+        { id: 'rock1', x: 83.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
+        { id: 'rock2', x: 107.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
+        { id: 'rock3', x: 112.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
+        { id: 'rock4', x: 135.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
       ],
       goalNeeds: ['ice1', 'dark1', 'ice2', 'dark2'],
-      noCheckpoint: [[29.0, 44.0], [47.0, 65.0]],
+      goalOpens: 'chaseGate',
+      cages: [{ id: 'turtle', x: 78.0, z: -0.6, by: 'stitch' }, { id: 'gull', x: 78.0, z: 0.6, by: 'patch' }],
+      noCheckpoint: [[29.0, 44.0], [47.0, 65.0], [73.0, 150.0]],
+      // Camera sections: the TV switches rig when both heroes are past x0.
+      views: [{ id: 'side', x0: 74.6, lane0: 74.05, dir: 0 }],
+      // The storm wave starts once someone steps onto the breakwater and rolls right at `speed`.
+      chase: { trigger: 75.6, startWave: 68.0, speed: 4.6, waveX: 68.0, active: false, done: false, caught: 0,
+        restarts: [{ x: 76.5, wave: 66.0 }, { x: 104.0, wave: 93.5 }, { x: 133.0, wave: 122.5 }], endX: 139.0 },
       // Solo Lumen Beam tutorial crystal!
       crystals: [
         { id: 'sunTut', x: -7.2, y: 1.35, z: -1.4, r: 1.2, charged: false, opens: 'bridge0', label: 'LUMEN: TAP BEAM' },
@@ -134,7 +154,7 @@ function makeChapter(chapter) {
       ],
       pegSockets: [],
       pegWall: null,
-      goal: { x: 71.0, y: 0.2, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 141.0, y: 0.2, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
@@ -157,10 +177,42 @@ function makeChapter(chapter) {
         { id: 's3', x: 53.0, y: 3.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
         { id: 's4', x: 55.5, y: 4.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
         { id: 'beaconTop', x: 61.5, y: 5.1, z: 0, w: 9.0, h: 1.0, d: 6.0, kind: 'stone' },
+        // The Clockworks: tiny Lumen runs across the cogs inside the clock while they're wound; big Tide stays outside.
+        { id: 'hallOut', x: 68.25, y: 5.1, z: 0, w: 4.5, h: 1.0, d: 8.0, kind: 'metal' },
+        { id: 'cog1', x: 72.42, y: 5.3, z: 0, w: 3.84, h: 0.6, d: 2.4, kind: 'cog', active: false },
+        { id: 'cog2', x: 76.25, y: 5.3, z: 0, w: 3.84, h: 0.6, d: 2.4, kind: 'cog', active: false },
+        { id: 'cog3', x: 80.08, y: 5.3, z: 0, w: 3.84, h: 0.6, d: 2.4, kind: 'cog', active: false },
+        { id: 'clockBridge', x: 76.25, y: 5.39, z: 0, w: 11.5, h: 0.42, d: 3.6, kind: 'light', active: false },
+        { id: 'hallIn', x: 84.0, y: 5.1, z: 0, w: 4.0, h: 1.0, d: 8.0, kind: 'metal' },
+        // Gear maze, seen from straight above.
+        { id: 'mazeFloor', x: 98.0, y: 5.1, z: 0, w: 24.0, h: 1.0, d: 14.0, kind: 'metal' },
+      ],
+      // Section by section: camera rig + what BEAM and WAVE do there.
+      views: [
+        { id: 'tiny', x0: 66.5, dir: 0, powers: { stitch: 'shrink', patch: 'windup' } },
+        { id: 'top', x0: 88.0, dir: 0 },
+      ],
+      cps: [{ x: 67.5, y: 6.1, z: 0 }, { x: 84.5, y: 6.1, z: 0 }, { x: 89.0, y: 6.1, z: 0 }, { x: 96.0, y: 6.1, z: 0 }, { x: 104.0, y: 6.1, z: 0 }],
+      // Tide's WAVE winds a key: cogs turn and jammed cracks open for windTime seconds.
+      keys: [{ id: 'key1', x: 68.5, y: 5.6, z: 3.0 }, { id: 'key2', x: 99.5, y: 5.6, z: -5.5 }],
+      windTimer: 0, windTime: 5.0,
+      // Anyone standing on a pad opens what it names (walls of kind 'turn' swing open).
+      pads: [
+        { id: 'pad1', x: 84.0, y: 5.6, z: 0, r: 1.0, done: false, opens: ['clockWall', 'clockBridge'] },
+        { id: 'pad2', x: 96.5, y: 5.6, z: -4.5, r: 1.0, done: false, opens: ['tt1'] },
+        { id: 'pad3', x: 104.5, y: 5.6, z: 4.0, r: 1.0, done: false, opens: ['tt2'] },
       ],
       walls: [
         { id: 'relayGate', x: 29.4, y: 0.6, z: 0, w: 0.6, h: 8, d: 8.4, kind: 'gate', open: false },
         { id: 'mirrorExit', x: 41.7, y: 0.6, z: 0, w: 0.6, h: 8, d: 8.4, kind: 'gate', open: false },
+        // hole: [z0, z1] a tiny hero can slip through; jam: the hole only opens while the gears are wound.
+        { id: 'clockWall', x: 70.5, y: 5.6, z: 0, w: 0.5, h: 8, d: 8.0, kind: 'clock', open: false, hole: [-0.8, 0.8] },
+        { id: 'wA1', x: 94.0, y: 5.6, z: -4.25, w: 0.5, h: 8, d: 5.5, kind: 'maze', hole: [-5.5, -4.5] },
+        { id: 'wA2', x: 94.0, y: 5.6, z: 4.25, w: 0.5, h: 8, d: 5.5, kind: 'maze' },
+        { id: 'tt1', x: 94.0, y: 5.6, z: 0, w: 0.5, h: 8, d: 3.0, kind: 'turn', open: false },
+        { id: 'wB1', x: 102.0, y: 5.6, z: -2.25, w: 0.5, h: 8, d: 9.5, kind: 'maze', hole: [-5.5, -4.5], jam: true },
+        { id: 'wB2', x: 102.0, y: 5.6, z: 6.25, w: 0.5, h: 8, d: 1.5, kind: 'maze' },
+        { id: 'tt2', x: 102.0, y: 5.6, z: 4.0, w: 0.5, h: 8, d: 3.0, kind: 'turn', open: false },
       ],
       // Lumen BEAMs from the sun-pad; mirrors bend it. o: 0 = '/', 1 = '\\'. Tide's WAVE flips the nearest mirror.
       mirrorRig: {
@@ -213,17 +265,33 @@ function makeChapter(chapter) {
         { x: 2.7, y: 3.25, z: -2.65 },
       ],
       pegWall: { xMin: -2.0, xMax: 5.2, yMin: 0.8, yMax: 4.4, z: -3.2 },
-      goal: { x: 63.0, y: 5.8, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 107.5, y: 5.8, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
   // Chapter 3: Showdown with Tempest-9 (telegraphed lightning strikes + patrol minions + 2-step co-op takedown!)
   return {
-    spawn: [{ x: -5.4, y: 0.6, z: 2.8 }, { x: 5.4, y: 0.6, z: 2.8 }],
-    checkpoint: { x: 0, y: 0.6, z: 3.0 },
+    // Start on the sea cliff, glide through the storm to Tempest-9's arena.
+    spawn: [{ x: -81.0, y: 8.65, z: -1.0 }, { x: -82.6, y: 8.65, z: 1.0 }],
+    checkpoint: { x: -81.8, y: 8.65, z: 0 },
     platforms: [
+      { id: 'cliff', x: -83.0, y: 8.1, z: 0, w: 10.0, h: 1.0, d: 6.0, kind: 'stone' },
       { id: 'arena', x: 0, y: -0.5, z: 0.5, w: 22.4, h: 1.0, d: 12.8, kind: 'stone' },
     ],
+    views: [
+      { id: 'chase', x0: -1000, dir: 0, powers: { stitch: 'kite', patch: 'gust' } },
+      { id: 'orbit', x0: -11.0, dir: 0, powers: { stitch: 'beam', patch: 'wave' } },
+    ],
+    // Storm clouds knock gliders down; Tide's GUST blows away the ones just ahead.
+    clouds: [
+      { id: 'cl1', x: -62.0, y: 6.0, z: 0.0, w: 3.0, h: 3.0, d: 3.4, gone: false },
+      { id: 'cl2', x: -45.0, y: 4.5, z: -1.4, w: 3.0, h: 3.0, d: 3.4, gone: false },
+      { id: 'cl3', x: -30.0, y: 3.5, z: 1.4, w: 3.0, h: 3.0, d: 3.4, gone: false },
+    ],
+    gusts: [], // { x, y, z, r, ttl } updraft columns
+    glide: { edge: -78.0, landX: -11.2, fails: 0 },
+    keys: [{ id: 'bossKey', x: 0, y: 0.0, z: 4.6 }],
+    windTimer: 0, windTime: 5.0,
     crystals: [],
     plates: [],
     seesaws: [],
@@ -252,6 +320,9 @@ function makeChapter(chapter) {
     boss: {
       x: 0, y: 0, z: -2.6,
       hp: 3, maxHp: 3,
+      awake: false, // wakes once both heroes land in the arena
+      // One phase per chapter: what BEAM / WAVE do while the boss has this much hp left.
+      phasePowers: { 3: { stitch: 'beam', patch: 'wave' }, 2: { stitch: 'shrink', patch: 'windup' }, 1: { stitch: 'kite', patch: 'gust' } },
       angle: 0,
       state: 'sweep', // sweep | jammed | hurt | defeated
       stateTimer: 0,
@@ -291,6 +362,8 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     kind: 'coop',
     variant,
     phase: 'playing', // playing | chapterClear | victory
+    view: 'diorama', viewAt: 0, viewDir: 0, // camera section for the TV
+    friend: null, friendUsed: false, friendEvent: null, // Ch. 1 rescue choice, kept for the whole run
     paused: false,
     time: 0,
     phaseTime: 0,
@@ -337,6 +410,7 @@ function loadChapter(s, ch) {
   s.nails = []; s.beams = []; s.waves = []; s.trails = []; s.pings = []; s.sparks = [];
   s.phase = 'playing';
   s.phaseTime = 0;
+  s.view = 'diorama'; s.viewAt = Math.round((s.time || 0) * 100) / 100; s.viewDir = 0;
   const info = CHAPTER_INFO[ch];
   s.chapterTitle = info.title;
   say(s, info.title, info.intro, info.speaker, info.voiceId);
@@ -344,7 +418,7 @@ function loadChapter(s, ch) {
     const p = s.players[i];
     p.x = level.spawn[i].x; p.y = level.spawn[i].y; p.z = level.spawn[i].z;
     p.vx = p.vy = p.vz = 0; p.grounded = false; p.powerAnim = 0; p.dashTimer = 0; p.dashAnim = 0;
-    p.stun = 0; p.bubble = 0; p.lantern = false; p.lanternHold = 0; p.botClimb = null;
+    p.stun = 0; p.bubble = 0; p.lantern = false; p.lanternHold = 0; p.botClimb = null; p.tiny = false; p.kite = false; p.tow = false;
   }
 }
 
@@ -391,7 +465,13 @@ export function currentObjective(s) {
     }
     const next = l.walls.find((w) => w.breakBy && !w.open);
     if (next) return { x: next.x, y: 2.2, z: next.z, who: next.breakBy === 'patch' ? 'tide' : 'lumen', action: next.breakBy === 'patch' ? 'WAVE' : 'BEAM', label: next.breakBy === 'patch' ? "TIDE: SMASH LUMEN'S ICE" : "LUMEN: BURN TIDE'S DARK DOOR" };
-    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: ENTER PORTAL' };
+    const cages = l.walls.find((w) => w.kind === 'cages' && !w.open);
+    if (l.chase?.active && cages) return { x: cages.x, y: 2.4, z: 0, who: 'both', action: 'CHOOSE', label: 'FREE ONE: LUMEN BEAM = TURTLE · TIDE WAVE = GULL' };
+    const rock = l.walls.find((w) => w.kind === 'rock' && !w.open && w.x > Math.min(p0.x, p1.x) - 1);
+    const gap = l.platforms.find((pl) => pl.kind === 'bump' && pl.gap[1] > Math.min(p0.x, p1.x));
+    if (l.chase?.active && gap && (!rock || gap.gap[0] < rock.x) && !gap.active) return { x: gap.x, y: 1.2, z: 0, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE A WATER BUMP' };
+    if (l.chase?.active && rock) return { x: rock.x, y: 2.4, z: 0, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE ROCK' };
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: l.chase?.active ? 'RUN!' : 'BOTH: ENTER PORTAL' };
   }
   if (s.chapter === 2) {
     const jar = l.crates[0];
@@ -415,7 +495,21 @@ export function currentObjective(s) {
     }
     const bell = (l.bells || []).find((b) => !b.rung);
     if (bell) return { x: bell.x, y: bell.y + 0.8, z: bell.z, who: 'both', action: 'HOLD', label: 'LUMEN: HOLD BEAM FOR LIGHT · TIDE: CLIMB & RING' };
-    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: REACH THE BEACON' };
+    const pads = l.pads || [];
+    const L = s.players.find((q) => q.role === 'stitch');
+    const wound = (l.windTimer || 0) > 0;
+    if (pads.length && Math.max(...s.players.map((q) => q.x)) > 62) {
+      const nextPad = pads.find((q) => !q.done);
+      if (nextPad) {
+        const key = nextPad.id === 'pad2' ? null : nextPad.id === 'pad1' ? l.keys[0] : l.keys[1];
+        if (nextPad.id !== 'pad1' || L.x > 66) {
+          if (!L.tiny) return { x: L.x, y: L.y + 2.0, z: L.z, who: 'lumen', action: 'BEAM', label: 'LUMEN: SHRINK' };
+          if (key && !wound) return { x: key.x, y: key.y + 1.4, z: key.z, who: 'tide', action: 'WAVE', label: 'TIDE: WIND THE KEY' };
+          return { x: nextPad.x, y: nextPad.y + 1.2, z: nextPad.z, who: 'lumen', action: 'GO', label: 'LUMEN: STAND ON THE PAD' };
+        }
+      }
+    }
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: pads.length ? 'BOTH: REACH THE CLOCK HEART' : 'BOTH: REACH THE BEACON' };
   }
   const b = l.boss;
   if (b && b.state !== 'defeated') {
@@ -431,7 +525,8 @@ export function currentObjective(s) {
 }
 
 // ---------- Co-op puzzle helpers ----------
-const wallSolidFor = (w, p) => !w.open && w.only !== p.role;
+const wallSolidFor = (w, p, level) => !w.open && w.only !== p.role
+  && !(w.hole && p.tiny && p.z > w.hole[0] && p.z < w.hole[1] && (!w.jam || (level?.windTimer || 0) > 0));
 // Distance from a point to a wall's footprint (x/z), 0 when inside it.
 function wallDist(w, x, z) {
   const dx = Math.max(0, Math.abs(x - w.x) - w.w / 2), dz = Math.max(0, Math.abs(z - w.z) - w.d / 2);
@@ -446,7 +541,7 @@ function goalCheck(s) {
   const l = s.level;
   if (!l.goalNeeds || l.goal.unlocked) return;
   const done = (id) => (l.walls || []).find((w) => w.id === id)?.open || (l.bells || []).find((b) => b.id === id)?.rung;
-  if (l.goalNeeds.every(done)) l.goal.unlocked = true;
+  if (l.goalNeeds.every(done)) { l.goal.unlocked = true; if (l.goalOpens) openWall(s, l.goalOpens); }
 }
 // Trace Lumen's beam from the sun-pad through the mirrors. Returns { segs, hit: 'lock' | 'storm' | null }.
 export function traceMirrorBeam(rig) {
@@ -475,6 +570,15 @@ export function traceMirrorBeam(rig) {
 
 function fireSunBeam(s, lumen) {
   if (lumen.powerCd > 0) return;
+  const lumenPower = s.level.boss?.big ? 'beam' : powerOf(s.level, lumen);
+  if (lumenPower === 'kite') return; // KITE is held, see step()
+  if (lumenPower === 'shrink') {
+    lumen.powerCd = 0.4; lumen.powerAnim = 0.3;
+    lumen.tiny = !lumen.tiny;
+    s.sparks.push({ x: lumen.x, y: lumen.y + 0.5, z: lumen.z, color: '#ffe875', ttl: 0.5 });
+    if (lumen.tiny) say(s, 'Tiny!', 'I can fit through there now!', 'lumen', null);
+    return;
+  }
   lumen.powerCd = 0.34;
   lumen.powerAnim = 0.34;
   lumen.stats.nails++;
@@ -518,6 +622,7 @@ function fireSunBeam(s, lumen) {
     }
     return;
   }
+  if (freeFriend(s, 'turtle', lumen)) return;
   // 0c. Split Pier: burn away a dark door Lumen can reach (through the railing).
   for (const w of level.walls || []) {
     if (!w.open && w.breakBy === 'stitch' && wallDist(w, lumen.x, lumen.z) < 3.2) {
@@ -525,7 +630,8 @@ function fireSunBeam(s, lumen) {
       s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: w.x, y1: 1.2, z1: clamp(lumen.z, w.z - w.d / 2, w.z + w.d / 2), ttl: 0.42 });
       s.sparks.push({ x: w.x, y: 1.2, z: w.z, color: '#ffe875', ttl: 0.6 });
       s.fx.beam++;
-      say(s, 'Dark door burned!', "Your path's clear, Tide! Now get that ice for me!", 'lumen', null);
+      if (w.kind === 'rock') say(s, 'Rock blasted!', 'Rock gone! Keep running!', 'lumen', null);
+      else say(s, 'Dark door burned!', "Your path's clear, Tide! Now get that ice for me!", 'lumen', null);
       goalCheck(s);
       return;
     }
@@ -555,7 +661,7 @@ function fireSunBeam(s, lumen) {
     }
   }
   // 3. Tempest-9 Boss Storm-Shield
-  if (!targetId && level.boss && level.boss.state === 'sweep') {
+  if (!targetId && level.boss && level.boss.awake && level.boss.state === 'sweep') {
     const b = level.boss;
     const ddx = b.latchX - lumen.x, ddz = b.latchZ - lumen.z;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(ddz, ddx) - lumen.facing), Math.cos(Math.atan2(ddz, ddx) - lumen.facing)));
@@ -609,6 +715,36 @@ function fireSunBeam(s, lumen) {
 
 function ringTidalWave(s, tide) {
   if (tide.powerCd > 0) return;
+  const tidePower = s.level.boss?.big ? 'wave' : powerOf(s.level, tide);
+  if (tidePower === 'gust') {
+    tide.powerCd = 1.3; tide.powerAnim = 0.4;
+    const fx = Math.cos(tide.facing), fz = Math.sin(tide.facing);
+    const kiteL = s.players.find((q) => q.role === 'stitch');
+    // On the rope, Tide blows straight up under the kite and the gust travels with them.
+    const g = tide.tow
+      ? { x: kiteL.x, y: tide.y - 0.5, z: kiteL.z, r: 2.0, ttl: 0.6, vx: kiteL.vx, vz: kiteL.vz }
+      : { x: tide.x + fx * 1.4, y: tide.y, z: tide.z + fz * 1.4, r: 2.4, ttl: 1.2, vx: 0, vz: 0 };
+    s.level.gusts.push(g);
+    s.fx.gust = (s.fx.gust || 0) + 1;
+    for (const c of s.level.clouds || []) {
+      if (!c.gone && c.x - tide.x > -1.5 && c.x - tide.x < 9.0 && Math.abs(c.z - tide.z) < 3.5 && Math.abs(c.y - tide.y) < 4.5) {
+        c.gone = true; tide.stats.combos++;
+        s.sparks.push({ x: c.x, y: c.y, z: c.z, color: '#9cf6ff', ttl: 0.7 });
+      }
+    }
+    return;
+  }
+  if (tidePower === 'windup') {
+    tide.powerCd = 0.4; tide.powerAnim = 0.36;
+    const key = (s.level.keys || []).find((k) => Math.hypot(k.x - tide.x, k.z - tide.z) < 2.2);
+    if (key) {
+      if (s.level.windTimer <= 0) { tide.stats.combos++; say(s, 'Wound up!', 'Gears are turning, go!', 'tide', null); }
+      s.level.windTimer = s.level.windTime || 5;
+      s.fx.wave++;
+      s.sparks.push({ x: key.x, y: key.y + 0.8, z: key.z, color: '#5ce8ff', ttl: 0.6 });
+    }
+    return;
+  }
   tide.powerCd = 0.40;
   tide.powerAnim = 0.36;
   tide.stats.smashes++;
@@ -637,6 +773,15 @@ function ringTidalWave(s, tide) {
       level.liftTimer = level.liftTime || 4.5;
       tide.stats.combos++;
       say(s, 'Crates up!', "Crates are up! Go go go!", 'tide', null);
+    }
+  }
+  if (freeFriend(s, 'gull', tide)) return;
+  // 0b2. Storm wave chase: raise a water bump in the gap just ahead of Tide.
+  for (const pl of level.platforms) {
+    if (pl.kind === 'bump' && tide.x > pl.gap[0] - 3.5 && tide.x < pl.gap[1] + 0.5 && Math.abs(tide.z) < 2) {
+      if (pl.timer <= 0) { tide.stats.combos++; say(s, 'Water bump!', 'Hop on, quick!', 'tide', null); }
+      pl.timer = level.bumpTime || 3.2;
+      s.sparks.push({ x: pl.x, y: 0.4, z: pl.z, color: '#9cf6ff', ttl: 0.6 });
     }
   }
   // 0c. Mirror Turn: flip the nearest mirror.
@@ -712,11 +857,35 @@ function ringTidalWave(s, tide) {
   // 4. Douse blinded Tempest-9 Thunder Core!
   const b = level.boss;
   if (b && b.state === 'jammed' && Math.hypot(b.x - tide.x, b.z - tide.z) < 3.8 && tide.y > 0.65) {
+    tide.vy = 8.8; tide.vz = 5.2;
+    bossHit(s);
+  }
+
+  // 5. Smash / launch stunned Enemies (or cyan-shielded Neon enemies!)
+  smashEnemies(s, tide);
+}
+
+// Tests/tools: skip the Ch. 3 glide and start the boss fight on the arena.
+export function skipToArena(s) {
+  const l = s.level;
+  if (!l.boss) return;
+  const at = [{ x: -5.4, z: 2.8 }, { x: 5.4, z: 2.8 }];
+  s.players.forEach((p, i) => { p.x = at[i].x; p.y = 0.05; p.z = at[i].z; p.vx = p.vy = p.vz = 0; p.kite = p.tow = false; });
+  l.checkpoint = { x: 0, y: 0.6, z: 3.0 };
+  l.boss.awake = true; l.boss.strikeTimer = 3.6;
+  s.view = 'orbit'; s.viewAt = Math.round(s.time * 100) / 100; s.viewDir = 0;
+}
+
+// Tempest-9 takes a hit; each hit starts the next chapter's phase.
+function bossHit(s) {
+  const level = s.level, b = level.boss;
+  const [lumen, tide] = [s.players.find((q) => q.role === 'stitch'), s.players.find((q) => q.role === 'patch')];
+  {
     b.hp = Math.max(0, b.hp - 1);
     tide.stats.combos++; lumen.stats.combos++;
     s.nails = s.nails.filter((n) => n.targetId !== 'boss-latch');
     s.sparks.push({ x: b.x, y: b.coreY, z: b.z, color: '#ff4da6', ttl: 0.8 });
-    tide.vy = 8.8; tide.vz = 5.2;
+    if (b.hp === 1) b.coreY = 5.0; // storm phase: the core floats up out of reach
     if (b.hp <= 0) {
       b.state = 'defeated';
       b.suctionActive = false;
@@ -731,8 +900,10 @@ function ringTidalWave(s, tide) {
       say(s, `Thunder Core struck! (${b.hp} left)`, b.hp === 2 ? "Splashdown! Two more hits to calm the storm!" : "Bullseye! One last wave and the lighthouse is ours!", 'tide', b.hp === 2 ? 'ch3_hit1' : 'ch3_hit2');
     }
   }
+}
 
-  // 5. Smash / launch stunned Enemies (or cyan-shielded Neon enemies!)
+function smashEnemies(s, tide) {
+  const level = s.level, lumen = s.players[0];
   for (const e of level.enemies || []) {
     if (e.state !== 'ko' && e.state !== 'hidden' && Math.hypot(e.x - tide.x, e.z - tide.z) < 3.4) {
       if (e.state === 'stunned' || (s.variant === 'neon' && e.shield === 'tide')) {
@@ -806,6 +977,8 @@ function botAI(s, p) {
       if (help) { gx = help.x; if (Math.abs(p.x - help.x) < 1.0 && Math.abs(p.z - gz) < 0.5) wantPower = true; }
       else gx = myBlock - 0.9;
       if (p.x < 47.0 && Math.abs(p.z - gz) > 0.4) gx = 46.4; // line up with your own lane first
+    } else if (level.chase && !level.chase.done && Math.min(p.x, other.x) > 73.0) {
+      ({ gx, gz, wantJump, wantPower } = botChase(level, p, other));
     } else {
       gx = level.goal.x; gz = level.goal.z;
     }
@@ -873,7 +1046,35 @@ function botAI(s, p) {
       }
     } else {
       gx = level.goal.x; gz = level.goal.z;
-      if (p.y < 5.0 && p.x > 44) { const steps = level.platforms.filter((pl) => pl.dark && pl.active); const top = level.platforms.find((pl) => pl.id === 'beaconTop'); const r = botClimb(p, steps, top); gx = r.gx > 57 ? level.goal.x : r.gx; gz = 0; wantJump = r.jump; }
+      if (level.keys && p.y > 4.8 && p.x > 57) ({ gx, gz, wantJump, wantPower } = botClock(level, p, other));
+      else if (p.y < 5.0 && p.x > 44) { const steps = level.platforms.filter((pl) => pl.dark && pl.active); const top = level.platforms.find((pl) => pl.id === 'beaconTop'); const r = botClimb(p, steps, top); gx = r.gx > 57 ? level.goal.x : r.gx; gz = 0; wantJump = r.jump; }
+    }
+  } else if (s.chapter === 3 && level.glide && Math.min(p.x, other.x) < -11.0) {
+    ({ gx, gz, wantJump, wantPower, holdPower } = botGlide(level, p, other));
+  } else if (s.chapter === 3 && level.boss && level.boss.awake && !level.boss.big && level.boss.hp < 3 && level.boss.state === 'sweep') {
+    const b = level.boss, wind = level.windTimer || 0;
+    if (b.hp === 2) {
+      // Clockwork phase: Tide winds the key, tiny Lumen dashes into the vent.
+      if (p.role === 'stitch') {
+        gx = b.x + 0.4; gz = b.z + 3.2;
+        if (!p.tiny && p.grounded) wantPower = true;
+        else if (p.tiny && wind > 1.0) { gx = b.x; gz = b.z; }
+      } else {
+        const k = level.keys[0];
+        gx = k.x; gz = k.z - 0.6;
+        if (Math.hypot(p.x - gx, p.z - gz) < 0.8 && other.tiny && Math.hypot(other.x - b.x, other.z - b.z) < 4.2 && wind <= 0.3) wantPower = true;
+      }
+    } else {
+      // Storm phase: Tide gusts an updraft beside the boss, Lumen jumps in and kites up to the core.
+      const ux = b.x, uz = b.z + 1.5;
+      if (p.role === 'patch') {
+        gx = ux; gz = uz + 1.4; aim = { x: ux, z: b.z };
+        if (Math.hypot(p.x - gx, p.z - gz) < 0.5 && !other.grounded && other.y > 0.8) wantPower = true;
+      } else {
+        gx = ux; gz = uz;
+        if (Math.hypot(p.x - gx, p.z - gz) < 0.6 && p.grounded && other.powerCd <= 0 && Math.hypot(other.x - ux, other.z - (uz + 1.4)) < 0.7) wantJump = true;
+        if (!p.grounded) { holdPower = true; gz = b.z + 0.4; }
+      }
     }
   } else if (s.chapter === 3 && level.boss && level.boss.big) {
     // Save Your Partner: Lumen blinds strikes aimed at itself; Tide bubbles Lumen... or itself if Lumen can't help.
@@ -921,6 +1122,112 @@ function botAI(s, p) {
   };
 }
 
+// Bot helper: the Clockworks (tiny room + gear maze).
+function botClock(level, p, other) {
+  const out = { gx: level.goal.x, gz: 0, wantJump: false, wantPower: false };
+  const pad = (id) => level.pads.find((q) => q.id === id);
+  const wall = (id) => level.walls.find((q) => q.id === id);
+  const lumen = p.role === 'stitch';
+  const near = (x, z, r = 0.4) => Math.hypot(p.x - x, p.z - z) < r;
+  const wind = level.windTimer || 0;
+  // Hop from cog to cog: jump at the end of whatever we stand on when heading right.
+  const hop = () => {
+    const under = level.platforms.find((pl) => pl.active !== false && Math.abs(p.x - pl.x) < pl.w / 2 && Math.abs(p.z - pl.z) < pl.d / 2 && Math.abs(p.y - (pl.y + pl.h / 2)) < 0.2);
+    return !!under && p.grounded && p.x > under.x + under.w / 2 - 0.45 && under.id !== 'mazeFloor' && under.id !== 'beaconTop';
+  };
+  if (!pad('pad1').done) {
+    if (lumen) {
+      if (p.x < 70.0) {
+        out.gx = 69.7; out.gz = 0;
+        if (near(69.7, 0, 0.6) && !p.tiny) out.wantPower = true;
+        if (p.tiny && wind > 3.2) out.gx = 84.0;
+      } else { out.gx = 84.0; out.gz = 0; if (p.x < 82.5 && wind <= 0.4) out.gx = Math.min(p.x, 70.2); out.wantJump = hop(); }
+    } else {
+      out.gx = 68.5; out.gz = 2.4;
+      if (near(68.5, 2.4, 0.8) && other.tiny && other.x > 69.2 && other.x < 70.4 && wind <= 0.3) out.wantPower = true;
+    }
+    return out;
+  }
+  if (p.x < 88.5) { out.gx = p.x < 70.8 && Math.abs(p.z) > 0.6 ? 70.0 : 90.0; out.gz = 0; return out; }
+  if (!wall('tt1').open) {
+    if (lumen) {
+      if (!p.tiny) { out.gx = p.x; out.gz = p.z; out.wantPower = true; return out; }
+      if (p.x < 93.4) { out.gx = 93.2; out.gz = -5.0; if (near(93.2, -5.0, 0.35)) out.gx = 96.5; }
+      else { out.gx = 96.5; out.gz = -4.5; }
+    } else { out.gx = 92.0; out.gz = 0; }
+    return out;
+  }
+  if (!wall('tt2').open) {
+    if (lumen) {
+      if (p.x < 101.4) { out.gx = 101.2; out.gz = -5.0; if (near(101.2, -5.0, 0.35) && wind > 0.8) out.gx = 104.0; }
+      else { out.gx = 104.5; out.gz = 4.0; }
+    } else {
+      out.gx = 99.5; out.gz = -4.6;
+      if (p.x < 95) out.gz = 0;
+      if (near(99.5, -4.6, 0.9) && Math.hypot(other.x - 101.2, other.z + 5.0) < 1.2 && other.tiny && wind <= 0.3) out.wantPower = true;
+    }
+    return out;
+  }
+  if (p.x < 102.8) { out.gx = p.x < 101.2 && Math.abs(p.z - 4.0) > 0.6 ? 100.8 : 103.6; out.gz = 4.0; return out; }
+  out.gx = level.goal.x; out.gz = 0;
+  return out;
+}
+
+// Bot helper: Ch. 3 storm glide. Lumen kites and steers round clouds; Tide rides the rope and gusts for height.
+function botGlide(level, p, other) {
+  const out = { gx: -6.0, gz: 0, wantJump: false, wantPower: false, holdPower: false };
+  const gl = level.glide, L = p.role === 'stitch' ? p : other, T = p.role === 'stitch' ? other : p;
+  const onCliff = p.grounded && p.x < gl.edge + 0.5;
+  if (onCliff) {
+    // Lumen jumps first; Tide follows right behind to grab the rope.
+    if (p.role === 'stitch') { out.gx = gl.edge + 2; out.gz = 0; if (p.x > gl.edge - 0.7 && Math.abs(T.x - p.x) < 2.6) out.wantJump = true; if (p.x > gl.edge - 1.5 && Math.abs(T.x - p.x) > 2.6) out.gx = p.x; }
+    else { out.gx = gl.edge + 2; out.gz = 0; if (!L.grounded && L.x > gl.edge - 0.5 && p.x > gl.edge - 0.8) out.wantJump = true; if (L.grounded && p.x > L.x - 1.2) out.gx = L.x - 1.4; }
+    return out;
+  }
+  if (p.grounded) return out; // landed: walk on into the arena
+  const cloud = (level.clouds || []).find((c) => !c.gone && c.x - p.x > -1 && c.x - p.x < 9 && Math.abs(c.y - p.y) < c.h / 2 + 1.6);
+  if (p.role === 'stitch') {
+    out.holdPower = true;
+    out.gz = cloud ? cloud.z + (cloud.z <= 0 ? 1 : -1) * (cloud.d / 2 + 1.3) : 0;
+    out.gx = p.x + 6;
+  } else {
+    // Height needed to reach the arena at the glide sink rate, plus a margin.
+    const need = ((gl.landX - L.x) / 7.2) * 1.3 + 1.2;
+    if (T.tow && L.x < gl.landX - 2 && (L.y < need || (cloud && Math.abs(cloud.z - L.z) < cloud.d / 2 + 0.8))) out.wantPower = true;
+    out.gx = L.x - 1.3; out.gz = L.z;
+  }
+  return out;
+}
+
+// Bot helper: storm wave chase. Lumen blasts rocks, Tide raises bumps, both hop the gaps.
+function botChase(level, p, other) {
+  const back = Math.min(p.x, other.x);
+  const rock = level.walls.find((w) => (w.kind === 'rock' || w.kind === 'cages') && !w.open && w.x > back - 1);
+  const gap = level.platforms.find((pl) => pl.kind === 'bump' && pl.gap[1] > p.x - 0.3);
+  const out = { gx: level.goal.x, gz: 0, wantJump: false, wantPower: false };
+  if (rock && (!gap || rock.x < gap.gap[0])) {
+    out.gx = rock.x - (p.role === 'stitch' ? 2.2 : 1.2);
+    if (p.role === 'stitch' && Math.abs(p.x - out.gx) < 1.0) out.wantPower = true;
+    return out;
+  }
+  if (!gap) return out;
+  const [g0, g1] = gap.gap, half = gap.w / 2;
+  if (p.x < g0) {
+    // Wait at the edge for the bump; Tide raises it once Lumen is close.
+    // Wait a few steps back from the edge so the jump gets a running start.
+    out.gx = g0 - (p.role === 'stitch' ? 2.2 : 3.0);
+    if (p.role === 'patch' && gap.timer < 0.6 && p.x > g0 - 3.5 && other.x > g0 - 3.0 && other.grounded) out.wantPower = true;
+    if (gap.timer > 0.9) { out.gx = gap.x; if (p.grounded && p.x > g0 - 0.45) out.wantJump = true; }
+  } else if (p.x < gap.x + half + 0.2 && p.y > -0.4) {
+    out.gx = g1 + 1.5;
+    if (p.grounded && p.x > gap.x + half - 0.7) out.wantJump = true;
+  } else {
+    out.gx = g1 + 1.5;
+    if (!p.grounded && p.vy < 0 && p.y < 0.2) out.wantJump = true; // save a short hop with the double jump
+  }
+  return out;
+}
+
 // Bot helper: hop up a staircase of platforms toward `goal`, one step at a time.
 function botClimb(p, steps, goal) {
   const top = (pl) => pl.y + pl.h / 2;
@@ -928,6 +1235,135 @@ function botClimb(p, steps, goal) {
   const near = Math.abs(p.x - next.x) < next.w / 2 + 1.9;
   const jump = (p.grounded && near) || (!p.grounded && p.vy < 0 && p.y < top(next) - 0.1 && near);
   return { gx: next.x, jump };
+}
+
+// ---------- Camera sections + storm wave chase ----------
+// What BEAM / WAVE do for this hero right now (set per section).
+export function powerOf(level, p) {
+  let pw = p.role === 'stitch' ? 'beam' : 'wave';
+  for (const v of level.views || []) if (v.powers && p.x > v.x0 - 0.5) pw = v.powers[p.role] || pw;
+  const b = level.boss;
+  if (b && b.awake && b.state !== 'defeated' && p.x > -12) pw = b.phasePowers?.[b.hp]?.[p.role] || pw;
+  return pw;
+}
+function sideLane(level, p) {
+  const v = (level.views || []).find((q) => q.id === 'side');
+  return v && p.x > v.x0 - 2.6 ? v : null;
+}
+function updateView(s) {
+  const views = s.level.views || [];
+  let want = 'diorama', dir = 0;
+  for (const v of views) if (s.players.every((p) => p.x > v.x0)) { want = v.id; dir = v.dir || 0; }
+  // Leave a section only once both heroes are clearly back out of it.
+  if (want === 'diorama' && s.view !== 'diorama') {
+    const cur = views.find((v) => v.id === s.view);
+    if (cur && s.players.some((p) => p.x > cur.x0 - 1.0)) { want = s.view; dir = s.viewDir; }
+  }
+  if (want !== s.view) { s.view = want; s.viewDir = dir; s.viewAt = Math.round(s.time * 100) / 100; }
+}
+function updateGlide(s, dt) {
+  const level = s.level, gl = level.glide;
+  for (let i = (level.gusts || []).length - 1; i >= 0; i--) {
+    const g = level.gusts[i];
+    g.ttl -= dt; g.x += (g.vx || 0) * dt; g.z += (g.vz || 0) * dt;
+    if (g.ttl <= 0) level.gusts.splice(i, 1);
+  }
+  if (!gl) return;
+  if (!s.players.some((p) => p.x < gl.landX - 0.3 && p.y < -3.0)) return;
+  // The turtle you saved surfaces and bounces you back up (once).
+  if (s.friend === 'turtle' && !s.friendUsed) {
+    const L = s.players.find((q) => q.role === 'stitch');
+    friendHelp(s, 'catch', L.x, -1.0, L.z);
+    for (const p of s.players) { p.y = Math.max(p.y, -1.0); p.vy = 13; p.stun = 0; p.vx = Math.max(p.vx, 6); }
+    say(s, 'The turtle!', 'Our turtle caught us! Up we go!', 'tide', null);
+    return;
+  }
+  // Someone dropped into the sea: both back to the cliff, clouds roll back in.
+  gl.fails++;
+  for (const p of s.players) {
+    const sp = level.spawn[p.role === 'stitch' ? 0 : 1];
+    p.x = sp.x; p.y = sp.y; p.z = sp.z; p.vx = p.vy = p.vz = 0; p.stun = 0; p.stats.falls++;
+  }
+  for (const c of level.clouds || []) c.gone = false;
+  level.gusts.length = 0;
+  say(s, 'Into the sea!', 'Hold on tight, Tide. Again!', 'lumen', null);
+}
+
+// Ch. 1 rescue: the friend you free comes back to help once later (gull: Ch. 2 maze, turtle: Ch. 3 glide).
+function freeFriend(s, who, hero) {
+  const level = s.level, w = (level.walls || []).find((q) => q.id === 'cages');
+  if (!w || w.open || s.friend) return false;
+  if (wallDist(w, hero.x, hero.z) > (hero.role === 'stitch' ? 3.2 : 2.6)) return false;
+  s.friend = who; s.friendUsed = false; w.open = true; hero.stats.combos++;
+  s.friendEvent = { kind: 'freed', who, x: w.x, y: 1.0, z: who === 'turtle' ? -0.6 : 0.6, at: Math.round(s.time * 100) / 100 };
+  s.sparks.push({ x: w.x, y: 1.0, z: 0, color: who === 'turtle' ? '#7be39a' : '#ffd86b', ttl: 0.9 });
+  say(s, who === 'turtle' ? 'Turtle freed!' : 'Gull freed!', who === 'turtle' ? "Go on, little one!" : "Fly, gull! Fly!", hero.role === 'stitch' ? 'lumen' : 'tide', null);
+  return true;
+}
+function friendHelp(s, kind, x, y, z) {
+  s.friendUsed = true;
+  s.friendEvent = { kind, who: s.friend, x, y, z, at: Math.round(s.time * 100) / 100 };
+  s.sparks.push({ x, y, z, color: s.friend === 'turtle' ? '#7be39a' : '#ffd86b', ttl: 0.9 });
+}
+
+function updatePads(s) {
+  const level = s.level;
+  for (const pad of level.pads || []) {
+    if (pad.done) continue;
+    if (!s.players.some((p) => p.grounded && Math.hypot(p.x - pad.x, p.z - pad.z) < pad.r && Math.abs(p.y - pad.y) < 0.6)) continue;
+    pad.done = true;
+    for (const id of pad.opens) {
+      const w = (level.walls || []).find((q) => q.id === id);
+      if (w) { w.open = true; if (w.kind === 'turn') w.turned = true; }
+      const pl = level.platforms.find((q) => q.id === id);
+      if (pl) pl.active = true;
+    }
+    s.sparks.push({ x: pad.x, y: pad.y + 0.4, z: pad.z, color: '#ffe875', ttl: 0.7 });
+    say(s, 'Click!', pad.id === 'pad1' ? 'Door open, come on in!' : 'That turned it! Your way is open!', 'lumen', null);
+  }
+  // The gull you saved pecks the jammed crack open for tiny Lumen (once).
+  if (s.friend === 'gull' && !s.friendUsed) {
+    const L = s.players.find((q) => q.role === 'stitch');
+    for (const w of level.walls || []) {
+      if (w.jam && L.tiny && Math.abs(L.x - w.x) < 1.6 && L.z > w.hole[0] - 0.6 && L.z < w.hole[1] + 0.6) {
+        w.jam = false; friendHelp(s, 'peck', w.x, w.y + 1.0, (w.hole[0] + w.hole[1]) / 2);
+        say(s, 'The gull!', 'Our gull! It pecked the gears loose!', 'lumen', null);
+      }
+    }
+  }
+  // Section checkpoints up high (the normal ones only count near sea level).
+  for (const cp of level.cps || []) {
+    if (cp.x > level.checkpoint.x && s.players.some((p) => p.grounded && p.x > cp.x && Math.abs(p.y - cp.y) < 1.2)) level.checkpoint = { ...cp };
+  }
+  // Tiny only lasts inside the Clockworks.
+  for (const p of s.players) if (p.tiny && powerOf(level, p) !== 'shrink') p.tiny = false;
+}
+function updateChase(s, dt) {
+  const level = s.level, c = level.chase;
+  if (!c || c.done) return;
+  if (!c.active) {
+    if (level.goal.unlocked && s.players.some((p) => p.x > c.trigger)) {
+      c.active = true; c.waveX = c.startWave;
+      say(s, 'Storm wave!', 'Wave! Run, Tide!', 'lumen', null);
+    }
+    return;
+  }
+  if (s.players.every((p) => p.x > c.endX)) { c.done = true; c.active = false; return; }
+  c.waveX += c.speed * dt;
+  const caught = s.players.some((p) => p.x < c.waveX + 0.4 || p.y < -3.0);
+  if (!caught) return;
+  // Back to the last breakwater both heroes reached; the wave pulls back behind it.
+  const lead = Math.min(...s.players.map((p) => p.x));
+  const r = [...c.restarts].reverse().find((q) => lead > q.x - 0.5) || c.restarts[0];
+  c.waveX = r.wave; c.caught++;
+  for (const p of s.players) {
+    p.x = r.x + (p.role === 'stitch' ? 0.6 : -0.6); p.y = 0.6; p.z = p.role === 'stitch' ? -0.5 : 0.5;
+    p.vx = p.vy = p.vz = 0; p.dashTimer = 0; p.stats.falls++;
+  }
+  for (const pl of level.platforms) if (pl.kind === 'bump') { pl.timer = 0; pl.active = false; }
+  level.checkpoint = { x: r.x, y: 0.6, z: 0 };
+  s.sparks.push({ x: r.x, y: 1.0, z: 0, color: '#9cf6ff', ttl: 0.8 });
+  say(s, 'Wave got us!', 'Again! Stay together!', 'tide', null);
 }
 
 function activeColliders(s) {
@@ -973,9 +1409,12 @@ export function step(s, dt = 1 / 60) {
 
   // Tide Lift crates and Lantern Stairs steps come and go.
   if (level.liftTimer > 0) level.liftTimer = Math.max(0, level.liftTimer - dt);
+  if (level.windTimer > 0) level.windTimer = Math.max(0, level.windTimer - dt);
   const lumenP = s.players.find((q) => q.role === 'stitch');
   for (const pl of level.platforms) {
     if (pl.kind === 'float') pl.active = level.liftTimer > 0;
+    if (pl.kind === 'bump') { pl.timer = Math.max(0, pl.timer - dt); pl.active = pl.timer > 0; }
+    if (pl.kind === 'cog') pl.active = (level.windTimer || 0) > 0;
     if (pl.dark) pl.active = !!pl.lit || (!!lumenP?.lantern && Math.hypot(pl.x - lumenP.x, pl.z - lumenP.z) < (level.lanternRadius || 4.2));
   }
   const boxes = activeColliders(s);
@@ -1012,6 +1451,14 @@ export function step(s, dt = 1 / 60) {
     p.stun = Math.max(0, (p.stun || 0) - dt);
     p.bubble = Math.max(0, (p.bubble || 0) - dt);
     if (p.stun > 0) inp = cleanInput();
+    // Chase camera sits behind the heroes: stick up means "forward" along the run.
+    if (s.view === 'chase' && !p.bot) {
+      const c = Math.cos(s.viewDir || 0), sn = Math.sin(s.viewDir || 0);
+      inp = { ...inp, x: -inp.z * c - inp.x * sn, z: -inp.z * sn + inp.x * c };
+    }
+    // Side-on sections: one lane, the stick only moves left and right.
+    const lane = sideLane(level, p);
+    if (lane) inp = { ...inp, z: 0 };
     // Lantern: Lumen holding BEAM in a dark area becomes a slow-moving light that makes dark steps solid.
     if (p.role === 'stitch' && level.bells?.length) {
       p.lanternHold = inp.power && p.grounded ? p.lanternHold + dt : (inp.power && p.lantern ? p.lanternHold : 0);
@@ -1052,14 +1499,14 @@ export function step(s, dt = 1 / 60) {
       s.trails.push({ x: p.x, y: p.y + 0.45, z: p.z, color: p.color, ttl: 0.24 });
     } else {
       const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
-      const spd = p.lantern ? moveSpd * 0.45 : moveSpd;
+      const spd = p.lantern ? moveSpd * 0.45 : p.tiny ? moveSpd * 0.85 : moveSpd;
       p.vx += (inp.x * spd - p.vx) * rate;
       p.vz += (inp.z * spd - p.vz) * rate;
     }
 
     // Boss gale pull
     const b = level.boss;
-    if (b && b.suctionActive && b.state === 'sweep' && p.dashTimer <= 0) {
+    if (b && b.awake && b.suctionActive && b.state === 'sweep' && p.dashTimer <= 0) {
       const dx = b.x - p.x, dz = b.z - p.z, dist = Math.hypot(dx, dz);
       if (dist > 1.6 && dist < 11) {
         const pull = (1.4 + (3 - b.hp) * 0.55) * dt;
@@ -1098,10 +1545,29 @@ export function step(s, dt = 1 / 60) {
       }
     }
 
+    // KITE: hold BEAM in the air to glide (forward over the open sea). Tide hangs on the rope behind.
+    p.kite = powerOf(level, p) === 'kite' && !!inp.power && !p.grounded && !(p.stun > 0);
+    if (p.kite && p.x < -11.5) p.vx = Math.max(p.vx, 7.2);
+    const kiteL = s.players.find((q) => q.role === 'stitch');
+    p.tow = p.role === 'patch' && !!kiteL?.kite && !p.grounded && Math.hypot(kiteL.x - p.x, kiteL.y - p.y, kiteL.z - p.z) < 5.5;
+    if (p.tow) {
+      p.vx = kiteL.vx + (kiteL.x - 1.3 - p.x) * 4; p.vy = kiteL.vy + (kiteL.y - 1.2 - p.y) * 4; p.vz = kiteL.vz + (kiteL.z - p.z) * 4;
+    }
     const prevY = p.y;
     p.x += p.vx * dt;
     p.z = clamp(p.z + p.vz * dt, -5.2, 5.2);
-    if (p.dashTimer <= 0) p.vy -= GRAVITY * rules.gravMul * dt;
+    if (p.dashTimer <= 0 && !p.tow) p.vy -= GRAVITY * rules.gravMul * dt;
+    if (p.kite && p.vy < -1.3) p.vy = -1.3;
+    // GUST updrafts lift anyone gliding (or hanging on the kite rope) inside them.
+    if (p.kite || p.tow) for (const g of level.gusts || []) {
+      if (Math.hypot(p.x - g.x, p.z - g.z) < g.r && p.y > g.y - 2.5 && p.y < g.y + 6.5) p.vy = Math.max(p.vy, 5.0);
+    }
+    // Storm clouds knock you down.
+    for (const c of level.clouds || []) {
+      if (!c.gone && Math.abs(p.x - c.x) < c.w / 2 && Math.abs(p.z - c.z) < c.d / 2 && Math.abs(p.y + 0.5 - c.y) < c.h / 2 && !(p.stun > 0)) {
+        p.stun = 0.5; p.vy = -4; s.sparks.push({ x: p.x, y: p.y + 0.6, z: p.z, color: '#68e8ff', ttl: 0.5 });
+      }
+    }
     p.y += p.vy * dt;
     p.grounded = false;
 
@@ -1114,7 +1580,7 @@ export function step(s, dt = 1 / 60) {
 
     // Solid walls (gates, railings, ice, dark doors). Push out along the shallower side.
     for (const w of level.walls || []) {
-      if (!wallSolidFor(w, p) || p.y > w.y + w.h || p.y + 1.2 < w.y) continue;
+      if (!wallSolidFor(w, p, level) || p.y > w.y + w.h || p.y + 1.2 < w.y) continue;
       const ox = w.w / 2 + 0.3 - Math.abs(p.x - w.x), oz = w.d / 2 + 0.3 - Math.abs(p.z - w.z);
       if (ox > 0 && oz > 0) {
         if (ox < oz) { p.x += Math.sign(p.x - w.x || -1) * ox; p.vx = 0; }
@@ -1123,10 +1589,13 @@ export function step(s, dt = 1 / 60) {
     }
     // Tempest-9's body is solid below its core.
     const bb = level.boss;
-    if (bb && bb.state !== 'defeated' && p.y < bb.coreY - 0.3) {
+    if (bb && bb.state !== 'defeated' && p.y < bb.coreY - 0.3 && !(p.tiny && level.windTimer > 0)) {
       const dx = p.x - bb.x, dz = p.z - bb.z, d = Math.hypot(dx, dz);
       if (d < 1.3) { const k = d > 0.01 ? 1.3 / d : 0; p.x = bb.x + (d > 0.01 ? dx * k : 1.3); p.z = bb.z + dz * k; }
     }
+    // Funnel onto the lane as you reach it (the deck before it is wide), then hold it.
+    // Each hero keeps its own half of the lane so neither hides the other from the side camera.
+    if (lane) { const zc = p.role === 'stitch' ? -0.5 : 0.5; p.z = p.x > (lane.lane0 ?? lane.x0) ? zc : p.z + (zc - p.z) * Math.min(1, dt * 9); }
     // Heroes don't stand inside each other.
     if (other && Math.abs(p.y - other.y) < 0.9) {
       const dx = p.x - other.x, dz = p.z - other.z, d = Math.hypot(dx, dz);
@@ -1237,9 +1706,25 @@ export function step(s, dt = 1 / 60) {
     p.prev = { ...inp };
   }
 
+  updateChase(s, dt);
+  updateView(s);
+  updatePads(s);
+
+  updateGlide(s, dt);
   // Boss AI + telegraphed lightning strikes (Ch. 3)
   const b = level.boss;
-  if (b && b.state !== 'defeated') {
+  if (b && !b.awake && s.players.every((p) => p.x > -11.0 && p.grounded)) {
+    b.awake = true; b.strikeTimer = 2.5;
+    say(s, 'Tempest-9!', 'We made it! Now for the storm machine!', 'lumen', null);
+  }
+  if (b && b.awake && b.state === 'sweep') {
+    const L = s.players.find((q) => q.role === 'stitch');
+    // Clockwork phase: tiny Lumen runs into the vent while Tide keeps the boss's gears wound.
+    if (b.hp === 2 && L.tiny && level.windTimer > 0 && Math.hypot(L.x - b.x, L.z - b.z) < 1.0 && L.y < 1.0) { L.tiny = false; L.vz = 6; L.vy = 7; bossHit(s); }
+    // Storm phase: Lumen rides Tide's updraft on the kite up to the floating core.
+    else if (b.hp === 1 && Math.hypot(L.x - b.x, L.y + 0.5 - b.coreY, L.z - b.z) < 1.7) bossHit(s);
+  }
+  if (b && b.awake && b.state !== 'defeated') {
     if (b.state === 'sweep') {
       b.angle = Math.sin(s.time * (1.2 + (3 - b.hp) * 0.45)) * 0.9;
       b.suctionActive = true;
@@ -1321,9 +1806,14 @@ export function snapshot(s) {
     event: s.event,
     call: s.call,
     objective: currentObjective(s),
-    players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim, stats, stun, bubble, lantern }) => ({
-      id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim: dashAnim || 0, stats: { ...stats },
-      stun: stun || 0, bubble: bubble || 0, lantern: !!lantern,
+    view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
+    friend: s.friend || null, friendUsed: !!s.friendUsed, friendEvent: s.friendEvent ? { ...s.friendEvent } : null,
+    chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: s.level.chase.waveX, caught: s.level.chase.caught } : null,
+    players: s.players.map((p) => ({
+      id: p.id, name: p.name, role: p.role, color: p.color, bot: p.bot, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
+      facing: p.facing, grounded: p.grounded, powerAnim: p.powerAnim, dashAnim: p.dashAnim || 0, stats: { ...p.stats },
+      stun: p.stun || 0, bubble: p.bubble || 0, lantern: !!p.lantern, tiny: !!p.tiny, power: powerOf(s.level, p),
+      kite: !!p.kite, tow: !!p.tow,
     })),
     level: {
       platforms: s.level.platforms.map((p) => ({ ...p })),
@@ -1351,6 +1841,12 @@ export function snapshot(s) {
       } : null,
       bells: (s.level.bells || []).map((b) => ({ ...b, lights: [...b.lights] })),
       lanternRadius: s.level.lanternRadius || 0,
+      keys: (s.level.keys || []).map((k) => ({ ...k })),
+      pads: (s.level.pads || []).map((q) => ({ ...q, opens: [...q.opens] })),
+      windTimer: s.level.windTimer || 0, windTime: s.level.windTime || 0,
+      views: (s.level.views || []).map((v) => ({ id: v.id, x0: v.x0, dir: v.dir || 0 })),
+      clouds: (s.level.clouds || []).map((c) => ({ ...c })),
+      gusts: (s.level.gusts || []).map((g) => ({ ...g })),
       boss: s.level.boss ? { ...s.level.boss, big: s.level.boss.big ? { ...s.level.boss.big } : null, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
     },
     nails: s.nails.map((n) => ({ ...n })),
@@ -1380,12 +1876,21 @@ export function compactFrame(s) {
     speaker: s.speaker,
     voiceId: s.voiceId,
     objective: currentObjective(s),
+    view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
+    friend: s.friend || null, friendUsed: !!s.friendUsed, friendEvent: s.friendEvent ? { ...s.friendEvent } : null,
+    chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: r(s.level.chase.waveX), caught: s.level.chase.caught } : null,
     players: s.players.map((p) => ({
       id: p.id, role: p.role, bot: p.bot,
       x: r(p.x), y: r(p.y), z: r(p.z), vx: r(p.vx), vy: r(p.vy), vz: r(p.vz),
       facing: r(p.facing), grounded: p.grounded, powerAnim: r(p.powerAnim), dashAnim: r(p.dashAnim || 0),
-      stun: r(p.stun || 0), bubble: r(p.bubble || 0), lantern: !!p.lantern,
+      stun: r(p.stun || 0), bubble: r(p.bubble || 0), lantern: !!p.lantern, tiny: !!p.tiny, power: powerOf(s.level, p),
+      kite: !!p.kite, tow: !!p.tow,
     })),
+    clouds: (s.level.clouds || []).map((c) => c.gone),
+    glideFails: s.level.glide?.fails ?? null,
+    gusts: (s.level.gusts || []).map((g) => ({ x: r(g.x), y: r(g.y), z: r(g.z), r: g.r, ttl: r(g.ttl) })),
+    wind: r(s.level.windTimer || 0),
+    pads: (s.level.pads || []).map((q) => q.done),
     walls: (s.level.walls || []).map((w) => !!w.open),
     liftTimer: r(s.level.liftTimer || 0),
     mirrors: s.level.mirrorRig ? s.level.mirrorRig.mirrors.map((m) => m.o) : [],
@@ -1402,7 +1907,7 @@ export function compactFrame(s) {
     enemies: (s.level.enemies || []).map((e) => [r(e.x), r(e.y), r(e.z), r(e.facing), e.state]),
     goalOpen: s.level.goal.unlocked,
     boss: s.level.boss ? {
-      hp: s.level.boss.hp, maxHp: s.level.boss.maxHp, angle: r(s.level.boss.angle),
+      hp: s.level.boss.hp, maxHp: s.level.boss.maxHp, angle: r(s.level.boss.angle), awake: !!s.level.boss.awake, coreY: s.level.boss.coreY,
       state: s.level.boss.state, suctionActive: s.level.boss.suctionActive,
       big: s.level.boss.big ? { target: s.level.boss.big.target, x: r(s.level.boss.big.x), z: r(s.level.boss.big.z), r: s.level.boss.big.r, ttl: r(s.level.boss.big.ttl) } : null,
       hazards: s.level.boss.hazards.map((h) => ({ x: r(h.x), z: r(h.z), r: h.r, ttl: r(h.ttl), struck: h.struck })),

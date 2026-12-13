@@ -1,6 +1,6 @@
 // Co-op puzzles (2026-12-12): Tide Lift, Split Pier, Mirror Turn, Lantern Stairs, Save Your Partner.
 import assert from 'node:assert/strict';
-import { createAdventure, setInput, step, traceMirrorBeam, VARIANTS, compactFrame, snapshot } from '../src/games/coop-sim.js';
+import { createAdventure, setInput, step, traceMirrorBeam, VARIANTS, compactFrame, snapshot, skipToArena } from '../src/games/coop-sim.js';
 
 const H = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
 const adv = (s, n, f) => { for (let i = 0; i < n; i++) { f?.(); step(s, 1 / 60); } };
@@ -79,6 +79,7 @@ const wall = (s, id) => s.level.walls.find((w) => w.id === id);
 // Save Your Partner: big strikes stun unless blinded (Lumen) or bubbled (Tide).
 {
   const s = createAdventure(H, 3); const [L, T] = s.players; const b = s.level.boss;
+  skipToArena(s);
   const bigOn = () => { b.strikeCount = 2; b.strikeTimer = 0.01; b.state = 'sweep'; adv(s, 2); return s.players[b.big.target]; };
   let t = bigOn(); adv(s, 60 * 2.5);
   assert.ok(t.stun > 0, 'an unanswered big strike stuns its target');
