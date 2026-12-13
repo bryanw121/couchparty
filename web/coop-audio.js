@@ -206,6 +206,28 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     src.start(t, Math.random() * 1.5, dur + 0.02);
   }
 
+  // ---------- humor gags (short wordless slapstick sounds, all procedural) ----------
+  // little giggles in each hero's register: Lumen bright and bouncy, Tide lower and bubbly
+  function giggleOn(base, d, wob) {
+    [[1.4, 1.65, 0.07], [1.3, 1.55, 0.07], [1.45, 1.75, 0.08], [1.25, 1.5, 0.1]].forEach(([a, z, len], i) =>
+      tone(base * a, len, { type: 'triangle', vol: 0.07, endFreq: base * z, delay: d + i * 0.085 + (wob ? Math.random() * 0.01 : 0), reverb: 0.25, attack: 0.008 }));
+  }
+  const GAG_SFX = {
+    splash(d) { noiseBurst(0.45, 0.16, 900, d, sfxBus, 0.6); noiseBurst(0.25, 0.08, 3200, d + 0.05, sfxBus, 0.8); tone(320, 0.2, { type: 'sine', vol: 0.12, endFreq: 90, delay: d }); tone(700, 0.08, { type: 'sine', vol: 0.06, endFreq: 1400, delay: d + 0.22 }); },
+    fizzle(d) { noiseBurst(0.9, 0.1, 5200, d + 0.05, sfxBus, 0.5); tone(900, 0.6, { type: 'sine', vol: 0.05, endFreq: 140, delay: d + 0.1, reverb: 0.3 }); },
+    spout(d) { [0, 0.12, 0.24].forEach((o, i) => tone(380 + i * 120, 0.12, { type: 'sine', vol: 0.09, endFreq: 900 + i * 200, delay: d + o })); noiseBurst(0.5, 0.06, 2400, d, sfxBus, 0.7); },
+    bonk(d) { tone(190, 0.09, { type: 'square', vol: 0.08, endFreq: 120, cutoff: 1400, delay: d }); tone(520, 0.35, { type: 'sine', vol: 0.12, endFreq: 260, delay: d + 0.02, reverb: 0.2 }); noiseBurst(0.05, 0.08, 1800, d); [0.1, 0.22, 0.34].forEach((o, i) => tone(1800 + i * 300, 0.12, { type: 'sine', vol: 0.03, delay: d + o, reverb: 0.5 })); },
+    sizzle(d) { noiseBurst(0.7, 0.11, 6800, d, sfxBus, 0.4); noiseBurst(0.4, 0.06, 3800, d + 0.1, sfxBus, 1.5); tone(1200, 0.12, { type: 'triangle', vol: 0.06, endFreq: 1900, delay: d }); },
+    drench(d) { noiseBurst(0.4, 0.14, 1100, d, sfxBus, 0.6); tone(250, 0.3, { type: 'sine', vol: 0.1, endFreq: 120, delay: d }); },
+    shake(d) { for (let i = 0; i < 7; i++) noiseBurst(0.05, 0.07, 2600 + (i % 2) * 800, d + i * 0.07, sfxBus, 1.2); tone(300, 0.5, { type: 'triangle', vol: 0.05, endFreq: 500, delay: d }); },
+    sneeze(d) { tone(700, 0.25, { type: 'triangle', vol: 0.06, endFreq: 1100, delay: d, attack: 0.15 }); noiseBurst(0.12, 0.14, 4200, d + 0.28, sfxBus, 0.8); tone(1500, 0.1, { type: 'triangle', vol: 0.08, endFreq: 600, delay: d + 0.28 }); for (let i = 0; i < 6; i++) tone(1800 + Math.random() * 2000, 0.2, { type: 'sine', vol: 0.025, delay: d + 0.32 + i * 0.04, reverb: 0.5 }); },
+    slap(d) { noiseBurst(0.07, 0.2, 2600, d, sfxBus, 0.7); tone(880, 0.14, { type: 'triangle', vol: 0.1, delay: d + 0.04, reverb: 0.4 }); tone(1318.5, 0.22, { type: 'triangle', vol: 0.09, delay: d + 0.11, reverb: 0.45 }); for (let i = 0; i < 8; i++) tone(1800 + Math.random() * 2400, 0.22, { type: 'sine', vol: 0.025, delay: d + 0.05 + Math.random() * 0.3, reverb: 0.6 }); },
+    womp(d) { [[392, 370], [370, 349], [349, 330]].forEach(([a, z], i) => tone(a, 0.32, { type: 'sawtooth', vol: 0.07, endFreq: z, cutoff: 900, delay: d + i * 0.34, reverb: 0.3 })); tone(330, 0.9, { type: 'sawtooth', vol: 0.07, endFreq: 262, cutoff: 800, delay: d + 1.02, reverb: 0.35 }); },
+    pop(d) { tone(500, 0.06, { type: 'sine', vol: 0.12, endFreq: 1400, delay: d }); noiseBurst(0.06, 0.08, 3000, d); },
+    giggleLumen(d) { giggleOn(620, d, true); },
+    giggleTide(d) { giggleOn(470, d, true); tone(300, 0.2, { type: 'sine', vol: 0.04, endFreq: 520, delay: d + 0.36 }); },
+  };
+
   // ---------- cutscene scores (wordless: music, foley and little voice chirps, all procedural) ----------
   const N = (n) => 440 * Math.pow(2, (n - 69) / 12); // midi -> Hz
   function sweep(f0, f1, dur, vol, delay, type = 'sine', reverb = 0.4) { tone(f0, dur, { type, vol, endFreq: f1, delay, bus: sceneBus, reverb }); }
@@ -230,8 +252,12 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       [6.3, 6.7, 7.1].forEach((d) => sweep(1900, 700, 1.2, 0.035, d));
       bell(93, 9.35, 0.03); bell(95, 9.6, 0.03);
       pop(10.0); pop(10.3); chirp('lumen', 'oh', 10.1); chirp('tide', 'oh', 10.4);
-      chirp('lumen', 'hm', 11.0); chirp('tide', 'hm', 11.2); chirp('lumen', 'yes', 11.7); chirp('tide', 'yes', 11.85);
-      tone(120, 0.18, { type: 'sine', vol: 0.16, endFreq: 70, delay: 12.45, bus: sceneBus }); sparkle(12.45, 8, 0.3);
+      // shard-grab gag: a stray shard twinkles down, both gasp, dive, BONK, it floats off, they giggle
+      sparkle(10.8, 6, 0.5); chirp('lumen', 'oh', 11.0); chirp('tide', 'oh', 11.12);
+      sweep(260, 760, 0.4, 0.06, 11.55, 'sine', 0.2); noiseBurst(0.3, 0.05, 2400, 11.55, sceneBus, 0.8);
+      tone(190, 0.09, { type: 'square', vol: 0.1, endFreq: 120, cutoff: 1400, delay: 11.95, bus: sceneBus }); tone(540, 0.4, { type: 'sine', vol: 0.14, endFreq: 250, delay: 11.97, bus: sceneBus, reverb: 0.2 });
+      noiseBurst(0.06, 0.1, 1800, 11.95, sceneBus); sparkle(12.0, 8, 0.35); sweep(900, 2400, 1.0, 0.03, 12.1, 'sine', 0.6);
+      chirp('lumen', 'giggle', 12.6); chirp('tide', 'giggle', 12.72);
       bell(88, 12.8, 0.07); bell(83, 12.95, 0.07);
       harp([62, 66, 69, 74], 13.0, 0.1, 0.06); pad([50, 57, 62, 66], 1.6, 12.9, 0.028);
     },
@@ -473,8 +499,9 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
         noiseBurst(0.18, 0.08, 420, 0.02);
       }
     },
-    play(name) {
+    play(name, d = 0) {
       if (!enabled || !ctx) return;
+      if (GAG_SFX[name]) { GAG_SFX[name](d); return; }
       if (name === 'jump') {
         tone(280, 0.13, { type: 'sine', vol: 0.14, endFreq: 590, reverb: 0.15 });
         noiseBurst(0.07, 0.04, 1800);

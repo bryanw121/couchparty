@@ -2,7 +2,7 @@
 // The sim owns timing (state.scene = { id, t, dur }); this module stages a small set near the origin,
 // hides the level, drives the camera and poses the real hero models. Audio cues live in coop-audio (audio.scene).
 import * as THREE from 'three';
-import { lighthouse, buildShip, buildShard, makeBoss, softDot, OCEAN_Y, toon, std } from './coop-look.js';
+import { lighthouse, buildShip, buildShard, makeBoss, softDot, OCEAN_Y, toon, std, glow } from './coop-look.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const k = (t, a, b) => clamp01((t - a) / (b - a));
@@ -85,6 +85,10 @@ export function createScenes({ scene, camera, levelGroup, playerGroups, playerVi
   const rain = Array.from({ length: 18 }, (_, i) => { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 3), rainM); d.userData.o = Math.random(); d.userData.x = (Math.random() - 0.5) * 1.6; d.userData.z = (Math.random() - 0.5) * 0.8; set.add(d); return d; });
   // power icons that pop over the heroes in the intro
   const icons = [makeGlyph('sun', 1.0), makeGlyph('wave', 1.0)]; icons.forEach((g) => { g.visible = false; set.add(g); });
+  // intro gag: a stray little shard that both heroes dive for (they bonk heads, it floats off)
+  const miniShard = buildShard('#fff1a0'); miniShard.scale.setScalar(0.55); miniShard.visible = false; set.add(miniShard);
+  const bonkStarGeo = new THREE.OctahedronGeometry(1, 0), bonkStarMat = glow('#fff26a', 2.2);
+  const bonkStars = Array.from({ length: 12 }, (_, i) => { const m = new THREE.Mesh(bonkStarGeo, bonkStarMat); m.visible = false; m.userData = { a: (i / 12) * Math.PI * 2 + Math.random() * 0.4, v: 2 + Math.random() * 1.6, up: 2 + Math.random() * 2 }; set.add(m); return m; });
 
   const skyU = backdrop.sky?.material?.uniforms;
   const sky0 = skyU ? { top: skyU.top.value.clone(), mid: skyU.mid.value.clone(), hor: skyU.hor.value.clone() } : null;
@@ -101,6 +105,7 @@ export function createScenes({ scene, camera, levelGroup, playerGroups, playerVi
 
   function begin(id) {
     active = id; cues = {};
+    miniShard.visible = false; bonkStars.forEach((m) => { m.visible = false; });
     set.visible = true;
     // hide every gameplay object (keep the sky/sea, lights, the set and the two hero rigs)
     saved.length = 0;
@@ -116,6 +121,7 @@ export function createScenes({ scene, camera, levelGroup, playerGroups, playerVi
     document.body.classList.remove('scene');
     storm(0); lhu.lamp.material.emissiveIntensity = 4; lhu.cone.visible = true;
     playerGroups.forEach((g) => { g.visible = true; g.scale.setScalar(1); });
+    heroes.forEach((h) => { h.userData.body.scale.set(1, 1, 1); h.userData.body.rotation.set(0, 0, 0); });
     audio.stopScene?.();
     const dip = document.getElementById('dip'); if (dip) { dip.classList.remove('on'); void dip.offsetWidth; dip.classList.add('on'); }
     active = null;
@@ -163,24 +169,46 @@ export function createScenes({ scene, camera, levelGroup, playerGroups, playerVi
         sh.rotation.y = now * 0.004; u.halo.material.opacity = 0.5 + Math.sin(now * 0.02) * 0.2;
       });
       // pop! two sparks become Lumen and Tide
+      // gag (10.8-13.2): a stray little shard drifts down between them; both dive for it, bonk heads,
+      // reel back seeing stars while it floats away, then crack up laughing
+      const ms = k(t, 10.8, 11.4), away = k(t, 11.95, 13.2);
+      miniShard.visible = t > 10.8 && away < 1;
+      miniShard.position.set(away * 1.8, 2.8 - sm(ms) * 1.2 + Math.sin(now * 0.004) * 0.06 + sm(away) * 3.2, 0.2);
+      miniShard.rotation.y = now * 0.004; miniShard.userData.halo.material.opacity = (0.5 + Math.sin(now * 0.02) * 0.2) * (1 - away);
+      bonkStars.forEach((m) => {
+        const bt = t - 11.95, u = m.userData;
+        m.visible = bt > 0 && bt < 0.75;
+        if (m.visible) { m.position.set(Math.cos(u.a) * u.v * bt, 1.65 + u.up * bt - 4 * bt * bt, Math.sin(u.a) * u.v * 0.5 * bt); m.scale.setScalar(0.12 * (1 - bt / 0.9)); m.rotation.set(now * 0.006, now * 0.004, 0); }
+      });
       [0, 1].forEach((i) => {
-        const pt = 10.0 + i * 0.3, b = bursts[i], bp = k(t, pt, pt + 0.5);
+        const pt = 10.0 + i * 0.3, b = bursts[i], bp = k(t, pt, pt + 0.5), sd = i ? 1 : -1;
         b.visible = t > pt && bp < 1; b.position.set(i ? 1.2 : -1.2, 0.8, 0); b.scale.setScalar(0.5 + bp * 3.5); b.material.opacity = 1 - bp;
         const s = t < pt ? 0 : outBack(k(t, pt, pt + 0.45));
-        const look = sm(k(t, 10.9, 11.4)) * (1 - sm(k(t, 13.0, 13.4)));
-        const nod = Math.sin(k(t, 11.6, 12.2) * Math.PI * 2) * 0.25;
-        const bump = Math.sin(k(t, 12.2, 12.8) * Math.PI);
+        const lunge = sm(k(t, 11.5, 11.95)), knock = outBack(k(t, 11.95, 12.35)), recover = sm(k(t, 12.5, 12.9));
+        const x = sd * (1.2 - lunge * 0.78 + (t > 11.95 ? knock * 0.5 - recover * 0.1 : 0));
+        const look = sm(k(t, 10.9, 11.3)) * (1 - sm(k(t, 13.0, 13.4)));
+        const dazed = t > 11.95 && t < 12.6;
+        const laughK = sm(k(t, 12.55, 12.8)) * (1 - sm(k(t, 13.3, 13.6)));
         pose(i, {
-          x: (i ? 1.2 : -1.2) - (i ? 1 : -1) * bump * 0.35, z: 0, s,
-          yaw: (i ? -1 : 1) * look * 1.2 + (i ? -0.15 : 0.15) * (1 - look),
-          hop: t > pt ? Math.abs(Math.sin(k(t, pt, pt + 0.6) * Math.PI)) * 0.5 : 0,
-          head: (i ? -1 : 1) * look * 0.3, nod,
-          [i ? 'armL' : 'armR']: -bump * 1.4, armUp: (t > 12.8 ? sm(k(t, 12.8, 13.2)) : 0) * 0.6,
-          mouth: t > pt && t < pt + 0.5 ? 1 : bump,
+          x, z: 0, s,
+          yaw: -sd * look * (t < 11.95 ? 1.2 : 0.9) + sd * 0.15 * (1 - look),
+          hop: (t > pt ? Math.abs(Math.sin(k(t, pt, pt + 0.6) * Math.PI)) * 0.5 : 0) + Math.sin(lunge * Math.PI) * 0.55 + Math.abs(Math.sin(now * 0.016)) * 0.08 * laughK,
+          head: -sd * look * 0.3 + (dazed ? Math.sin(now * 0.02) * 0.25 : 0), nod: t < 11.95 ? -0.45 * sm(k(t, 11.0, 11.3)) * (1 - lunge) : 0,
+          [i ? 'armL' : 'armR']: -lunge * (t < 11.95 ? 2.4 : 0),
+          armUp: t < 11.95 ? lunge * 1.2 : t > 12.8 ? sm(k(t, 12.8, 13.2)) * 0.6 : laughK * 1.4,
+          mouth: t > pt && t < pt + 0.5 ? 1 : t < 11.4 && t > 10.95 ? 0.8 : dazed ? 0.15 : laughK * (0.8 + Math.sin(now * 0.016) * 0.2),
         });
+        const u = heroes[i].userData;
+        // squash on the bonk, a little wobble, then settle
+        const bt = t - 11.95, sq = bt > 0 && bt < 0.8 ? 1 - 0.3 * Math.exp(-bt * 6) * Math.cos(bt * 24) : 1;
+        u.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+        u.body.rotation.z = dazed ? Math.sin(now * 0.012 + i) * 0.12 : 0;
+        if (u.eyes && (dazed || laughK > 0.2)) u.eyes.forEach((e) => { e.scale.y = dazed ? 0.25 : 1 - 0.7 * laughK; });
+        if (u.mouth) u.mouth.scale.x = dazed ? 1.6 : 1.3;
         const ic = icons[i], ip = k(t, 12.8 + i * 0.15, 13.2 + i * 0.15);
         ic.visible = ip > 0; ic.position.set(i ? 1.2 : -1.2, 2.6 + Math.sin(now * 0.004 + i) * 0.06, 0); ic.scale.setScalar(outBack(ip) * 0.9);
       });
+      once('bonk', t, 11.95, () => shake(0.25));
       once('pop0', t, 10.0, () => shake(0.15));
       return fov;
     },
