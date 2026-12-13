@@ -8,7 +8,7 @@ import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapsho
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
+  buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildTurtle, buildGull, buildCage, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -143,6 +143,10 @@ const towRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), n
 towRope.visible = false; scene.add(towRope);
 const gustPool = Array.from({ length: 6 }, () => { const g = buildGust(); scene.add(g); return g; });
 let lastGlideFails = 0;
+// the friend saved in Ch. 1 (turtle or gull): one actor that plays the freed / peck / catch moments and the ending
+const friendActor = { turtle: buildTurtle(), gull: buildGull() };
+scene.add(friendActor.turtle, friendActor.gull); friendActor.turtle.visible = friendActor.gull.visible = false;
+let lastFriendAt = null, friendAnim = null;
 // camera sections ('diorama' | 'side' | ...): ease between rigs over ~1 s when the sim's view changes
 let camView = 'diorama', camPrev = 'diorama', camViewChangedAt = -1e9, camViewDir = 0;
 const _rigA = new THREE.Vector3(), _rigB = new THREE.Vector3(), _lookA = new THREE.Vector3(), _lookB = new THREE.Vector3();
@@ -291,7 +295,7 @@ function makeGlyph(kind, size = 0.8) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glyphTex[kind], transparent: true, depthWrite: false, toneMapped: false }));
   sp.scale.setScalar(size); sp.renderOrder = 5; return sp;
 }
-const ACTION_GLYPHS = { BEAM: ['sun'], TOUCH: ['sun'], WAVE: ['wave'], GO: ['go'], HOLD: ['sun', 'wave'], SAVE: ['sun', 'wave'] };
+const ACTION_GLYPHS = { CHOOSE: ['sun', 'wave'], BEAM: ['sun'], TOUCH: ['sun'], WAVE: ['wave'], GO: ['go'], HOLD: ['sun', 'wave'], SAVE: ['sun', 'wave'] };
 const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1), shrink: makeGlyph('shrink', 1.1), key: makeGlyph('key', 1.1), kite: makeGlyph('kite', 1.1), gust: makeGlyph('gust', 1.1) };
 
 const objBeacon = new THREE.Group();
@@ -323,7 +327,7 @@ const refs = {
   platforms: new Map(), crystals: new Map(), plates: new Map(), seesaws: new Map(),
   switches: new Map(), latches: new Map(), crates: new Map(),
   gears: [], motes: [], enemies: [], sockets: [], goal: null,
-  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [], keys: [], pads: [], clouds: [],
+  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [], keys: [], pads: [], clouds: [], cages: [],
 };
 
 function rebuildLevel(level, chapter, variant) {
@@ -337,7 +341,7 @@ function rebuildLevel(level, chapter, variant) {
   for (const m of [refs.platforms, refs.crystals, refs.plates, refs.seesaws, refs.switches, refs.latches, refs.crates]) m.clear();
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
   refs.walls.length = 0; refs.pumps.length = 0; refs.bells.length = 0; refs.mirrors.length = 0;
-  refs.lock = refs.storm = null; refs.glyphs.length = 0; refs.keys.length = 0; refs.pads.length = 0; refs.clouds.length = 0;
+  refs.lock = refs.storm = null; refs.glyphs.length = 0; refs.keys.length = 0; refs.pads.length = 0; refs.clouds.length = 0; refs.cages.length = 0; lastFriendAt = state?.friendEvent?.at ?? null; friendAnim = null;
 
   for (const pl of level.platforms) {
     const g = buildPlatform(pl, level.platforms);
@@ -445,6 +449,7 @@ function rebuildLevel(level, chapter, variant) {
   // ---- co-op puzzle pieces ----
   const floorAt = (x, y, z) => shadowFloorY(level, x, y, z) - 0.03;
   for (const w of level.walls || []) {
+    if (w.kind === 'cages') { const ph = new THREE.Group(); levelGroup.add(ph); refs.walls.push(ph); continue; } // drawn as two cages below
     const g = buildWall(w, floorAt(w.x, w.y + 0.3, w.z));
     levelGroup.add(g); refs.walls.push(g);
   }
@@ -483,6 +488,13 @@ function rebuildLevel(level, chapter, variant) {
     refs.storm = buildTargetCrystal(rig.storm, rig.y, floorAt(rig.storm.x, rig.y, rig.storm.z), true); levelGroup.add(refs.storm);
   }
 
+  for (const c of level.cages || []) {
+    const fl = floorAt(c.x, 0.6, c.z);
+    const g = buildCage(fl); g.position.x = c.x; g.position.z = c.z; g.rotation.y = -Math.PI / 2 + (c.z < 0 ? 0.5 : -0.5);
+    const pet = c.id === 'turtle' ? buildTurtle() : buildGull(); pet.scale.setScalar(0.75); pet.position.y = 0.2 + (c.id === 'gull' ? 0.25 : 0); pet.rotation.y = Math.PI / 2; g.add(pet);
+    levelGroup.add(g); refs.cages.push({ g, pet, id: c.id, x: c.x, z: c.z, y0: g.position.y, sweep: 0 });
+    const gk = makeGlyph(c.by === 'stitch' ? 'sun' : 'wave', 0.62); gk.position.set(c.x, fl + 2.3, c.z); gk.userData.y0 = fl + 2.3; gk.userData.done = () => !!state.friend; levelGroup.add(gk); refs.glyphs.push(gk);
+  }
   for (const c of level.clouds || []) { const g = buildStormCloud(c); levelGroup.add(g); refs.clouds.push(g); }
   for (const k of level.keys || []) { const g = buildWindKey(k); levelGroup.add(g); refs.keys.push(g); }
   for (const pd of level.pads || []) { const g = buildPad(pd); levelGroup.add(g); refs.pads.push(g); }
@@ -579,6 +591,7 @@ function mergeFrame(prev, inc) {
   if (inc.glideFails != null && prev.level.glide) prev.level.glide.fails = inc.glideFails;
   const pds = prev.level.pads || [];
   if (inc.pads) for (let i = 0; i < pds.length; i++) pds[i].done = !!inc.pads[i];
+  prev.friend = inc.friend; prev.friendUsed = inc.friendUsed; prev.friendEvent = inc.friendEvent;
   prev.view = inc.view; prev.viewAt = inc.viewAt; prev.viewDir = inc.viewDir; prev.chase = inc.chase;
   if (prev.level.goal) prev.level.goal.unlocked = !!inc.goalOpen;
   if (inc.boss && prev.level.boss) Object.assign(prev.level.boss, inc.boss);
@@ -956,6 +969,7 @@ function tick(now) {
       if (u.bar) u.bar.rotation.y += ((w.open ? Math.PI / 2 : 0) - u.bar.rotation.y) * (1 - Math.exp(-6 * dt));
       if (w.kind === 'clock') { u.gone = (u.gone ?? 0) + ((w.open ? 1 : 0) - (u.gone ?? 0)) * (1 - Math.exp(-4 * dt)); g.position.y = (u.y0 ?? (u.y0 = g.position.y)) - u.gone * 3.6; g.visible = u.gone < 0.98; }
       if (u.hand) u.hand.rotation.x = now * 0.0008;
+      if (u.jamGear) u.jamGear.visible = !(state.friend === 'gull' && state.friendUsed);
       if (u.jamGear) { const wound = (state.level.windTimer || 0) > 0; u.jamGear.position.y += ((wound ? 1.3 : 0.4) - u.jamGear.position.y) * (1 - Math.exp(-8 * dt)); u.jamGear.rotation.x += wound ? dt * 6 : 0; }
       if (u.curtain) { u.curtain.material.opacity = 0.3 + Math.sin(now * 0.004 + i) * 0.1; u.sigil.rotation.y = now * 0.002; }
     }
@@ -977,6 +991,48 @@ function tick(now) {
     const fails = state.level.glide?.fails || 0;
     if (fails > lastGlideFails) { shake = Math.max(shake, 0.6); audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
     lastGlideFails = fails;
+    const chs = state.chase;
+    for (const c of refs.cages) {
+      const chosen = state.friend === c.id, other = state.friend && !chosen;
+      c.g.userData.door.rotation.y += ((chosen ? -1.7 : 0) - c.g.userData.door.rotation.y) * (1 - Math.exp(-6 * dt));
+      if (chosen) c.pet.visible = false; // the friend actor takes over once freed; the cage stays behind, empty
+      if (!state.friend) { c.pet.rotation.z = Math.sin(now * 0.006 + c.x) * 0.08; if (c.id === 'gull') c.pet.userData.wings.forEach(([w, sz]) => { w.rotation.x = sz * Math.sin(now * 0.02) * 0.4; }); }
+      if (other && chs && chs.waveX > c.x - 1.5) c.sweep = Math.min(1, c.sweep + dt * 0.9);
+      if (c.sweep > 0) { c.g.position.set(c.x + c.sweep * 6, c.y0 + Math.sin(c.sweep * Math.PI) * 1.2 - c.sweep * c.sweep * 3, c.z + c.sweep * 2.5); c.g.rotation.z = -c.sweep * 4; c.g.visible = c.sweep < 0.98; }
+    }
+    const fe = state.friendEvent;
+    if (fe && fe.at !== lastFriendAt) { if (lastFriendAt !== undefined) friendAnim = { ...fe, t0: now }; lastFriendAt = fe.at; }
+    for (const k of ['turtle', 'gull']) friendActor[k].visible = false;
+    const fa = friendAnim, fr = fa ? friendActor[fa.who] : null;
+    if (fa && fr) {
+      const t = (now - fa.t0) / 1000;
+      const dur = fa.kind === 'freed' ? 2.0 : 3.0;
+      if (t > dur) friendAnim = null;
+      else {
+        fr.visible = true; fr.scale.setScalar(1);
+        const flap = () => fr.userData.wings?.forEach(([w, sz]) => { w.rotation.x = sz * Math.sin(now * 0.03) * 0.7; });
+        if (fa.kind === 'freed') {
+          if (fa.who === 'gull') { fr.position.set(fa.x + t * 3, fa.y + 0.3 + t * t * 2.5, fa.z + t * 1.5); fr.rotation.set(0, -0.4, 0.3); flap(); }
+          else { const u = Math.min(1, t / 1.2); fr.position.set(fa.x + u * 0.6, fa.y - 0.6 + Math.sin(u * Math.PI) * 1.0 - (t > 1.2 ? (t - 1.2) * 2.5 : 0), fa.z + u * 3); fr.rotation.set(0, -Math.PI / 2, 0); }
+        } else if (fa.kind === 'peck') {
+          // swoop in, peck the crack three times, fly off
+          const inT = Math.min(1, t / 0.9), outT = Math.max(0, t - 2.1);
+          fr.position.set(fa.x - 5 * (1 - inT) - 0.6 + outT * 4, fa.y + 4 * (1 - inT) * (1 - inT) + outT * outT * 5, fa.z + 2 * (1 - inT));
+          fr.rotation.set(0, 0, t > 0.9 && t < 2.1 ? -0.4 + Math.abs(Math.sin((t - 0.9) * 8)) * 0.5 : 0.2);
+          if (t < 0.9 || t > 2.1) flap();
+        } else if (fa.kind === 'catch') {
+          // turtle surfaces under Lumen, bounces, sinks again
+          const up = Math.min(1, t / 0.5), down = Math.max(0, t - 2.2);
+          fr.scale.setScalar(2.8); fr.position.set(fa.x + 2.5 + Math.min(t, 1.2) * 5, -1.7 + up * 1.05 - down * 1.5, fa.z); fr.rotation.set(0, -Math.PI / 2, Math.sin(t * 3) * 0.05);
+        }
+      }
+    }
+    if (state.phase === 'victory' && state.friend && !friendAnim) {
+      const fr2 = friendActor[state.friend], p0 = state.players[0];
+      fr2.visible = true; fr2.scale.setScalar(1);
+      if (state.friend === 'gull') { const a = now * 0.0015; fr2.position.set(p0.x + Math.cos(a) * 2.2, p0.y + 3.2 + Math.sin(now * 0.003) * 0.3, p0.z + Math.sin(a) * 2.2); fr2.rotation.set(0, -a - Math.PI / 2 + Math.PI, 0.35); fr2.userData.wings.forEach(([w, sz]) => { w.rotation.x = sz * Math.sin(now * 0.02) * 0.5; }); }
+      else { fr2.position.set(p0.x + 1.6, shadowFloorY(state.level, p0.x + 1.6, p0.y + 1, p0.z + 0.8) + 0.05 + Math.abs(Math.sin(now * 0.006)) * 0.25, p0.z + 0.8); fr2.rotation.set(0, -0.6, 0); }
+    }
     for (const g of refs.keys) g.userData.turn.rotation.y += dt * (wind > 0 ? 5 : 0.3);
     (state.level.pads || []).forEach((pd, i) => { const u = refs.pads[i]?.userData; if (!u) return; u.top.position.y += ((pd.done ? 0.04 : 0.12) - u.top.position.y) * (1 - Math.exp(-10 * dt)); u.ring.material.opacity = pd.done ? 0.95 : 0.35 + Math.sin(now * 0.005 + i) * 0.15; u.ring.material.color.set(pd.done ? '#8affd8' : '#ffd452'); });
     const lift = state.level.liftTimer || 0;

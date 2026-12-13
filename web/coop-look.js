@@ -846,3 +846,43 @@ export function buildGust() {
   g.visible = false;
   return g;
 }
+
+// ---- Ch. 1 rescue friends ----
+export function buildTurtle() {
+  const g = new THREE.Group();
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), toon('#4fae5c')); shell.scale.set(1, 0.7, 1.15); g.add(shell);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 6, 20), toon('#d9c27a')); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.15, 1); g.add(rim);
+  for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(new THREE.CircleGeometry(0.12, 6), toon('#3a8a48')); const a = i / 5 * Math.PI * 2; sp.position.set(Math.cos(a) * 0.25, 0.3, Math.sin(a) * 0.28); sp.lookAt(sp.position.clone().multiplyScalar(3)); g.add(sp); }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), toon('#8fd18a')); head.position.set(0.62, 0.12, 0); g.add(head);
+  for (const z of [-0.08, 0.08]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: '#1d1530' })); e.position.set(0.78, 0.18, z); g.add(e); }
+  const flips = [];
+  for (const [x, z] of [[0.3, 0.5], [0.3, -0.5], [-0.35, 0.45], [-0.35, -0.45]]) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), toon('#8fd18a')); f.scale.set(1.4, 0.35, 0.7); f.position.set(x, 0.02, z); g.add(f); flips.push(f); }
+  g.userData = { flips };
+  return shadowed(g);
+}
+export function buildGull() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), toon('#ffffff')); body.scale.set(1.5, 0.9, 0.9); g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), toon('#ffffff')); head.position.set(0.45, 0.22, 0); g.add(head);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 6), toon('#ffb52e')); beak.rotation.z = -Math.PI / 2; beak.position.set(0.72, 0.2, 0); g.add(beak);
+  for (const z of [-0.09, 0.09]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), new THREE.MeshBasicMaterial({ color: '#1d1530' })); e.position.set(0.58, 0.3, z); g.add(e); }
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 4), toon('#9aa3b5')); tail.rotation.z = Math.PI / 2; tail.position.set(-0.55, 0.05, 0); g.add(tail);
+  const wings = [];
+  for (const sz of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(0, 0.12, sz * 0.2); const w = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.75), toon('#c8ced8')); w.position.z = sz * 0.38; piv.add(w); const tip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.045, 0.2), toon('#3a3f4a')); tip.position.z = sz * 0.72; piv.add(tip); g.add(piv); wings.push([piv, sz]); }
+  g.userData = { wings };
+  return shadowed(g);
+}
+export function buildCage(floor) {
+  const g = new THREE.Group(); g.position.y = floor;
+  const wood = std('#8a5a33'), brass = std('#d9a441', 0.45, { metalness: 0.3 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.14, 16), wood); base.position.y = 0.07; g.add(base);
+  const bars = new THREE.Group(); g.add(bars);
+  for (let i = 0; i < 10; i++) { if (i === 0 || i === 1) continue; const a = i / 10 * Math.PI * 2; const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), brass); b.position.set(Math.cos(a) * 0.58, 0.68, Math.sin(a) * 0.58); bars.add(b); }
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), brass); dome.position.y = 1.22; dome.scale.y = 0.5; g.add(dome);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 6, 12), brass); ring.position.y = 1.6; g.add(ring);
+  // the door: two bars on a hinge facing the camera (+z side is turned toward the viewer by the caller)
+  const door = new THREE.Group(); door.position.set(Math.cos(0) * 0.58, 0, Math.sin(0) * 0.58); g.add(door);
+  for (const a of [0, 0.63]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), brass); b.position.set(Math.cos(a) * 0.58 - 0.58, 0.68, Math.sin(a) * 0.58); door.add(b); }
+  g.userData = { door, bars };
+  return shadowed(g);
+}
