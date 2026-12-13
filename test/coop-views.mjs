@@ -33,7 +33,7 @@ const ch1Lanes = (s) => { for (const id of ['seaGate', 'ice1', 'dark1', 'ice2', 
   assert.equal(f.view, 'side', 'both on the breakwater: side view');
   assert.ok(f.viewAt > 0 && typeof f.viewDir === 'number', 'viewAt/viewDir sent');
   assert.equal(snapshot(s).view, 'side');
-  assert.ok(Math.abs(L.z) <= 0.7 && Math.abs(T.z) <= 0.7, 'one lane: stick up/down is ignored');
+  assert.ok(Math.abs(L.z) <= 0.85 && Math.abs(T.z) <= 0.85, 'one lane: stick up/down is ignored');
   assert.ok(s.level.chase.active, 'the wave is coming');
 }
 

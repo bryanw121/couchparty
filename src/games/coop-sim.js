@@ -1357,7 +1357,7 @@ function updateChase(s, dt) {
   const r = [...c.restarts].reverse().find((q) => lead > q.x - 0.5) || c.restarts[0];
   c.waveX = r.wave; c.caught++;
   for (const p of s.players) {
-    p.x = r.x + (p.role === 'stitch' ? 0.6 : -0.6); p.y = 0.6; p.z = p.role === 'stitch' ? -0.5 : 0.5;
+    p.x = r.x + (p.role === 'stitch' ? 0.6 : -0.6); p.y = 0.6; p.z = p.role === 'stitch' ? -0.8 : 0.8;
     p.vx = p.vy = p.vz = 0; p.dashTimer = 0; p.stats.falls++;
   }
   for (const pl of level.platforms) if (pl.kind === 'bump') { pl.timer = 0; pl.active = false; }
@@ -1595,7 +1595,7 @@ export function step(s, dt = 1 / 60) {
     }
     // Funnel onto the lane as you reach it (the deck before it is wide), then hold it.
     // Each hero keeps its own half of the lane so neither hides the other from the side camera.
-    if (lane) { const zc = p.role === 'stitch' ? -0.5 : 0.5; p.z = p.x > (lane.lane0 ?? lane.x0) ? zc : p.z + (zc - p.z) * Math.min(1, dt * 9); }
+    if (lane) { const zc = p.role === 'stitch' ? -0.8 : 0.8; p.z = p.x > (lane.lane0 ?? lane.x0) ? zc : p.z + (zc - p.z) * Math.min(1, dt * 9); }
     // Heroes don't stand inside each other.
     if (other && Math.abs(p.y - other.y) < 0.9) {
       const dx = p.x - other.x, dz = p.z - other.z, d = Math.hypot(dx, dz);
