@@ -101,6 +101,8 @@ function makeChapter(chapter) {
         { id: 'ice2', x: 58.0, y: 0, z: -2.0, w: 0.6, h: 8, d: 3.6, kind: 'ice', breakBy: 'patch', open: false },
         { id: 'dark2', x: 62.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
         { id: 'chaseGate', x: 74.3, y: 0, z: 0, w: 0.5, h: 8, d: 7.6, kind: 'gate', open: false },
+        // Two cages block the breakwater: Lumen's BEAM frees the turtle, Tide's WAVE frees the gull. Whoever acts first chooses.
+        { id: 'cages', x: 78.0, y: 0, z: 0, w: 1.2, h: 6, d: 2.6, kind: 'cages', open: false },
         { id: 'rock1', x: 83.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
         { id: 'rock2', x: 107.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
         { id: 'rock3', x: 112.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
@@ -108,6 +110,7 @@ function makeChapter(chapter) {
       ],
       goalNeeds: ['ice1', 'dark1', 'ice2', 'dark2'],
       goalOpens: 'chaseGate',
+      cages: [{ id: 'turtle', x: 78.0, z: -0.6, by: 'stitch' }, { id: 'gull', x: 78.0, z: 0.6, by: 'patch' }],
       noCheckpoint: [[29.0, 44.0], [47.0, 65.0], [73.0, 150.0]],
       // Camera sections: the TV switches rig when both heroes are past x0.
       views: [{ id: 'side', x0: 74.6, lane0: 74.05, dir: 0 }],
@@ -360,6 +363,7 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     variant,
     phase: 'playing', // playing | chapterClear | victory
     view: 'diorama', viewAt: 0, viewDir: 0, // camera section for the TV
+    friend: null, friendUsed: false, friendEvent: null, // Ch. 1 rescue choice, kept for the whole run
     paused: false,
     time: 0,
     phaseTime: 0,
@@ -461,6 +465,8 @@ export function currentObjective(s) {
     }
     const next = l.walls.find((w) => w.breakBy && !w.open);
     if (next) return { x: next.x, y: 2.2, z: next.z, who: next.breakBy === 'patch' ? 'tide' : 'lumen', action: next.breakBy === 'patch' ? 'WAVE' : 'BEAM', label: next.breakBy === 'patch' ? "TIDE: SMASH LUMEN'S ICE" : "LUMEN: BURN TIDE'S DARK DOOR" };
+    const cages = l.walls.find((w) => w.kind === 'cages' && !w.open);
+    if (l.chase?.active && cages) return { x: cages.x, y: 2.4, z: 0, who: 'both', action: 'CHOOSE', label: 'FREE ONE: LUMEN BEAM = TURTLE · TIDE WAVE = GULL' };
     const rock = l.walls.find((w) => w.kind === 'rock' && !w.open && w.x > Math.min(p0.x, p1.x) - 1);
     const gap = l.platforms.find((pl) => pl.kind === 'bump' && pl.gap[1] > Math.min(p0.x, p1.x));
     if (l.chase?.active && gap && (!rock || gap.gap[0] < rock.x) && !gap.active) return { x: gap.x, y: 1.2, z: 0, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE A WATER BUMP' };
@@ -616,6 +622,7 @@ function fireSunBeam(s, lumen) {
     }
     return;
   }
+  if (freeFriend(s, 'turtle', lumen)) return;
   // 0c. Split Pier: burn away a dark door Lumen can reach (through the railing).
   for (const w of level.walls || []) {
     if (!w.open && w.breakBy === 'stitch' && wallDist(w, lumen.x, lumen.z) < 3.2) {
@@ -768,6 +775,7 @@ function ringTidalWave(s, tide) {
       say(s, 'Crates up!', "Crates are up! Go go go!", 'tide', null);
     }
   }
+  if (freeFriend(s, 'gull', tide)) return;
   // 0b2. Storm wave chase: raise a water bump in the gap just ahead of Tide.
   for (const pl of level.platforms) {
     if (pl.kind === 'bump' && tide.x > pl.gap[0] - 3.5 && tide.x < pl.gap[1] + 0.5 && Math.abs(tide.z) < 2) {
@@ -1194,7 +1202,7 @@ function botGlide(level, p, other) {
 // Bot helper: storm wave chase. Lumen blasts rocks, Tide raises bumps, both hop the gaps.
 function botChase(level, p, other) {
   const back = Math.min(p.x, other.x);
-  const rock = level.walls.find((w) => w.kind === 'rock' && !w.open && w.x > back - 1);
+  const rock = level.walls.find((w) => (w.kind === 'rock' || w.kind === 'cages') && !w.open && w.x > back - 1);
   const gap = level.platforms.find((pl) => pl.kind === 'bump' && pl.gap[1] > p.x - 0.3);
   const out = { gx: level.goal.x, gz: 0, wantJump: false, wantPower: false };
   if (rock && (!gap || rock.x < gap.gap[0])) {
@@ -1262,6 +1270,14 @@ function updateGlide(s, dt) {
   }
   if (!gl) return;
   if (!s.players.some((p) => p.x < gl.landX - 0.3 && p.y < -3.0)) return;
+  // The turtle you saved surfaces and bounces you back up (once).
+  if (s.friend === 'turtle' && !s.friendUsed) {
+    const L = s.players.find((q) => q.role === 'stitch');
+    friendHelp(s, 'catch', L.x, -1.0, L.z);
+    for (const p of s.players) { p.y = Math.max(p.y, -1.0); p.vy = 13; p.stun = 0; p.vx = Math.max(p.vx, 6); }
+    say(s, 'The turtle!', 'Our turtle caught us! Up we go!', 'tide', null);
+    return;
+  }
   // Someone dropped into the sea: both back to the cliff, clouds roll back in.
   gl.fails++;
   for (const p of s.players) {
@@ -1271,6 +1287,23 @@ function updateGlide(s, dt) {
   for (const c of level.clouds || []) c.gone = false;
   level.gusts.length = 0;
   say(s, 'Into the sea!', 'Hold on tight, Tide. Again!', 'lumen', null);
+}
+
+// Ch. 1 rescue: the friend you free comes back to help once later (gull: Ch. 2 maze, turtle: Ch. 3 glide).
+function freeFriend(s, who, hero) {
+  const level = s.level, w = (level.walls || []).find((q) => q.id === 'cages');
+  if (!w || w.open || s.friend) return false;
+  if (wallDist(w, hero.x, hero.z) > (hero.role === 'stitch' ? 3.2 : 2.6)) return false;
+  s.friend = who; s.friendUsed = false; w.open = true; hero.stats.combos++;
+  s.friendEvent = { kind: 'freed', who, x: w.x, y: 1.0, z: who === 'turtle' ? -0.6 : 0.6, at: Math.round(s.time * 100) / 100 };
+  s.sparks.push({ x: w.x, y: 1.0, z: 0, color: who === 'turtle' ? '#7be39a' : '#ffd86b', ttl: 0.9 });
+  say(s, who === 'turtle' ? 'Turtle freed!' : 'Gull freed!', who === 'turtle' ? "Go on, little one!" : "Fly, gull! Fly!", hero.role === 'stitch' ? 'lumen' : 'tide', null);
+  return true;
+}
+function friendHelp(s, kind, x, y, z) {
+  s.friendUsed = true;
+  s.friendEvent = { kind, who: s.friend, x, y, z, at: Math.round(s.time * 100) / 100 };
+  s.sparks.push({ x, y, z, color: s.friend === 'turtle' ? '#7be39a' : '#ffd86b', ttl: 0.9 });
 }
 
 function updatePads(s) {
@@ -1287,6 +1320,16 @@ function updatePads(s) {
     }
     s.sparks.push({ x: pad.x, y: pad.y + 0.4, z: pad.z, color: '#ffe875', ttl: 0.7 });
     say(s, 'Click!', pad.id === 'pad1' ? 'Door open, come on in!' : 'That turned it! Your way is open!', 'lumen', null);
+  }
+  // The gull you saved pecks the jammed crack open for tiny Lumen (once).
+  if (s.friend === 'gull' && !s.friendUsed) {
+    const L = s.players.find((q) => q.role === 'stitch');
+    for (const w of level.walls || []) {
+      if (w.jam && L.tiny && Math.abs(L.x - w.x) < 1.6 && L.z > w.hole[0] - 0.6 && L.z < w.hole[1] + 0.6) {
+        w.jam = false; friendHelp(s, 'peck', w.x, w.y + 1.0, (w.hole[0] + w.hole[1]) / 2);
+        say(s, 'The gull!', 'Our gull! It pecked the gears loose!', 'lumen', null);
+      }
+    }
   }
   // Section checkpoints up high (the normal ones only count near sea level).
   for (const cp of level.cps || []) {
@@ -1764,6 +1807,7 @@ export function snapshot(s) {
     call: s.call,
     objective: currentObjective(s),
     view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
+    friend: s.friend || null, friendUsed: !!s.friendUsed, friendEvent: s.friendEvent ? { ...s.friendEvent } : null,
     chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: s.level.chase.waveX, caught: s.level.chase.caught } : null,
     players: s.players.map((p) => ({
       id: p.id, name: p.name, role: p.role, color: p.color, bot: p.bot, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
@@ -1833,6 +1877,7 @@ export function compactFrame(s) {
     voiceId: s.voiceId,
     objective: currentObjective(s),
     view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
+    friend: s.friend || null, friendUsed: !!s.friendUsed, friendEvent: s.friendEvent ? { ...s.friendEvent } : null,
     chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: r(s.level.chase.waveX), caught: s.level.chase.caught } : null,
     players: s.players.map((p) => ({
       id: p.id, role: p.role, bot: p.bot,
@@ -1842,6 +1887,7 @@ export function compactFrame(s) {
       kite: !!p.kite, tow: !!p.tow,
     })),
     clouds: (s.level.clouds || []).map((c) => c.gone),
+    glideFails: s.level.glide?.fails ?? null,
     gusts: (s.level.gusts || []).map((g) => ({ x: r(g.x), y: r(g.y), z: r(g.z), r: g.r, ttl: r(g.ttl) })),
     wind: r(s.level.windTimer || 0),
     pads: (s.level.pads || []).map((q) => q.done),

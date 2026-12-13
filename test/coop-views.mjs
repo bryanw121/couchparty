@@ -225,4 +225,37 @@ for (const v of Object.keys(VARIANTS)) {
   assert.equal(s.phase, 'victory', `bots glide in and beat all 3 boss phases (${v})`);
   assert.equal(s.level.glide.fails, 0, `bots make the glide first try (${v})`);
 }
+
+// ---------- Early choice: free the turtle (Lumen BEAM) or the gull (Tide WAVE) in Ch. 1 ----------
+{
+  const s = createAdventure(H, 1); ch1Lanes(s); const [L, T] = s.players;
+  put(L, 77.0, 0.05, -0.5); put(T, 76.0, 0.05, 0.5); adv(s, 2);
+  hold(s, 'a', { x: 1 }, 30);
+  assert.ok(L.x < 77.5, 'the cages block the breakwater');
+  tap(s, 'b', { power: true });
+  assert.equal(s.friend, 'gull', 'Tide acted first: the gull is free');
+  assert.ok(wall(s, 'cages').open && compactFrame(s).friend === 'gull' && compactFrame(s).friendEvent.kind === 'freed');
+  L.powerCd = 0; tap(s, 'a', { power: true });
+  assert.equal(s.friend, 'gull', 'the choice is final');
+  // Carried into Ch. 2: the gull pecks the jammed crack open once, no wind-up needed.
+  for (let i = 0; i < 2; i++) { s.phase = 'chapterClear'; s.phaseTime = 0.01; adv(s, 2); if (s.chapter === 2) break; }
+  assert.equal(s.chapter, 2); assert.equal(s.friend, 'gull');
+  ch2Top(s); s.level.pads[0].done = true; s.level.pads[1].done = true; wall(s, 'clockWall').open = true; wall(s, 'tt1').open = true;
+  put(L, 99, 5.65, -5.0); put(T, 97, 5.65, 0); adv(s, 2); L.powerCd = 0; tap(s, 'a', { power: true }); adv(s, 25);
+  put(L, 100.8, 5.65, -5.0); hold(s, 'a', { x: 1 }, 40);
+  assert.ok(L.x > 102.3 && s.friendUsed && s.friendEvent.kind === 'peck', 'the gull opens the crack');
+}
+{
+  const s = createAdventure(H, 1); ch1Lanes(s); const [L] = s.players;
+  put(L, 76.5, 0.05, -0.5); adv(s, 2); tap(s, 'a', { power: true });
+  assert.equal(s.friend, 'turtle', 'Lumen acted first: the turtle is free');
+  // Ch. 3: the turtle catches one fall during the glide, the second fall restarts.
+  s.phase = 'chapterClear'; s.phaseTime = 0.01; adv(s, 2); s.phase = 'chapterClear'; s.phaseTime = 0.01; adv(s, 2);
+  assert.equal(s.chapter, 3);
+  put(L, -50, -3.2, 0); L.vy = -5; adv(s, 3);
+  assert.ok(s.level.glide.fails === 0 && L.vy > 5 && s.friendEvent.kind === 'catch', 'the turtle bounces you back up');
+  assert.equal(compactFrame(s).glideFails, 0);
+  put(L, -50, -3.2, 0); L.vy = -5; adv(s, 3);
+  assert.equal(s.level.glide.fails, 1, 'only once');
+}
 console.log('coop-views: all tests passed');
