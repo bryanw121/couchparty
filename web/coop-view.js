@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapshot } from '../src/games/coop-sim.js';
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
+import { createScenes } from './coop-scenes.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
   buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildTurtle, buildGull, buildCage, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
@@ -138,7 +139,16 @@ const bigStrike = buildBigStrike(); scene.add(bigStrike);
 const stormWave = buildStormWave(); stormWave.visible = false; scene.add(stormWave);
 let lastCaught = 0, waveShown = 0, waveWasActive = false;
 const tinyS = [1, 1];
-const anim = [0, 1].map(() => ({ phase: 0, walk: 0, sq: 1, sqV: 0, leanX: 0, leanZ: 0, lastYaw: 0, lastVy: 0, wasUp: false }));
+const anim = [0, 1].map(() => ({ phase: 0, walk: 0, sq: 1, sqV: 0, leanX: 0, leanZ: 0, lastYaw: 0, lastVy: 0, wasUp: false, mouth: 0, squint: 1, flip: 0, tumble: 0, airJumps: 0, hadJump: false, blinkAt: 1500 + Math.random() * 2500, look: 0, lookT: 0 }));
+// blinks and little glances: they make the heroes feel alive between actions (runs in cutscenes too)
+function animateFaces(now, dt) {
+  for (let i = 0; i < 2; i++) {
+    const an = anim[i], u = heroes[i].userData;
+    if (now > an.blinkAt + 140) an.blinkAt = now + 1800 + Math.random() * 3200 + (Math.random() < 0.2 ? -1500 : 0);
+    const b = now > an.blinkAt ? Math.sin(((now - an.blinkAt) / 140) * Math.PI) : 0;
+    if (u.eyes) u.eyes.forEach((e) => { e.scale.y = Math.max(0.08, (1 - b) * an.squint); });
+  }
+}
 const kite = buildKite(); playerGroups[0].add(kite);
 const towRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), new THREE.MeshStandardMaterial({ color: '#e8d3a0' }));
 towRope.visible = false; scene.add(towRope);
@@ -342,6 +352,9 @@ loadGlb('prism-prop.glb', (root) => { for (const slot of prismPool) { slot.clear
 // Dynamic chapter & theme geometry container
 const levelGroup = new THREE.Group();
 scene.add(levelGroup);
+function flashScreen() { const fl = document.getElementById('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+const scenes = createScenes({ scene, camera, levelGroup, playerGroups, playerVisuals, heroes, backdrop, audio, makeGlyph, flash: flashScreen, shake: (v) => { shake = Math.max(shake, v); } });
+let sceneWasOn = false, loaderDone = false;
 
 let builtChapter = -1, builtVariant = '';
 const refs = {
@@ -550,6 +563,7 @@ function mergeFrame(prev, inc) {
   prev.variant = inc.variant || prev.variant || 'coastal';
   prev.synergy = !!inc.synergy;
   prev.phase = inc.phase;
+  prev.scene = inc.scene ?? null;
   prev.paused = inc.paused;
   prev.event = inc.event;
   prev.call = inc.call;
@@ -772,6 +786,28 @@ function tick(now) {
   }
 
   backdrop.update(now / 1000);
+  animateFaces(now, dt);
+  if (!loaderDone && builtChapter > 0) {
+    // fade the loading screen once the first real frame is up (and it has shown long enough not to flicker)
+    loaderDone = true;
+    const ld = document.getElementById('loader');
+    if (ld) setTimeout(() => ld.classList.add('done'), Math.max(0, 1200 - performance.now()));
+  }
+
+  // wordless cutscenes own the picture while the sim is in its cutscene phase
+  const sceneOn = scenes.update(state.phase === 'cutscene' ? state.scene : null, dt, now);
+  if (sceneOn) {
+    sceneWasOn = true;
+    if (shake > 0) { shake = Math.max(0, shake - dt); const k = shake * shake * 1.6; camera.position.x += Math.sin(now * 0.09) * k; camera.position.y += Math.sin(now * 0.11 + 1) * k; }
+    look.render(dt, now);
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (sceneWasOn) {
+    // cut (under a quick dip to black) straight to the gameplay camera
+    camInit = false;
+    for (let i = 0; i < 2; i++) { playerGroups[i].scale.setScalar(1); dispPos[i].set(state.players[i]?.x || 0, state.players[i]?.y || 0, state.players[i]?.z || 0); }
+  }
 
   // Sync HUD (cached)
   const chTitle = state.chapterTitle || 'Lumen & Tide';
@@ -978,7 +1014,7 @@ function tick(now) {
       stormWave.position.set(ch ? ch.waveX : stormWave.position.x, -0.75 - (1 - waveShown) * 6, 0);
       stormWave.userData.foam.forEach((f, k) => { f.rotation.set(now * 0.002 + k, now * 0.003, 0); f.position.y += Math.sin(now * 0.01 + k) * 0.01; });
     }
-    if (ch && ch.caught > lastCaught) { shake = Math.max(shake, 0.6); hitStop = 0.09; audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+    if (ch && ch.caught > lastCaught) { shake = Math.max(shake, 0.6); hitStop = 0.09; anim[0].tumble = anim[1].tumble = 1; audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
     lastCaught = ch ? ch.caught : 0;
     if (ch && ch.active && !waveWasActive) { audio.play('thunder'); shake = Math.max(shake, 0.35); }
     waveWasActive = !!(ch && ch.active);
@@ -1017,7 +1053,7 @@ function tick(now) {
       g.userData.rings.forEach((r, k) => { const t = ((now * 0.0012 + k / 4) % 1); r.position.y = t * hgt; r.scale.setScalar(q.r * (0.7 + t * 0.4)); r.material.opacity = 0.7 * (1 - t) * Math.min(1, q.ttl / 0.3); });
     }
     const fails = state.level.glide?.fails || 0;
-    if (fails > lastGlideFails) { shake = Math.max(shake, 0.6); hitStop = 0.09; audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+    if (fails > lastGlideFails) { shake = Math.max(shake, 0.6); hitStop = 0.09; anim[0].tumble = anim[1].tumble = 1; audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
     lastGlideFails = fails;
     const chs = state.chase;
     for (const c of refs.cages) {
@@ -1155,7 +1191,8 @@ function tick(now) {
     if (p.vy > 7.5 && !lastJump[i]) audio.play('jump');
     lastJump[i] = p.vy > 7.5;
     if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); anim[i].sqV -= clamp(2.5 + Math.abs(anim[i].lastVy) * 0.45, 2.5, 7.5); }
-    if (p.vy > 7.5 && !anim[i].wasUp) anim[i].sqV += 5.5;
+    if (p.vy > 7.5 && !anim[i].wasUp) { anim[i].sqV += 5.5; anim[i].mouth = 1; if (!lastGrounded[i] && !p.grounded && anim[i].airJumps++ >= 0 && anim[i].hadJump) anim[i].flip = 1; anim[i].hadJump = true; }
+    if (p.grounded) { anim[i].airJumps = 0; anim[i].hadJump = false; }
     anim[i].wasUp = p.vy > 7.5; anim[i].lastVy = p.vy || 0;
     lastGrounded[i] = !!p.grounded;
     landSquash[i] = Math.max(0, landSquash[i] - dt);
@@ -1180,11 +1217,35 @@ function tick(now) {
       const ph = an.phase + j * Math.PI, b = f.userData.base;
       f.position.set(b.x, b.y + Math.max(0, Math.sin(ph)) * 0.12 * k + (p.grounded ? 0 : 0.06), b.z + Math.cos(ph) * 0.17 * k);
     });
+    // per-action arm poses: run swing, jump reach, fall flail, power moves, cheer
+    const pa = clamp((p.powerAnim || 0) / 0.35, 0, 1), cheer = state.phase === 'chapterClear' || state.phase === 'victory';
+    const falling = !p.grounded && (p.vy || 0) < -3.5, stunned = (p.stun || 0) > 0;
     if (hu0.arms) hu0.arms.forEach((a, j) => {
       const air = p.grounded ? 0 : clamp((p.vy || 0) * 0.08, -0.5, 0.9);
-      a.rotation.x = (j ? -1 : 1) * sw * 0.7 * k - air * 0.4;
-      a.rotation.z = a.userData.z0 * (1 + Math.max(0, air) * 1.4 + (p.powerAnim > 0 ? 1.2 : 0));
+      let rx = (j ? -1 : 1) * sw * 0.7 * k - air * 0.4, up = Math.max(0, air) * 1.4;
+      if (falling) { rx = Math.sin(now * 0.03 + j * Math.PI) * 0.9; up = 1.6; }
+      if (stunned) { rx = 0.3; up = -0.5; }
+      if (pa > 0) {
+        if (i === 0 && j === 1) { rx = -1.5 * Math.sin(pa * Math.PI * 0.5 + 0.6); up = 0.3; } // Lumen thrusts the staff forward
+        if (i === 1 && j === 0) { rx = -2.8 * Math.sin((1 - pa) * Math.PI); up = 0.8; }   // Tide swings the bell overhead
+        if ((i === 0 && j === 0) || (i === 1 && j === 1)) { rx = 0.5; up = 0.4; }         // off-hand braces
+      }
+      if (cheer) { rx = -2.4 + Math.sin(now * 0.02 + j * 1.3 + i) * 0.4; up = 0.6; }
+      a.rotation.x += (rx - a.rotation.x) * (1 - Math.exp(-(pa > 0 || falling ? 30 : 16) * dt));
+      a.rotation.z = a.userData.z0 * (1 + up);
     });
+    if (i === 0 && hu0.staff) hu0.staff.rotation.x = -pa * 1.1;
+    // mouth: opens on effort, shouts and surprise, then settles
+    an.mouth = Math.max(an.mouth - dt * 4, pa > 0.5 ? 1 : 0, falling ? 0.7 : 0, cheer ? 0.6 + Math.sin(now * 0.02) * 0.3 : 0, stunned ? 0.5 : 0);
+    if (hu0.mouth) hu0.mouth.scale.y = 0.35 + an.mouth * 0.9;
+    an.squint = stunned ? 0.35 : 1;
+    // cheer hop + double-jump front flip + tumble when the sea catches them
+    if (cheer && p.grounded) g.position.y += Math.abs(Math.sin(now * 0.012 + i * 1.4)) * 0.35;
+    if (an.flip > 0) an.flip = Math.max(0, an.flip - dt / 0.42);
+    if (an.tumble > 0) an.tumble = Math.max(0, an.tumble - dt / 0.7);
+    const th = an.flip > 0 ? -(1 - an.flip) * Math.PI * 2 : 0, C = 1.1;
+    heroes[i].rotation.x = th; heroes[i].position.set(0, C * (1 - Math.cos(th)), -C * Math.sin(th));
+    heroes[i].rotation.z = an.tumble > 0 ? Math.sin(an.tumble * Math.PI) * Math.PI * 2 * (i ? 1 : -1) : 0;
     if (hu0.cloak) hu0.cloak.rotation.x = -0.1 * k + Math.sin(an.phase * 2) * 0.03 * k;
 
     // squash & stretch on a bouncy spring (volume-preserving), so shapes flow instead of popping

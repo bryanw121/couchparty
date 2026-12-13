@@ -5,7 +5,7 @@
 
 export function createCoopAudio({ voiceUrl = null } = {}) {
   let ctx = null, master = null, compressor = null;
-  let musicBus = null, sfxBus = null, voiceBus = null, ambientBus = null, reverbSend = null;
+  let musicBus = null, sfxBus = null, voiceBus = null, ambientBus = null, reverbSend = null, sceneBus = null;
   let noiseBuf = null, oceanNode = null, oceanFilter = null, oceanLfo = null;
   let enabled = false, musicTimer = null;
   let mode = 'explore'; // explore | boss | victory
@@ -128,6 +128,10 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       ambientBus.gain.value = 0.065;
       ambientBus.connect(compressor);
 
+      sceneBus = ctx.createGain();
+      sceneBus.gain.value = 1.0;
+      sceneBus.connect(compressor);
+
       // Stereo hall reverb send
       const convolver = ctx.createConvolver();
       convolver.buffer = makeImpulseResponse(ctx, 1.55, 2.5);
@@ -201,6 +205,62 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     src.connect(flt).connect(g).connect(bus || sfxBus);
     src.start(t, Math.random() * 1.5, dur + 0.02);
   }
+
+  // ---------- cutscene scores (wordless: music, foley and little voice chirps, all procedural) ----------
+  const N = (n) => 440 * Math.pow(2, (n - 69) / 12); // midi -> Hz
+  function sweep(f0, f1, dur, vol, delay, type = 'sine', reverb = 0.4) { tone(f0, dur, { type, vol, endFreq: f1, delay, bus: sceneBus, reverb }); }
+  function pad(notes, dur, delay, vol = 0.03) { for (const n of notes) { tone(N(n), dur, { type: 'sawtooth', vol, delay, bus: sceneBus, cutoff: 900, reverb: 0.5, attack: Math.min(0.6, dur * 0.3) }); tone(N(n + 12), dur, { type: 'sine', vol: vol * 0.6, delay, bus: sceneBus, reverb: 0.5, attack: Math.min(0.6, dur * 0.3) }); } }
+  function harp(notes, delay, step = 0.11, vol = 0.07) { notes.forEach((n, i) => tone(N(n), 0.9, { type: 'triangle', vol, delay: delay + i * step, bus: sceneBus, reverb: 0.55, attack: 0.006 })); }
+  function bell(n, delay, vol = 0.06) { tone(N(n), 1.8, { type: 'sine', vol, delay, bus: sceneBus, reverb: 0.7, attack: 0.004 }); tone(N(n) * 2.76, 0.7, { type: 'sine', vol: vol * 0.3, delay, bus: sceneBus, reverb: 0.7, attack: 0.004 }); }
+  function chirp(who, shape, delay) {
+    // tiny wordless 'voice': Lumen bright and bouncy, Tide softer and lower
+    const b = who === 'lumen' ? 620 : who === 'tide' ? 470 : 200, typ = who === 'boss' ? 'square' : 'triangle';
+    const seq = { hm: [[1, 1.25, 0.16]], oh: [[1.3, 0.95, 0.22]], yes: [[1, 1.35, 0.1], [1.35, 1.5, 0.12]], hey: [[1.1, 1.5, 0.12], [1.4, 1.2, 0.14]], giggle: [[1.4, 1.6, 0.07], [1.3, 1.5, 0.07], [1.45, 1.7, 0.09]] }[shape];
+    let d = delay; for (const [a, z, len] of seq) { tone(b * a, len, { type: typ, vol: 0.075, endFreq: b * z, delay: d, bus: sceneBus, reverb: 0.25, attack: 0.012, cutoff: who === 'boss' ? 900 : 0 }); d += len * 0.9; }
+  }
+  function boom(delay, vol = 0.22) { if (!ctx) return; tone(72, 0.9, { type: 'sawtooth', vol, endFreq: 30, cutoff: 360, delay, bus: sceneBus, reverb: 0.6 }); noiseBurst(0.9, vol * 0.9, 520, delay, sceneBus, 0.5); noiseBurst(0.12, vol * 0.6, 3200, delay, sceneBus, 0.8); }
+  function sparkle(delay, n = 14, span = 0.6) { for (let i = 0; i < n; i++) tone(1800 + Math.random() * 2600, 0.25, { type: 'sine', vol: 0.03, delay: delay + Math.random() * span, bus: sceneBus, reverb: 0.6, attack: 0.003 }); }
+  function pop(delay) { sweep(260, 900, 0.12, 0.12, delay, 'sine', 0.2); bell(84, delay + 0.05, 0.04); noiseBurst(0.06, 0.06, 2400, delay, sceneBus); }
+  const SCORES = {
+    intro() {
+      pad([50, 54, 57], 3.0, 0); harp([62, 66, 69, 74, 78], 0.2, 0.16); bell(86, 0.6); bell(81, 1.8); sweep(146, 140, 1.1, 0.05, 1.6, 'sine', 0.5); // distant boat horn
+      pad([46, 50, 53], 2.6, 2.9, 0.034); sweep(60, 90, 2.2, 0.05, 2.9, 'sawtooth', 0.4); noiseBurst(2.2, 0.05, 240, 2.9, sceneBus, 0.4);
+      chirp('boss', 'hm', 4.4); boom(5.2, 0.26);
+      noiseBurst(0.5, 0.09, 6500, 6.0, sceneBus, 0.7); sparkle(6.0, 22, 0.8);
+      [6.3, 6.7, 7.1].forEach((d) => sweep(1900, 700, 1.2, 0.035, d));
+      bell(93, 9.35, 0.03); bell(95, 9.6, 0.03);
+      pop(10.0); pop(10.3); chirp('lumen', 'oh', 10.1); chirp('tide', 'oh', 10.4);
+      chirp('lumen', 'hm', 11.0); chirp('tide', 'hm', 11.2); chirp('lumen', 'yes', 11.7); chirp('tide', 'yes', 11.85);
+      tone(120, 0.18, { type: 'sine', vol: 0.16, endFreq: 70, delay: 12.45, bus: sceneBus }); sparkle(12.45, 8, 0.3);
+      bell(88, 12.8, 0.07); bell(83, 12.95, 0.07);
+      harp([62, 66, 69, 74], 13.0, 0.1, 0.06); pad([50, 57, 62, 66], 1.6, 12.9, 0.028);
+    },
+    ch1to2() {
+      pad([57, 61, 64], 5.5, 0, 0.026); harp([57, 59, 61, 62, 64, 66, 68, 69, 71, 73], 0.3, 0.42, 0.055);
+      bell(81, 1.9, 0.07); sparkle(1.9, 6, 0.3); chirp('lumen', 'hey', 2.0);
+      for (let i = 0; i < 10; i++) tone(N(96 - i), 0.5, { type: 'sine', vol: 0.025, delay: 3.0 + i * 0.12, bus: sceneBus, reverb: 0.7 });
+      tone(2400, 1.6, { type: 'sine', vol: 0.012, delay: 3.1, bus: sceneBus, reverb: 0.8, attack: 0.4 });
+      bell(76, 5.4, 0.05);
+    },
+    ch2to3() {
+      sweep(55, 50, 1.6, 0.06, 0, 'sawtooth', 0.3); sweep(1400, 200, 0.75, 0.05, 0.8);
+      tone(110, 0.4, { type: 'sine', vol: 0.24, endFreq: 40, delay: 1.55, bus: sceneBus }); tone(180, 0.15, { type: 'square', vol: 0.05, delay: 1.55, bus: sceneBus, cutoff: 1600 }); noiseBurst(0.2, 0.12, 2800, 1.55, sceneBus);
+      [2.1, 2.55, 3.0].forEach((d) => tone(1400, 0.05, { type: 'square', vol: 0.02, delay: d, bus: sceneBus, cutoff: 3000 }));
+      [N(45), N(46), N(51), N(52)].forEach((f) => tone(f, 1.2, { type: 'sawtooth', vol: 0.05, delay: 3.5, bus: sceneBus, cutoff: 1400, reverb: 0.5 }));
+      chirp('boss', 'oh', 3.55); boom(3.5, 0.24); boom(4.3, 0.18); boom(5.0, 0.2);
+      [4.0, 4.4, 4.8, 5.2, 5.6].forEach((d) => tone(N(33), 0.3, { type: 'sine', vol: 0.12, delay: d, bus: sceneBus }));
+    },
+    ending() {
+      pad([50, 54, 57, 62], 3.5, 0.6, 0.03); bell(86, 0.7, 0.08); bell(90, 0.75, 0.05); sparkle(0.7, 16, 0.9);
+      [1.6, 2.3, 3.0].forEach((d, i) => bell(79 + i * 4, d, 0.05));
+      harp([74, 73, 71, 69, 71, 74, 78, 76], 2.2, 0.38, 0.05);
+      pad([55, 59, 62], 2.0, 4.2, 0.026);
+      noiseBurst(0.6, 0.05, 900, 6.0, sceneBus, 0.6);
+      harp([62, 64, 66, 69, 71, 74, 76, 78, 81], 6.5, 0.1, 0.05);
+      chirp('lumen', 'hey', 7.0); chirp('tide', 'hey', 7.25); chirp('boss', 'giggle', 7.7); chirp('lumen', 'giggle', 8.3); chirp('tide', 'yes', 8.6);
+      pad([50, 57, 62, 66, 69], 1.8, 8.6, 0.03); bell(86, 9.3, 0.06); harp([62, 66, 69, 74], 9.3, 0.06, 0.05);
+    },
+  };
 
   // Smoothly duck background music while a human voice line is speaking
   function duckMusic(seconds) {
@@ -304,7 +364,7 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     if (!enabled || document.hidden) return;
     const interval = mode === 'boss' ? 190 : 285;
     musicTimer = setInterval(() => {
-      if (!enabled || !ctx || ctx.state !== 'running' || document.hidden || mode === 'victory') return;
+      if (!enabled || !ctx || ctx.state !== 'running' || document.hidden || mode === 'victory' || mode === 'scene') return;
       if (oceanFilter) oceanFilter.frequency.setTargetAtTime(mode === 'boss' ? 620 : 320, ctx.currentTime, 0.5);
       if (ambientBus) ambientBus.gain.setTargetAtTime(mode === 'boss' ? 0.11 : 0.065, ctx.currentTime, 0.5);
 
@@ -366,6 +426,18 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       }
     },
     isEnabled() { return enabled; },
+    scene(id) {
+      // fresh bus per scene so a skip can fade it out cleanly
+      mode = 'scene';
+      if (!ctx || !enabled || ctx.state !== 'running') return;
+      const old = sceneBus; sceneBus = ctx.createGain(); sceneBus.gain.value = 1; sceneBus.connect(compressor);
+      if (old) { old.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05); setTimeout(() => old.disconnect(), 600); }
+      (SCORES[id] || (() => {}))();
+    },
+    stopScene() {
+      if (sceneBus && ctx) sceneBus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.12);
+      mode = '';
+    },
     setMode(next) {
       if (mode === next) return;
       mode = next;

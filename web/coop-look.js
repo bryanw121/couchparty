@@ -199,7 +199,7 @@ function lantern(withLight) {
 }
 
 // Distant lighthouse landmark with a slow sweeping beam.
-function lighthouse(rng) {
+export function lighthouse(rng = seeded(7)) {
   const lh = new THREE.Group();
   lh.add(rockCluster(rng, 0, 0, 10, 10, 4, 0.2));
   for (let i = 0; i < 6; i++) {
@@ -212,7 +212,7 @@ function lighthouse(rng) {
   const pivot = new THREE.Group(); pivot.position.y = 19.5; lh.add(pivot);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(5, 40, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#fff0c0', transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   cone.geometry.translate(0, -20, 0); cone.rotation.z = Math.PI / 2 - 0.08; pivot.add(cone);
-  lh.userData.pivot = pivot;
+  lh.userData = { pivot, lamp, cone };
   return lh;
 }
 
@@ -283,7 +283,7 @@ export function buildBackdrop(scene) {
   scene.add(hemi, sun, sun.target, fill);
 
   return {
-    ocean, sun,
+    ocean, sun, group, sky: group.children[0],
     setIsles: ocean.userData.setIsles,
     // Keep the shadow box centred on the action.
     follow(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x - 16, 26, z + 18); near.x = x; near.z = z; },
@@ -470,6 +470,11 @@ function eye(x, y, z, s = 1) {
   g.position.set(x, y, z);
   return g;
 }
+// small smile; scale.y opens it into an 'o' for shouts and effort
+function makeMouth(x, y, z) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: '#5a1f2e' }));
+  m.scale.set(1.3, 0.35, 0.4); m.position.set(x, y, z); return m;
+}
 function cheeks(head, y, z, c) {
   const m = new THREE.MeshBasicMaterial({ color: c });
   for (const s of [-1, 1]) { const ch = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), m); ch.position.set(s * 0.25, y, z); ch.rotation.y = s * 0.5; head.add(ch); }
@@ -481,8 +486,9 @@ export function makeLumen() {
   const torso = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 16), toon('#ffb83a'))); torso.scale.set(1, 1.05, 0.95); torso.position.y = 0.55; body.add(torso);
   const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), toon('#fff0c8')); belly.scale.set(1, 1, 0.5); belly.position.set(0, 0.48, 0.24); body.add(belly);
   const head = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 18), toon('#ffe7b0'))); head.position.y = 1.22; body.add(head);
-  head.add(eye(-0.15, 0.04, 0.37), eye(0.15, 0.04, 0.37));
+  const eyes = [eye(-0.15, 0.04, 0.37), eye(0.15, 0.04, 0.37)]; head.add(...eyes);
   cheeks(head, -0.1, 0.37, '#ff9a7a');
+  const mouth = makeMouth(0, -0.15, 0.405); head.add(mouth);
   const crown = new THREE.Group(); crown.position.y = 1.62; body.add(crown);
   const rayMat = glow('#ffcf3a', 1.6);
   for (let i = 0; i < 7; i++) {
@@ -501,7 +507,7 @@ export function makeLumen() {
   const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), glow('#fff0a0', 2.5)); orb.position.set(0.72, 1.32, 0.18); body.add(orb);
   const feet = [];
   for (const s of [-1, 1]) { const f = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), toon('#8a4a24'))); f.scale.set(1, 0.6, 1.3); f.position.set(s * 0.18, 0.08, 0.05); f.userData.base = f.position.clone(); body.add(f); feet.push(f); }
-  g.userData = { body, orb, crown, head, arms, feet, color: '#ffc94a' };
+  g.userData = { body, orb, crown, head, arms, feet, eyes, mouth, staff, color: '#ffc94a' };
   return shadowed(g);
 }
 
@@ -513,8 +519,9 @@ export function makeTide() {
   const cloak = outlined(new THREE.Mesh(new THREE.LatheGeometry(pts, 24), toon('#2fb6d6')), 0.04); cloak.position.y = 0.05; body.add(cloak);
   const hem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 24), toon('#e6fbff')); hem.rotation.x = Math.PI / 2; hem.position.y = 0.1; body.add(hem);
   const head = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 18), toon('#d8f6ff'))); head.position.y = 1.18; body.add(head);
-  head.add(eye(-0.14, 0.02, 0.34), eye(0.14, 0.02, 0.34));
+  const eyes = [eye(-0.14, 0.02, 0.34), eye(0.14, 0.02, 0.34)]; head.add(...eyes);
   cheeks(head, -0.11, 0.33, '#ff9fb4');
+  const mouth = makeMouth(0, -0.15, 0.36); head.add(mouth);
   const hood = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.47, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), toon('#1f93c0')), 0.04); hood.position.y = 1.2; hood.rotation.x = -0.35; body.add(hood);
   const curl = outlined(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.07, 8, 16, Math.PI * 1.5), toon('#e6fbff'))); curl.position.set(0, 1.72, -0.12); curl.rotation.set(0, Math.PI / 2, 0.6); body.add(curl);
   const arms = [];
@@ -528,7 +535,7 @@ export function makeTide() {
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 0.26, 14), new THREE.MeshStandardMaterial({ color: '#ffd25a', roughness: 0.35, metalness: 0.3, emissive: '#5fe6ff', emissiveIntensity: 0.4 }));
   bell.position.set(-0.64, 0.48, 0.22); body.add(bell);
   const shell = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 8), toon('#ff9fb4')); shell.position.set(0.2, 1.45, 0.3); shell.rotation.z = -0.6; body.add(shell);
-  g.userData = { body, bell, head, arms, feet, cloak, color: '#5fe6ff' };
+  g.userData = { body, bell, head, arms, feet, cloak, eyes, mouth, color: '#5fe6ff' };
   return shadowed(g);
 }
 
@@ -1023,4 +1030,37 @@ export function buildCage(floor) {
   for (const a of [0, 0.63]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), brass); b.position.set(Math.cos(a) * 0.58 - 0.58, 0.68, Math.sin(a) * 0.58); door.add(b); }
   g.userData = { door, bars };
   return shadowed(g);
+}
+
+// ---------- cutscene props ----------
+// little fishing boat with a lantern (lit = guided home by the beacon)
+export function buildShip() {
+  const g = new THREE.Group();
+  const hullShape = new THREE.Shape(); hullShape.moveTo(-1.2, 0.5); hullShape.lineTo(1.4, 0.5); hullShape.quadraticCurveTo(1.2, -0.1, 0.8, -0.3); hullShape.lineTo(-0.9, -0.3); hullShape.quadraticCurveTo(-1.2, -0.1, -1.2, 0.5);
+  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: 0.9, bevelEnabled: false }), toon('#8a4a24')); hull.geometry.translate(0, 0, -0.45); g.add(hull);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 0.94), toon('#f6f0e6')); stripe.position.y = 0.38; g.add(stripe);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), std('#5a3418')); mast.position.y = 1.5; g.add(mast);
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute([0.05, 2.5, 0, 0.05, 0.7, 0, 1.2, 0.8, 0], 3)); sg.computeVertexNormals();
+  const sail = new THREE.Mesh(sg, new THREE.MeshToonMaterial({ color: '#fff3dc', side: THREE.DoubleSide })); g.add(sail);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: '#fff1b0', emissive: '#ffb84a', emissiveIntensity: 0.2 })); lamp.position.set(-0.9, 1.0, 0); g.add(lamp);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 4), std('#5a3418')); post.position.set(-0.9, 0.75, 0); g.add(post);
+  g.userData = { lamp, setLit(k) { lamp.material.emissiveIntensity = 0.2 + k * 4; } };
+  return shadowed(g);
+}
+// a glowing star shard from the shattered lens
+export function buildShard(color = '#fff1a0') {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), glow(color, 4)); core.scale.set(0.7, 1.3, 0.7); g.add(core);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.scale.setScalar(1.6); g.add(halo);
+  g.userData = { core, halo };
+  return g;
+}
+
+let _softDot = null;
+export function softDot() {
+  if (_softDot || typeof document === 'undefined') return _softDot;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); _softDot = new THREE.CanvasTexture(c); return _softDot;
 }

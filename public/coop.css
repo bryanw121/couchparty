@@ -87,3 +87,31 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 #cine i:first-child{top:0;transform-origin:top}#cine i:last-child{bottom:0;transform-origin:bottom}
 #cine.on i{animation:cine 2.1s cubic-bezier(.65,0,.35,1)}
 @keyframes cine{0%{transform:scaleY(0)}22%,70%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+
+/* wordless loading screen: lighthouse beam sweeps, boat with the two heroes bobs, waves roll */
+#loader{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#2a2f5a,#121428 70%);transition:opacity .7s ease,visibility .7s}
+#loader.done{opacity:0;visibility:hidden}
+body.controller #loader{display:none}
+#loader svg{width:min(62vw,520px);height:auto;filter:drop-shadow(0 18px 40px #0008)}
+.ld-beam{transform-origin:196px 62px;animation:ldBeam 3.2s ease-in-out infinite}
+@keyframes ldBeam{0%{transform:rotate(-24deg) scaleX(.2);opacity:0}15%{opacity:1}50%{transform:rotate(4deg) scaleX(1)}85%{opacity:1}100%{transform:rotate(24deg) scaleX(.2);opacity:0}}
+.ld-lamp{transform-origin:196px 62px;animation:ldLamp 1.6s ease-in-out infinite}
+@keyframes ldLamp{50%{transform:scale(1.35)}}
+.ld-boat{animation:ldBoat 2.4s ease-in-out infinite;transform-origin:92px 172px}
+@keyframes ldBoat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-4px) rotate(3deg)}}
+.ld-l{animation:ldHop .9s ease-in-out infinite}.ld-t{animation:ldHop .9s ease-in-out .45s infinite}
+@keyframes ldHop{0%,100%{transform:translateY(0)}40%{transform:translateY(-7px)}}
+.ld-sea{animation:ldSea 2.6s linear infinite}.ld-sea2{animation:ldSea 1.9s linear infinite reverse}
+@keyframes ldSea{to{transform:translateX(-40px)}}
+.ld-dots{display:flex;gap:10px}.ld-dots i{width:10px;height:10px;border-radius:50%;background:#ffd452;animation:ldDot 1.2s ease-in-out infinite}
+.ld-dots i:nth-child(2){background:#68ffcf;animation-delay:.15s}.ld-dots i:nth-child(3){background:#5ce8ff;animation-delay:.3s}
+@keyframes ldDot{0%,100%{transform:scale(.6);opacity:.5}40%{transform:scale(1.1);opacity:1}}
+@media (prefers-reduced-motion:reduce){#loader *{animation:none!important}}
+/* cutscenes: HUD steps aside, letterbox bars hold, a small skip hint fades in */
+body.scene #hud,body.scene #heroChips,body.scene #bossBar,body.scene #objPill,body.scene #call,body.scene #story{opacity:0!important;transition:opacity .4s}
+body.scene #cine i{transform:scaleY(1);transition:transform .6s cubic-bezier(.65,0,.35,1)}
+#cine i{transition:transform .6s cubic-bezier(.65,0,.35,1)}
+#skip{position:absolute;right:3%;bottom:calc(3% + 2px);z-index:5;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#ffffff22;opacity:0;pointer-events:none;transition:opacity .4s}
+body.scene #skip{opacity:.8;transition-delay:1.2s}
+#skip svg{width:22px;height:22px}
+#dip{position:absolute;inset:0;background:#0b0f1a;opacity:0;pointer-events:none;z-index:6}#dip.on{animation:dip .7s ease-out}@keyframes dip{0%{opacity:1}100%{opacity:0}}
