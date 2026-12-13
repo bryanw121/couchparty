@@ -10,7 +10,7 @@ import { createCoopAudio } from './coop-audio.js';
 import { createScenes } from './coop-scenes.js';
 import { createGags } from './coop-gags.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildTurtle, buildGull, buildCage, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
+  buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildTurtle, buildGull, buildCage, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike, POLISH } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -1421,7 +1421,7 @@ function tick(now) {
     const my = Math.max(0.8, (dispPos[0].y + dispPos[1].y) / 2 + 1.0);
     const mz = (dispPos[0].z + dispPos[1].z) / 2;
     const spread = Math.hypot(dispPos[0].x - dispPos[1].x, dispPos[0].z - dispPos[1].z);
-    const dist = Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
+    const dist = POLISH ? Math.max(11, Math.min(21, 9.5 + spread * 0.8)) + (state.chapter === 3 ? 3 : 0) : Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
     const vName = state.view || 'diorama';
     if (vName !== camView) {
       // start every shift from where the camera really is (even mid-shift), so nothing ever snaps
@@ -1435,7 +1435,7 @@ function tick(now) {
         // measured from whichever hero is further back, so the rear one never fills the screen
         const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir);
         const rear = Math.min(0, ...[0, 1].map((i) => (dispPos[i].x - mx) * fx + (dispPos[i].z - mz) * fz));
-        const cd = Math.max(12, Math.min(16, 11 + spread * 0.5)) - rear;
+        const cd = Math.max(12, Math.min(16, 11 + spread * 0.5)) - rear + (POLISH ? Math.abs(dispPos[0].y - dispPos[1].y) * 0.8 : 0);
         pos.set(mx - fx * cd - fz * 2.4, my + 7.2, mz - fz * cd + fx * 2.4 + 1.5); look.set(mx + fx * 7, my - 1.2, mz + fz * 7);
         return;
       }
@@ -1467,7 +1467,7 @@ function tick(now) {
         look.set(mx + fx * ahead, my + 0.4, mz + fz * ahead);
       } else {
         // Lower and slightly to the side for a diorama feel; pulls back when the pair split up.
-        pos.set(mx + dist * 0.12, my + dist * 0.45, mz + dist * 0.92);
+        pos.set(mx + dist * 0.12, my + dist * (POLISH ? 0.4 : 0.45), mz + dist * 0.92);
         look.set(mx + 0.6, my + 0.3, mz - 0.8);
       }
     };
@@ -1484,6 +1484,11 @@ function tick(now) {
     const fovB = VIEW_FOV[camView] || 40;
     const lensK = Math.tan(THREE.MathUtils.degToRad(20)) / Math.tan(THREE.MathUtils.degToRad(fovB / 2));
     _tmpV.subVectors(_rigB, _lookB).multiplyScalar(lensK); _rigB.copy(_lookB).add(_tmpV);
+    if (camView === 'chase') {
+      // never let a hero sit right under the lens: push the camera back along its view line until both are >= 9 units away
+      _tmpV.subVectors(_rigB, _lookB).normalize();
+      for (let i = 0; i < 2; i++) { const dd = _rigB.distanceTo(dispPos[i]); if (dd < 9) _rigB.addScaledVector(_tmpV, 9 - dd); }
+    }
     if (!camInit) { camFollowPos.copy(_rigB); camFollowLook.copy(_lookB); camPos.copy(_rigB); camLook.copy(_lookB); camFov = fovB; camInit = true; }
     // critically damped follow: no jitter from the players' small wobbles, no lag-then-catch-up
     springTo(camFollowPos, camFollowVel, _rigB, 3.8, dt);

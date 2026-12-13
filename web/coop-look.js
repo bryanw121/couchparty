@@ -9,9 +9,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+// ?polish=1 previews the polish-pass prototype (lighting/grade, water, islands, set dressing) for before/after mocks
+export const POLISH = typeof location !== 'undefined' && /[?&]polish=1/.test(location.search);
 
 export const OCEAN_Y = -0.75;
-export const FOG = { color: '#f2b9a0', near: 55, far: 230 };
+export const FOG = POLISH ? { color: '#f4c9ae', near: 95, far: 340 } : { color: '#f2b9a0', near: 55, far: 230 };
 const SUN_DIR = new THREE.Vector3(0.55, 0.16, -0.82).normalize();
 
 // ---------- shared materials ----------
@@ -71,7 +74,7 @@ const MAX_ISLES = 12;
 function makeOcean() {
   const isles = Array.from({ length: MAX_ISLES }, () => new THREE.Vector4(9999, 9999, 0, 0));
   const mat = new THREE.ShaderMaterial({
-    fog: true,
+    fog: true, defines: POLISH ? { POLISH: 1 } : {},
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { t: { value: 0 }, sunDir: { value: new THREE.Vector3(0.55, 0.3, -0.82).normalize() }, isles: { value: isles } }]),
     vertexShader: `varying vec3 vW;
 #include <fog_pars_vertex>
@@ -86,6 +89,9 @@ void main(){
   for(int i=0;i<${MAX_ISLES};i++){ vec2 q = abs(vW.xz-isles[i].xy)-isles[i].zw+1.5; d = min(d, length(max(q,0.))+min(max(q.x,q.y),0.)-1.5); }
   d += sin(vW.x*1.3)*.25+sin(vW.z*1.7+vW.x*.4)*.25;
   vec3 deep = vec3(.008,.11,.22), shallow = vec3(.03,.48,.5);
+  #ifdef POLISH
+  deep = vec3(.0,.07,.2); shallow = vec3(.0,.55,.55);
+  #endif
   vec3 c = mix(shallow, deep, smoothstep(0.,7.,d));
   float dist = length(cameraPosition.xz - vW.xz); float n = h(vW.xz)*smoothstep(70.,15.,dist); c += vec3(.01,.03,.04)*n;
   float foam = smoothstep(.35,.0,abs(d-0.15-0.2*sin(t*1.6+vW.x*.5)))*0.85 + smoothstep(.12,0.,abs(d-1.4-0.5*sin(t*1.2+vW.z*.7+vW.x*.3)))*.18*(.5+.5*sin(vW.x*1.7+vW.z*1.3));
@@ -93,7 +99,16 @@ void main(){
   vec3 V = normalize(cameraPosition - vW); vec3 N = normalize(vec3(-.08*n, 1., -.08*n));
   float spec = pow(max(dot(reflect(-sunDir,N),V),0.), 400.)*.5;
   float fres = pow(1.-max(dot(N,V),0.),4.);
+  #ifdef POLISH
+  vec3 V0 = normalize(cameraPosition - vW), N0 = vec3(0.,1.,0.);
+  vec2 gq = vW.xz*1.3 + vec2(t*.15, -t*.1); vec2 gid = floor(gq); vec2 gf = fract(gq)-.5;
+  float rnd = fract(sin(dot(gid, vec2(12.9898,78.233)))*43758.5453);
+  float broad = pow(max(dot(reflect(-sunDir,N0),V0),0.), 6.);
+  float gl = step(.9,rnd) * smoothstep(.09,.0,length(gf-(fract(rnd*7.)-.5)*.6)) * (.5+.5*sin(t*4.+rnd*60.)) * smoothstep(45.,8.,dist) * (.25+broad*2.);
+  c = mix(c, vec3(1.,.72,.55), fres*.22) + vec3(1.,.9,.7)*(spec*2.2 + gl*.9);
+  #else
   c = mix(c, vec3(1.,.62,.45), fres*.5) + vec3(1.,.85,.6)*spec*1.5;
+  #endif
   gl_FragColor = vec4(c,1.);
 #include <fog_fragment>
 }`,
@@ -256,7 +271,7 @@ export function buildBackdrop(scene) {
     }
     capTex = new THREE.CanvasTexture(c);
   }
-  const capMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: '#eaf9ff', map: capTex, transparent: true, opacity: 0.38, depthWrite: false, fog: true }), CAPS);
+  const capMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: '#eaf9ff', map: capTex, transparent: true, opacity: POLISH ? 0.16 : 0.38, depthWrite: false, fog: true }), CAPS);
   capMesh.frustumCulled = false; capMesh.renderOrder = 1;
   const caps = Array.from({ length: CAPS }, () => ({ x: rng() * CAP_R * 2, z: rng() * CAP_R * 2, ph: rng(), sp: 0.12 + rng() * 0.1, w: 0.35 + rng() * 0.6, a: (rng() - 0.5) * 0.5 }));
   group.add(capMesh);
@@ -274,8 +289,8 @@ export function buildBackdrop(scene) {
 
   scene.background = null;
   scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
-  const hemi = new THREE.HemisphereLight('#ffe9cf', '#3a7fa0', 0.9);
-  const sun = new THREE.DirectionalLight('#ffd7a0', 3.2);
+  const hemi = new THREE.HemisphereLight('#ffe9cf', POLISH ? '#2c6688' : '#3a7fa0', POLISH ? 0.62 : 0.9);
+  const sun = new THREE.DirectionalLight(POLISH ? '#ffd49a' : '#ffd7a0', POLISH ? 3.9 : 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 16, bottom: -16, near: 1, far: 90 });
@@ -338,6 +353,60 @@ function brassMat(w, d) {
   return m;
 }
 
+// ---------- polish-pass prototype materials and set dressing ----------
+let _grass = null;
+function grassMat() {
+  if (_grass) return _grass;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#74c35a'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,120,40' : '190,240,140'},${0.12 + Math.random() * 0.15})`; x.fillRect(Math.random() * 128, Math.random() * 128, 2, 5); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
+  return (_grass = new THREE.MeshToonMaterial({ color: '#ffffff', map: t, gradientMap: toonRamp }));
+}
+const _stone = new Map();
+function stoneMat(w, d, seed) {
+  const key = Math.round(w) + 'x' + Math.round(d) + ':' + (seed % 4);
+  if (_stone.has(key)) return _stone.get(key);
+  const r = seeded(seed), S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  x.fillStyle = '#c9b79c'; x.fillRect(0, 0, S, S);
+  // irregular flagstones: jittered cells, each its own tint, with soft dark joints and worn light edges
+  const n = Math.max(3, Math.round(w / 1.7)), m = Math.max(2, Math.round(d / 1.7)), cw = S / n, ch = S / m;
+  const P = [];
+  for (let i = 0; i <= n; i++) { P[i] = []; for (let j = 0; j <= m; j++) P[i][j] = [i * cw + (i && i < n ? (r() - 0.5) * cw * 0.45 : 0), j * ch + (j && j < m ? (r() - 0.5) * ch * 0.45 : 0)]; }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    const q = [P[i][j], P[i + 1][j], P[i + 1][j + 1], P[i][j + 1]];
+    const tone = 185 + r() * 35;
+    x.fillStyle = `rgb(${tone + 12},${tone},${tone - 22})`; x.strokeStyle = 'rgba(95,75,60,0.4)'; x.lineWidth = Math.max(2, 3.5 * 14 / Math.max(n, m));
+    x.beginPath(); q.forEach(([a, b], k) => (k ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); x.stroke();
+    x.strokeStyle = 'rgba(255,245,225,0.35)'; x.lineWidth = 2; x.stroke();
+  }
+  for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '255,250,235' : '90,70,50'},${0.05 + r() * 0.07})`; const s2 = 1 + r() * 3; x.fillRect(r() * S, r() * S, s2, s2); }
+  for (let i = 0; i < 9; i++) { x.fillStyle = `rgba(110,170,80,${0.18 + r() * 0.2})`; x.beginPath(); x.ellipse(r() * S, r() * S, 6 + r() * 16, 4 + r() * 8, r() * 3, 0, 7); x.fill(); } // moss
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }); _stone.set(key, mat); return mat;
+}
+function dressRim(g, rng, pl, top, low) {
+  // small things that make a place feel lived-in: pebbles, shells, starfish on the rim, rope + buoy on wood
+  const pebbleG = new THREE.DodecahedronGeometry(0.16, 0), shellM = toon('#ffd9c7'), starM = toon('#ff8a5c');
+  const count = Math.min(14, Math.round((pl.w + pl.d) * 0.5));
+  for (let i = 0; i < count; i++) {
+    const side = rng() < 0.5 ? -1 : 1, along = rng() < 0.6;
+    const x = along ? pl.x + (rng() - 0.5) * (pl.w - 0.4) : pl.x + side * (pl.w / 2 + 0.2);
+    const z = along ? pl.z + side * (pl.d / 2 + 0.2) : pl.z + (rng() - 0.5) * (pl.d - 0.4);
+    const k = rng();
+    let o;
+    if (k < 0.5) { o = new THREE.Mesh(pebbleG, std(rng() < 0.5 ? '#a8998a' : '#8e8174', 0.9, { flatShading: true })); o.scale.set(1 + rng(), 0.6 + rng() * 0.5, 1 + rng() * 0.6); }
+    else if (k < 0.8) { o = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 7, 1, true), shellM); o.rotation.x = Math.PI / 2 - 0.4; }
+    else { o = new THREE.Group(); for (let a = 0; a < 5; a++) { const arm = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 4), starM); arm.rotation.z = Math.PI / 2; arm.rotation.y = a / 5 * Math.PI * 2; arm.position.set(Math.cos(a / 5 * Math.PI * 2) * 0.1, 0, -Math.sin(a / 5 * Math.PI * 2) * 0.1); o.add(arm); } }
+    o.position.set(x, top + 0.04, z); o.rotation.y = rng() * 6; g.add(o);
+  }
+  if (low) {
+    // wet sand band + a scatter of boulders where the island meets the sea
+    const band = new THREE.Mesh(new RoundedBoxGeometry(pl.w + 1.6, 0.3, pl.d + 1.6, 2, 0.14), std('#d8c49c', 0.95));
+    band.position.set(pl.x, OCEAN_Y + 0.05, pl.z); g.add(band);
+  }
+}
+
 export function buildPlatform(pl, all = []) {
   if (pl.kind === 'float') return buildFloatCrate(pl);
   if (pl.kind === 'bump') return buildWaterMound(pl);
@@ -360,7 +429,7 @@ export function buildPlatform(pl, all = []) {
   if (low) g.add(rockCluster(rng, pl.x, pl.z, pl.w, pl.d, 2.4, Math.min(top - 0.75, OCEAN_Y + 0.15), top - 0.3));
   else g.add(hangingRock(rng, pl, all));
   // grass lip under the walking surface
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.5, 0.35, pl.d + 0.5), toon('#7cc865'));
+  const lip = new THREE.Mesh(POLISH ? new RoundedBoxGeometry(pl.w + 0.6, 0.42, pl.d + 0.6, 3, 0.18) : new THREE.BoxGeometry(pl.w + 0.5, 0.35, pl.d + 0.5), POLISH ? grassMat() : toon('#7cc865'));
   lip.position.set(pl.x, top - 0.25, pl.z); g.add(lip);
   if (low) {
     // fill between the lip and the water so the island never looks hollow
@@ -408,6 +477,10 @@ export function buildPlatform(pl, all = []) {
       cog.userData.spin = (i % 2 ? -1 : 1) * 0.25; g.add(cog); spins.push(cog);
     }
     g.userData.spins = spins;
+  } else if (POLISH) {
+    // stone: one carved, worn slab (irregular flagstones painted in), no tile grid
+    const slab = new THREE.Mesh(new RoundedBoxGeometry(pl.w - 0.1, 0.22, pl.d - 0.1, 2, 0.08), stoneMat(pl.w, pl.d, hashId(pl.id)));
+    slab.position.set(pl.x, top - 0.1, pl.z); g.add(slab);
   } else {
     // stone: chunky flagstones in a loose grid
     const cols = Math.max(1, Math.round(pl.w / 1.6)), rows = Math.max(1, Math.round(pl.d / 1.6));
@@ -416,6 +489,7 @@ export function buildPlatform(pl, all = []) {
       s.position.set(pl.x - pl.w / 2 + (i + 0.5) * pl.w / cols, top - 0.09 + rng() * 0.02, pl.z - pl.d / 2 + (j + 0.5) * pl.d / rows); g.add(s);
     }
   }
+  if (POLISH) dressRim(g, rng, pl, top, low);
   // grass tufts and flowers around the rim
   for (let i = 0; i < Math.min(40, pl.w * 2); i++) {
     const side = rng() < 0.5 ? -1 : 1, along = rng() < 0.5;
@@ -566,6 +640,18 @@ export function heroRing(color) {
 }
 
 // ---------- post-processing + quality governor ----------
+const PolishGrade = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv;\nvoid main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+void main(){ vec4 c = texture2D(tDiffuse,vUv); vec3 x = c.rgb;
+  float l = dot(x, vec3(.299,.587,.114));
+  x = mix(vec3(l), x, 1.16);                                   // a touch more colour
+  x = mix(x, x*x*(3.-2.*x), .32);                              // gentle S-curve: deeper shadows, brighter mids
+  x += (1.-l)*vec3(-.012,.0,.018) + l*vec3(.02,.008,-.012);    // cool shadows, warm highlights
+  float v = smoothstep(1.05, .3, length(vUv-.5)*1.3); x *= mix(.7,1.,v);
+  gl_FragColor = vec4(clamp(x,0.,1.), c.a); }`,
+};
 const GradeShader = {
   uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv;\nvoid main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -578,7 +664,7 @@ void main(){ vec4 c = texture2D(tDiffuse,vUv);
 // level 2 = glow + shadows, 1 = shadows only, 0 = neither. Steps down when the TV can't hold ~45 fps.
 export function createLook(renderer, scene, camera, { quality } = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = POLISH ? 1.0 : 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const composer = new EffectComposer(renderer);
@@ -586,7 +672,7 @@ export function createLook(renderer, scene, camera, { quality } = {}) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.4, 0.45, 1.0);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  composer.addPass(new ShaderPass(GradeShader));
+  composer.addPass(new ShaderPass(POLISH ? PolishGrade : GradeShader));
   let level = quality === 'low' ? 0 : quality === 'med' ? 1 : 2;
   const locked = !!quality;
   let frames = 0, slow = 0, windowStart = 0;
