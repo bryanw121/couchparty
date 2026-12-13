@@ -82,3 +82,8 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 #flash.on{animation:flash .7s ease-out}
 @keyframes flash{0%{opacity:.85}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#flash.on{animation:none}}
+#cine{position:absolute;inset:0;pointer-events:none;z-index:4}
+#cine i{position:absolute;left:0;right:0;height:9vh;background:#0b0f1a;transform:scaleY(0)}
+#cine i:first-child{top:0;transform-origin:top}#cine i:last-child{bottom:0;transform-origin:bottom}
+#cine.on i{animation:cine 2.1s cubic-bezier(.65,0,.35,1)}
+@keyframes cine{0%{transform:scaleY(0)}22%,70%{transform:scaleY(1)}100%{transform:scaleY(0)}}

@@ -457,6 +457,22 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
         tone(587.33, 0.18, { type: 'triangle', vol: 0.13, delay: 0.05, reverb: 0.4 });
         tone(880, 0.22, { type: 'sine', vol: 0.12, delay: 0.10, reverb: 0.45 });
         noiseBurst(0.16, 0.12, 1600);
+      } else if (name === 'whoosh') {
+        // camera swing: a soft airy sweep up and away, with a faint shimmer on top
+        if (noiseBuf && ctx && ctx.state === 'running') {
+          const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noiseBuf;
+          const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9;
+          f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.8); f.frequency.exponentialRampToValueAtTime(500, t + 1.6);
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+          src.connect(f).connect(g).connect(sfxBus);
+          if (reverbSend) { const rs = ctx.createGain(); rs.gain.value = 0.4; g.connect(rs).connect(reverbSend); }
+          src.start(t, Math.random(), 1.8);
+        }
+        [1318.5, 1760].forEach((fq, i) => tone(fq, 0.9, { type: 'sine', vol: 0.025, delay: 0.55 + i * 0.12, reverb: 0.7, attack: 0.2 }));
+      } else if (name === 'impact') {
+        // hit-stop thump under big hits
+        tone(70, 0.3, { type: 'sine', vol: 0.22, endFreq: 38 });
+        noiseBurst(0.08, 0.1, 2400);
       } else if (name === 'thunder') {
         tone(95, 0.42, { type: 'sawtooth', vol: 0.18, endFreq: 34, cutoff: 380, reverb: 0.5 });
         noiseBurst(0.36, 0.16, 680, 0.01, sfxBus, 0.6);

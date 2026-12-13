@@ -138,6 +138,7 @@ const bigStrike = buildBigStrike(); scene.add(bigStrike);
 const stormWave = buildStormWave(); stormWave.visible = false; scene.add(stormWave);
 let lastCaught = 0, waveShown = 0, waveWasActive = false;
 const tinyS = [1, 1];
+const anim = [0, 1].map(() => ({ phase: 0, walk: 0, sq: 1, sqV: 0, leanX: 0, leanZ: 0, lastYaw: 0, lastVy: 0, wasUp: false }));
 const kite = buildKite(); playerGroups[0].add(kite);
 const towRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), new THREE.MeshStandardMaterial({ color: '#e8d3a0' }));
 towRope.visible = false; scene.add(towRope);
@@ -150,6 +151,26 @@ let lastFriendAt = null, friendAnim = null;
 // camera sections ('diorama' | 'side' | ...): ease between rigs over ~1 s when the sim's view changes
 let camView = 'diorama', camPrev = 'diorama', camViewChangedAt = -1e9, camViewDir = 0;
 const _rigA = new THREE.Vector3(), _rigB = new THREE.Vector3(), _lookA = new THREE.Vector3(), _lookB = new THREE.Vector3();
+// camera polish: each view has its own lens; shifts swing from the live pose over CAM_BLEND s; a damped spring follows
+const VIEW_FOV = { diorama: 40, orbit: 40, side: 34, top: 36, tiny: 50, chase: 48 };
+const CAM_BLEND = 1.7;
+const camFrom = { look: new THREE.Vector3(), off: new THREE.Spherical(), fov: 40 };
+const camFollowPos = new THREE.Vector3(), camFollowLook = new THREE.Vector3(), camFollowVel = new THREE.Vector3(), camFollowLookVel = new THREE.Vector3();
+const camLead = new THREE.Vector3(), _leadT = new THREE.Vector3(), _tmpV = new THREE.Vector3(), _off = new THREE.Spherical(), _offB = new THREE.Spherical();
+let camFov = 40, camInit = false, hitStop = 0;
+function springTo(x, v, target, w, dt) {
+  // critically damped spring (exact step), w = stiffness in 1/s
+  const ex = Math.exp(-w * dt);
+  _springD.subVectors(x, target);
+  _springT.copy(v).addScaledVector(_springD, w).multiplyScalar(dt);
+  v.addScaledVector(_springT, -w).multiplyScalar(ex);
+  x.copy(target).add(_springD.add(_springT).multiplyScalar(ex));
+}
+const _springD = new THREE.Vector3(), _springT = new THREE.Vector3();
+function cineBars() {
+  const b = document.getElementById('cine'); if (!b) return;
+  b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
+}
 
 const bossRoot = new THREE.Group();
 const bossModelSlot = new THREE.Group();
@@ -720,7 +741,9 @@ function shadowFloorY(level, x, y, z) {
 }
 
 function tick(now) {
-  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  let dt = Math.min(0.1, (now - lastFrame) / 1000);
+  // hit-stop: big impacts freeze the picture for a beat so they land
+  if (hitStop > 0) { hitStop -= dt; dt *= 0.06; }
   lastFrame = now;
   if (!embedded && started) {
     acc += dt;
@@ -809,7 +832,7 @@ function tick(now) {
     if ((state.fx.mote || 0) > lastFx.mote) audio.play('mote');
     if ((state.fx.gust || 0) > (lastFx.gust || 0)) audio.play('dash');
     lastFx.gust = state.fx.gust || 0;
-    if ((state.fx.ko || 0) > lastFx.ko) { audio.play('ko'); shake = Math.max(shake, 0.18); }
+    if ((state.fx.ko || 0) > lastFx.ko) { audio.play('ko'); shake = Math.max(shake, 0.18); hitStop = 0.07; }
     lastFx.beam = state.fx.beam; lastFx.wave = state.fx.wave; lastFx.spring = state.fx.spring;
     lastFx.dash = state.fx.dash || 0; lastFx.mote = state.fx.mote || 0; lastFx.ko = state.fx.ko || 0;
   }
@@ -821,7 +844,7 @@ function tick(now) {
     }
     const c = state.call || '';
     if (/restored|victory/i.test(c)) audio.play('victory');
-    else if (/core struck/i.test(c)) { audio.play('bossHit'); shake = 0.45; }
+    else if (/core struck/i.test(c)) { audio.play('bossHit'); audio.play('impact'); shake = 0.45; hitStop = 0.11; }
     else if (/blinded/i.test(c)) audio.play('blind');
     else if (/shattered/i.test(c)) audio.play('shatter');
     else if (/recalled/i.test(c)) audio.play('recall');
@@ -835,6 +858,7 @@ function tick(now) {
     for (const pl of state.level.platforms) {
       const m = refs.platforms.get(pl.id);
       if (!m) continue;
+      if (m.userData.spins) for (const c of m.userData.spins) c.rotation.y += dt * c.userData.spin;
       const on = pl.active !== false;
       if (pl.kind === 'cog') {
         const u = m.userData;
@@ -848,6 +872,10 @@ function tick(now) {
         u.k = (u.k ?? 0) + ((on ? 1 : 0) - (u.k ?? 0)) * (1 - Math.exp(-9 * dt));
         u.body.position.y = pl.y + pl.h / 2 - 1.0 - (1 - u.k) * 1.2 + Math.sin(now * 0.006) * 0.04;
         u.cap.visible = u.k > 0.6; u.cap.position.y = pl.y + pl.h / 2 + 0.01 + Math.sin(now * 0.006) * 0.04;
+        // churning surface: the dome breathes, foam ring rolls outward, spray bobs on top
+        u.body.scale.x = u.sx * (1 + Math.sin(now * 0.004 + pl.x) * 0.03); u.body.scale.z = u.sz * (1 + Math.cos(now * 0.0047 + pl.x) * 0.03);
+        if (u.foam) { u.foam.rotation.z = now * 0.0006; u.foam.scale.setScalar(1 + Math.sin(now * 0.005) * 0.04); u.foam.visible = u.k > 0.5; }
+        if (u.spray) u.spray.forEach((d, j) => { const t = (now * 0.0012 + j * 0.37) % 1; d.position.y = u.cap.position.y + 0.05 + Math.sin(t * Math.PI) * 0.35; d.scale.setScalar((1 - t) * 0.9 + 0.1); d.visible = u.k > 0.6; });
         continue;
       }
       if (pl.kind === 'float') {
@@ -950,7 +978,7 @@ function tick(now) {
       stormWave.position.set(ch ? ch.waveX : stormWave.position.x, -0.75 - (1 - waveShown) * 6, 0);
       stormWave.userData.foam.forEach((f, k) => { f.rotation.set(now * 0.002 + k, now * 0.003, 0); f.position.y += Math.sin(now * 0.01 + k) * 0.01; });
     }
-    if (ch && ch.caught > lastCaught) { shake = Math.max(shake, 0.6); audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+    if (ch && ch.caught > lastCaught) { shake = Math.max(shake, 0.6); hitStop = 0.09; audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
     lastCaught = ch ? ch.caught : 0;
     if (ch && ch.active && !waveWasActive) { audio.play('thunder'); shake = Math.max(shake, 0.35); }
     waveWasActive = !!(ch && ch.active);
@@ -989,7 +1017,7 @@ function tick(now) {
       g.userData.rings.forEach((r, k) => { const t = ((now * 0.0012 + k / 4) % 1); r.position.y = t * hgt; r.scale.setScalar(q.r * (0.7 + t * 0.4)); r.material.opacity = 0.7 * (1 - t) * Math.min(1, q.ttl / 0.3); });
     }
     const fails = state.level.glide?.fails || 0;
-    if (fails > lastGlideFails) { shake = Math.max(shake, 0.6); audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+    if (fails > lastGlideFails) { shake = Math.max(shake, 0.6); hitStop = 0.09; audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
     lastGlideFails = fails;
     const chs = state.chase;
     for (const c of refs.cages) {
@@ -1126,7 +1154,9 @@ function tick(now) {
     if (!p) continue;
     if (p.vy > 7.5 && !lastJump[i]) audio.play('jump');
     lastJump[i] = p.vy > 7.5;
-    if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); }
+    if (p.grounded && !lastGrounded[i]) { audio.play('land'); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); anim[i].sqV -= clamp(2.5 + Math.abs(anim[i].lastVy) * 0.45, 2.5, 7.5); }
+    if (p.vy > 7.5 && !anim[i].wasUp) anim[i].sqV += 5.5;
+    anim[i].wasUp = p.vy > 7.5; anim[i].lastVy = p.vy || 0;
     lastGrounded[i] = !!p.grounded;
     landSquash[i] = Math.max(0, landSquash[i] - dt);
 
@@ -1138,32 +1168,54 @@ function tick(now) {
     dispRot[i] = shortestAngleLerp(dispRot[i], targetYaw, interpAlpha);
 
     const spd = Math.hypot(p.vx, p.vz);
-    const bob = p.grounded && spd > 0.4 ? Math.abs(Math.sin(now * 0.017)) * 0.09 : 0;
+    const an = anim[i], hu0 = heroes[i].userData;
+    // walk cycle driven by distance travelled, so feet never skate
+    an.walk += ((p.grounded ? clamp(spd / 5, 0, 1) : 0) - an.walk) * (1 - Math.exp(-10 * dt));
+    an.phase += spd * dt * 2.4;
+    const sw = Math.sin(an.phase), k = an.walk;
+    const bob = Math.abs(Math.cos(an.phase)) * 0.08 * k;
     g.position.set(dispPos[i].x, dispPos[i].y + bob, dispPos[i].z);
     g.rotation.y = dispRot[i];
+    if (hu0.feet) hu0.feet.forEach((f, j) => {
+      const ph = an.phase + j * Math.PI, b = f.userData.base;
+      f.position.set(b.x, b.y + Math.max(0, Math.sin(ph)) * 0.12 * k + (p.grounded ? 0 : 0.06), b.z + Math.cos(ph) * 0.17 * k);
+    });
+    if (hu0.arms) hu0.arms.forEach((a, j) => {
+      const air = p.grounded ? 0 : clamp((p.vy || 0) * 0.08, -0.5, 0.9);
+      a.rotation.x = (j ? -1 : 1) * sw * 0.7 * k - air * 0.4;
+      a.rotation.z = a.userData.z0 * (1 + Math.max(0, air) * 1.4 + (p.powerAnim > 0 ? 1.2 : 0));
+    });
+    if (hu0.cloak) hu0.cloak.rotation.x = -0.1 * k + Math.sin(an.phase * 2) * 0.03 * k;
 
-    // Expressive squash-and-stretch + forward velocity lean
-    if ((p.dashAnim || 0) > 0.02) {
-      vis.scale.set(0.84, 0.84, 1.32);
-      g.rotation.x = 0.28;
-    } else if (landSquash[i] > 0) {
-      const s = landSquash[i] / 0.18;
-      vis.scale.set(1 + 0.2 * s, 1 - 0.22 * s, 1 + 0.2 * s);
-      g.rotation.x = 0;
-    } else if (!p.grounded && Math.abs(p.vy) > 2.0) {
-      const stretch = Math.min(0.22, Math.abs(p.vy) * 0.016);
-      vis.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
-      g.rotation.x = clamp(spd * 0.03, 0, 0.22);
-    } else {
-      vis.scale.set(1, 1, 1);
-      g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.028, 0, 0.2);
-    }
+    // squash & stretch on a bouncy spring (volume-preserving), so shapes flow instead of popping
+    let sqT = 1;
+    if ((p.dashAnim || 0) > 0.02) sqT = 0.86;
+    else if (!p.grounded) sqT = 1 + clamp((p.vy || 0) * 0.022, -0.08, 0.2);
+    an.sqV += ((sqT - an.sq) * 220 - an.sqV * 13) * dt;
+    an.sq = clamp(an.sq + an.sqV * dt, 0.62, 1.4);
+    const sxz = 1 / Math.sqrt(an.sq);
+    vis.scale.set(sxz, an.sq, (p.dashAnim || 0) > 0.02 ? 1.3 : sxz);
+    // lean into speed and into turns, smoothed
+    const yawRate = dt > 0 ? Math.atan2(Math.sin(dispRot[i] - an.lastYaw), Math.cos(dispRot[i] - an.lastYaw)) / dt : 0;
+    an.lastYaw = dispRot[i];
+    const leanX = (p.dashAnim || 0) > 0.02 ? 0.3 : p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.03, 0, 0.22);
+    an.leanX += (leanX - an.leanX) * (1 - Math.exp(-12 * dt));
+    an.leanZ += (clamp(-yawRate * spd * 0.012, -0.22, 0.22) - an.leanZ) * (1 - Math.exp(-8 * dt));
+    g.rotation.x = an.leanX;
 
     // Ch. 2 SHRINK: tiny Lumen (eases with a little overshoot)
     const wantS = p.tiny ? 0.35 : 1;
     tinyS[i] += (wantS - tinyS[i]) * (1 - Math.exp(-12 * dt));
     playerVisuals[i].scale.multiplyScalar(tinyS[i]);
-    if (i === 0) { kite.visible = !!p.kite; if (p.kite) kite.rotation.z = Math.sin(now * 0.003) * 0.12; }
+    if (i === 0) {
+      kite.visible = !!p.kite;
+      if (p.kite) {
+        kite.rotation.z = Math.sin(now * 0.003) * 0.12;
+        const ku = kite.userData;
+        ku.sail.rotation.x = -1.1 + Math.sin(now * 0.0045) * 0.06;
+        ku.tail.forEach((sg, j) => { sg.rotation.x = Math.sin(now * 0.009 - j * 0.8) * 0.35 + 0.15; sg.rotation.z = Math.sin(now * 0.006 - j * 0.6) * 0.25; });
+      }
+    }
     const hu = heroes[i].userData;
     const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
     hu.body.scale.set(1 + idle * 0.025, 1 - idle * 0.03, 1 + idle * 0.025);
@@ -1186,7 +1238,7 @@ function tick(now) {
       bubbles[i].material.uniforms.uA.value = p.bubble < 0.6 ? (Math.sin(now * 0.04) > 0 ? 1 : 0.3) : 1;
     }
     dazed[i].visible = (p.stun || 0) > 0;
-    if (dazed[i].visible) { dazed[i].rotation.y = now * 0.008; dazed[i].position.y = 2.55 + Math.sin(now * 0.01) * 0.08; g.rotation.z = Math.sin(now * 0.012) * 0.12; } else g.rotation.z = 0;
+    if (dazed[i].visible) { dazed[i].rotation.y = now * 0.008; dazed[i].position.y = 2.55 + Math.sin(now * 0.01) * 0.08; g.rotation.z = Math.sin(now * 0.012) * 0.12; } else g.rotation.z = anim[i].leanZ;
     if (i === 0) {
       lanternDisc.visible = !!p.lantern;
       if (p.lantern) {
@@ -1302,12 +1354,17 @@ function tick(now) {
     const spread = Math.hypot(dispPos[0].x - dispPos[1].x, dispPos[0].z - dispPos[1].z);
     const dist = Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
     const vName = state.view || 'diorama';
-    if (vName !== camView) { camPrev = camView; camView = vName; camViewChangedAt = now; camViewDir = state.viewDir || 0; }
+    if (vName !== camView) {
+      // start every shift from where the camera really is (even mid-shift), so nothing ever snaps
+      camPrev = camView; camView = vName; camViewChangedAt = now; camViewDir = state.viewDir || 0;
+      camFrom.look.copy(camLook); camFrom.off.setFromVector3(_tmpV.subVectors(camPos, camLook)); camFrom.fov = camFov;
+      if (camInit) { cineBars(); audio.play('whoosh'); } else camViewChangedAt = -1e9;
+    }
     const rig = (name, pos, look) => {
       if (name === 'chase') {
         // behind the gliders, flying into the screen
         const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir), cd = Math.max(9, Math.min(14, 8 + spread * 0.6));
-        pos.set(mx - fx * cd, my + 5.5, mz - fz * cd + 1.5); look.set(mx + fx * 8, my - 1.6, mz + fz * 8);
+        pos.set(mx - fx * cd - fz * 2.4, my + 5.8, mz - fz * cd + fx * 2.4 + 1.5); look.set(mx + fx * 8, my - 1.6, mz + fz * 8);
         return;
       }
       if (name === 'orbit') {
@@ -1321,7 +1378,7 @@ function tick(now) {
       if (name === 'top') {
         // straight down over the gear maze (tiny offset keeps lookAt stable)
         const h = Math.max(20, Math.min(30, 18 + spread * 0.5));
-        pos.set(mx, my + h, mz + 0.6); look.set(mx, my, mz);
+        pos.set(mx, my + h, mz + h * 0.22); look.set(mx, my, mz - 0.4);
         return;
       }
       if (name === 'tiny') {
@@ -1333,8 +1390,8 @@ function tick(now) {
       if (name === 'side') {
         // 2.5D side-on: camera square to the run, a little ahead so you see what's coming
         const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir), nx = -fz, nz = fx;
-        const sd = Math.max(16, Math.min(24, 14 + spread * 0.6)), ahead = 3.2;
-        pos.set(mx + fx * ahead + nx * sd, my + 6.0, mz + fz * ahead + nz * sd);
+        const sd = Math.max(10, Math.min(16, 9 + spread * 0.6)), ahead = 3.0;
+        pos.set(mx + fx * ahead + nx * sd, my + 5.0, mz + fz * ahead + nz * sd);
         look.set(mx + fx * ahead, my + 0.4, mz + fz * ahead);
       } else {
         // Lower and slightly to the side for a diorama feel; pulls back when the pair split up.
@@ -1342,12 +1399,39 @@ function tick(now) {
         look.set(mx + 0.6, my + 0.3, mz - 0.8);
       }
     };
-    const tBlend = clamp((now - camViewChangedAt) / 1000, 0, 1), ease = tBlend * tBlend * (3 - 2 * tBlend);
     rig(camView, _rigB, _lookB);
-    if (ease < 1) { rig(camPrev, _rigA, _lookA); _wantPos.lerpVectors(_rigA, _rigB, ease); _wantLook.lerpVectors(_lookA, _lookB, ease); }
-    else { _wantPos.copy(_rigB); _wantLook.copy(_lookB); }
-    const a = 1 - Math.exp(-4.5 * dt);
-    camPos.lerp(_wantPos, a); camLook.lerp(_wantLook, a);
+    // lead a little in the direction the pair is moving (not in side/chase, which already look ahead)
+    if (camView !== 'side' && camView !== 'chase') {
+      const vx = ((p0.vx || 0) + (p1.vx || 0)) / 2, vz = ((p0.vz || 0) + (p1.vz || 0)) / 2;
+      const lead = camView === 'top' ? 0.25 : 0.32;
+      _leadT.set(clamp(vx * lead, -2.2, 2.2), 0, clamp(vz * lead, -1.6, 1.6));
+    } else _leadT.set(0, 0, 0);
+    camLead.lerp(_leadT, 1 - Math.exp(-2.2 * dt));
+    _rigB.add(camLead); _lookB.add(camLead);
+    // keep the framing the rig was tuned for (fov 40) when a view uses a wider or tighter lens
+    const fovB = VIEW_FOV[camView] || 40;
+    const lensK = Math.tan(THREE.MathUtils.degToRad(20)) / Math.tan(THREE.MathUtils.degToRad(fovB / 2));
+    _tmpV.subVectors(_rigB, _lookB).multiplyScalar(lensK); _rigB.copy(_lookB).add(_tmpV);
+    if (!camInit) { camFollowPos.copy(_rigB); camFollowLook.copy(_lookB); camPos.copy(_rigB); camLook.copy(_lookB); camFov = fovB; camInit = true; }
+    // critically damped follow: no jitter from the players' small wobbles, no lag-then-catch-up
+    springTo(camFollowPos, camFollowVel, _rigB, 3.8, dt);
+    springTo(camFollowLook, camFollowLookVel, _lookB, 3.8, dt);
+    const tBlend = clamp((now - camViewChangedAt) / (CAM_BLEND * 1000), 0, 1);
+    const e = tBlend < 0.5 ? 4 * tBlend * tBlend * tBlend : 1 - Math.pow(-2 * tBlend + 2, 3) / 2;
+    if (e < 1) {
+      // swing on a sphere around the action instead of sliding through it, pulling out a touch mid-way
+      _offB.setFromVector3(_tmpV.subVectors(camFollowPos, camFollowLook));
+      camLook.lerpVectors(camFrom.look, camFollowLook, e);
+      let dTh = _offB.theta - camFrom.off.theta; dTh = Math.atan2(Math.sin(dTh), Math.cos(dTh));
+      _off.theta = camFrom.off.theta + dTh * e;
+      _off.phi = camFrom.off.phi + (_offB.phi - camFrom.off.phi) * e;
+      _off.radius = (camFrom.off.radius + (_offB.radius - camFrom.off.radius) * e) * (1 + 0.16 * Math.sin(Math.PI * e));
+      camPos.setFromSpherical(_off).add(camLook);
+      camFov = camFrom.fov + (fovB - camFrom.fov) * e + 3 * Math.sin(Math.PI * e);
+    } else {
+      camPos.copy(camFollowPos); camLook.copy(camFollowLook); camFov = fovB;
+    }
+    if (Math.abs(camera.fov - camFov) > 0.01) { camera.fov = camFov; camera.updateProjectionMatrix(); }
     camera.position.copy(camPos);
     if (shake > 0) {
       shake = Math.max(0, shake - dt);

@@ -264,6 +264,33 @@ export function buildBackdrop(scene) {
 
 // ---------- islands ----------
 const PLANK_COLS = ['#c78a4e', '#b87a42', '#d49a5a'];
+
+// engraved brass: brushed gold with faint gear rings and panel seams (one canvas, reused per size)
+const _brassCache = new Map();
+function brassMat(w, d) {
+  const key = Math.round(w) + 'x' + Math.round(d);
+  if (_brassCache.has(key)) return _brassCache.get(key);
+  if (!_brassCache.has('tex') && typeof document !== 'undefined') {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, '#d9a548'); gr.addColorStop(0.5, '#c8913a'); gr.addColorStop(1, '#d6a04a');
+    x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) { x.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,230,170' : '120,70,20'},${0.04 + Math.random() * 0.05})`; const y = Math.random() * 256; x.beginPath(); x.moveTo(0, y); x.lineTo(256, y + (Math.random() - 0.5) * 4); x.stroke(); }
+    x.strokeStyle = 'rgba(110,64,20,0.35)'; x.lineWidth = 3; x.strokeRect(1.5, 1.5, 253, 253);
+    x.strokeStyle = 'rgba(110,64,20,0.22)'; x.lineWidth = 2;
+    for (const r of [34, 58, 62]) { x.beginPath(); x.arc(128, 128, r, 0, Math.PI * 2); x.stroke(); }
+    for (let t = 0; t < 12; t++) { const a = t / 12 * Math.PI * 2; x.beginPath(); x.moveTo(128 + Math.cos(a) * 62, 128 + Math.sin(a) * 62); x.lineTo(128 + Math.cos(a) * 74, 128 + Math.sin(a) * 74); x.stroke(); }
+    x.fillStyle = 'rgba(110,64,20,0.3)'; for (const [px, py] of [[14, 14], [242, 14], [14, 242], [242, 242]]) { x.beginPath(); x.arc(px, py, 5, 0, 7); x.fill(); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
+    _brassCache.set('tex', tex);
+  }
+  const base = _brassCache.get('tex');
+  let map = null;
+  if (base) { map = base.clone(); map.needsUpdate = true; map.repeat.set(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(d / 3))); }
+  const m = new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : '#c99438', roughness: 0.45, metalness: 0.35, map });
+  _brassCache.set(key, m);
+  return m;
+}
+
 export function buildPlatform(pl, all = []) {
   if (pl.kind === 'float') return buildFloatCrate(pl);
   if (pl.kind === 'bump') return buildWaterMound(pl);
@@ -311,12 +338,29 @@ export function buildPlatform(pl, all = []) {
       post.position.set(x, top + 0.1, pl.z - pl.d / 2 - 0.22); g.add(post);
     }
   } else if (pl.kind === 'metal') {
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.1, 0.2, pl.d - 0.1), std('#c99438', 0.45, { metalness: 0.3 }));
+    // clockwork deck: engraved brass in a dark bronze frame, rivets, and inset cogs that turn
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(pl.w - 0.5, 0.2, pl.d - 0.5), brassMat(pl.w - 0.5, pl.d - 0.5));
     plate.position.set(pl.x, top - 0.1, pl.z); g.add(plate);
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), std('#7a5a2a', 0.5, { metalness: 0.3 }));
-      rivet.position.set(pl.x + sx * (pl.w / 2 - 0.35), top, pl.z + sz * (pl.d / 2 - 0.35)); g.add(rivet);
+    const frameM = std('#6e4a26', 0.55, { metalness: 0.45 });
+    for (const sz of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.26, 0.3), frameM); b.position.set(pl.x, top - 0.12, pl.z + sz * (pl.d / 2 - 0.15)); g.add(b); }
+    for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, pl.d - 0.6), frameM); b.position.set(pl.x + sx * (pl.w / 2 - 0.15), top - 0.12, pl.z); g.add(b); }
+    const rivM = std('#d9b35a', 0.35, { metalness: 0.6 }), rivG = new THREE.SphereGeometry(0.08, 8, 6);
+    const per = Math.max(2, Math.round(pl.w / 1.4));
+    for (let i = 0; i <= per; i++) for (const sz of [-1, 1]) {
+      const r = new THREE.Mesh(rivG, rivM); r.position.set(pl.x - pl.w / 2 + 0.15 + i * (pl.w - 0.3) / per, top + 0.02, pl.z + sz * (pl.d / 2 - 0.15)); g.add(r);
     }
+    // a couple of slow inset cogs (flush with the deck, purely decorative)
+    const spins = [];
+    const nCog = Math.min(3, Math.floor((pl.w * pl.d) / 40));
+    for (let i = 0; i < nCog; i++) {
+      const R = 0.7 + rng() * 0.5;
+      const cog = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.06, 14), std('#b8862f', 0.4, { metalness: 0.55 }));
+      cog.position.set(pl.x + (rng() - 0.5) * (pl.w - 3), top + 0.005, pl.z + (rng() - 0.5) * (pl.d - 3));
+      for (let t = 0; t < 10; t++) { const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.22), cog.material); const a = t / 10 * Math.PI * 2; tooth.position.set(Math.cos(a) * (R + 0.08), 0, Math.sin(a) * (R + 0.08)); tooth.rotation.y = -a; cog.add(tooth); }
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.3, R * 0.3, 0.09, 10), frameM); cog.add(hub);
+      cog.userData.spin = (i % 2 ? -1 : 1) * 0.25; g.add(cog); spins.push(cog);
+    }
+    g.userData.spins = spins;
   } else {
     // stone: chunky flagstones in a loose grid
     const cols = Math.max(1, Math.round(pl.w / 1.6)), rows = Math.max(1, Math.round(pl.d / 1.6));
@@ -400,11 +444,17 @@ export function makeLumen() {
   }
   const scarf = outlined(new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.08, 8, 20), toon('#e8442f'))); scarf.rotation.x = Math.PI / 2; scarf.position.y = 0.86; body.add(scarf);
   const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.06), toon('#e8442f')); tail.position.set(0.18, 0.68, -0.34); tail.rotation.set(0.5, 0, -0.3); body.add(tail);
-  for (const s of [-1, 1]) { const a = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 4, 8), toon('#ffb83a'))); a.position.set(s * 0.44, 0.6, 0.05); a.rotation.z = s * 0.6; body.add(a); }
+  const arms = [];
+  for (const s of [-1, 1]) {
+    // arm hangs from a shoulder pivot so it can swing while walking
+    const pv = new THREE.Group(); pv.position.set(s * 0.36, 0.74, 0.05); pv.rotation.z = pv.userData.z0 = s * 0.6; body.add(pv);
+    const a = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 4, 8), toon('#ffb83a'))); a.position.y = -0.17; pv.add(a); arms.push(pv);
+  }
   const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 6), std('#6b4a2e')); staff.position.set(0.58, 0.75, 0.18); staff.rotation.z = -0.25; body.add(staff);
   const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), glow('#fff0a0', 2.5)); orb.position.set(0.72, 1.32, 0.18); body.add(orb);
-  for (const s of [-1, 1]) { const f = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), toon('#8a4a24'))); f.scale.set(1, 0.6, 1.3); f.position.set(s * 0.18, 0.08, 0.05); body.add(f); }
-  g.userData = { body, orb, crown, head, color: '#ffc94a' };
+  const feet = [];
+  for (const s of [-1, 1]) { const f = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), toon('#8a4a24'))); f.scale.set(1, 0.6, 1.3); f.position.set(s * 0.18, 0.08, 0.05); f.userData.base = f.position.clone(); body.add(f); feet.push(f); }
+  g.userData = { body, orb, crown, head, arms, feet, color: '#ffc94a' };
   return shadowed(g);
 }
 
@@ -420,11 +470,18 @@ export function makeTide() {
   cheeks(head, -0.11, 0.33, '#ff9fb4');
   const hood = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.47, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), toon('#1f93c0')), 0.04); hood.position.y = 1.2; hood.rotation.x = -0.35; body.add(hood);
   const curl = outlined(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.07, 8, 16, Math.PI * 1.5), toon('#e6fbff'))); curl.position.set(0, 1.72, -0.12); curl.rotation.set(0, Math.PI / 2, 0.6); body.add(curl);
-  for (const s of [-1, 1]) { const a = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 4, 8), toon('#2fb6d6'))); a.position.set(s * 0.42, 0.62, 0.08); a.rotation.z = s * 0.7; body.add(a); }
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const pv = new THREE.Group(); pv.position.set(s * 0.33, 0.74, 0.08); pv.rotation.z = pv.userData.z0 = s * 0.7; body.add(pv);
+    const a = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 4, 8), toon('#2fb6d6'))); a.position.y = -0.16; pv.add(a); arms.push(pv);
+  }
+  // little feet peeking out under the cloak hem
+  const feet = [];
+  for (const s of [-1, 1]) { const f = outlined(new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), toon('#1d6f8f'))); f.scale.set(1, 0.6, 1.3); f.position.set(s * 0.17, 0.07, 0.12); f.userData.base = f.position.clone(); body.add(f); feet.push(f); }
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 0.26, 14), new THREE.MeshStandardMaterial({ color: '#ffd25a', roughness: 0.35, metalness: 0.3, emissive: '#5fe6ff', emissiveIntensity: 0.4 }));
   bell.position.set(-0.64, 0.48, 0.22); body.add(bell);
   const shell = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 8), toon('#ff9fb4')); shell.position.set(0.2, 1.45, 0.3); shell.rotation.z = -0.6; body.add(shell);
-  g.userData = { body, bell, head, color: '#5fe6ff' };
+  g.userData = { body, bell, head, arms, feet, cloak, color: '#5fe6ff' };
   return shadowed(g);
 }
 
@@ -741,12 +798,24 @@ export function buildBigStrike() {
 export function buildWaterMound(pl) {
   const g = new THREE.Group();
   const top = pl.y + pl.h / 2;
-  const geo = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-  const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#5fd6e8', emissive: '#1f8fb0', emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.15 }));
-  body.scale.set(pl.w / 2, 1.0, pl.d / 2 + 0.3); body.position.set(pl.x, top - 1.0, pl.z); g.add(body);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.06, 28), new THREE.MeshStandardMaterial({ color: '#bdf3fb', emissive: '#5fd6e8', emissiveIntensity: 0.15, transparent: true, opacity: 0.75 }));
-  cap.scale.set(pl.w / 2 * 0.72, 1, pl.d / 2 * 0.8); cap.position.set(pl.x, top + 0.01, pl.z); g.add(cap);
-  g.userData = { body, cap };
+  // water dome: deep teal at the base fading to bright foam-white at the crown (vertex colours, no flat disc)
+  const geo = new THREE.SphereGeometry(1, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+  const col = [], cDeep = new THREE.Color('#1f8fb0'), cTop = new THREE.Color('#c8f6ff'), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const t = Math.pow(pos.getY(i), 1.6); const c = cDeep.clone().lerp(cTop, t); col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#0f5f80', emissiveIntensity: 0.25, transparent: true, opacity: 0.9, roughness: 0.12, metalness: 0.05 }));
+  const sx = pl.w / 2, sz = pl.d / 2 + 0.3;
+  body.scale.set(sx, 1.0, sz); body.position.set(pl.x, top - 1.0, pl.z); g.add(body);
+  // soft foam crown instead of a hard cap
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false }));
+  cap.rotation.x = -Math.PI / 2; cap.scale.set(sx * 0.55, sz * 0.6, 1); cap.position.set(pl.x, top + 0.01, pl.z); g.add(cap);
+  // foam ring where the mound meets the sea
+  const foam = new THREE.Mesh(new THREE.TorusGeometry(1, 0.09, 6, 40), new THREE.MeshBasicMaterial({ color: '#f2fdff', transparent: true, opacity: 0.85 }));
+  foam.rotation.x = Math.PI / 2; foam.scale.set(sx * 0.97, sz * 0.97, 1); foam.position.set(pl.x, OCEAN_Y + 0.05, pl.z); g.add(foam);
+  const spray = [];
+  const sm = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 });
+  for (let i = 0; i < 6; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), sm); const a = i / 6 * Math.PI * 2; d.position.set(pl.x + Math.cos(a) * sx * 0.4, top, pl.z + Math.sin(a) * sz * 0.4); g.add(d); spray.push(d); }
+  g.userData = { body, cap, foam, spray, sx, sz };
   return g;
 }
 
@@ -825,12 +894,34 @@ export function buildStormCloud(c) {
 
 // Lumen's glider kite (sail above the hero) and the tow rope to Tide.
 export function buildKite() {
+  // a proper diamond kite: billowing two-tone cloth on crossed spars, with a fluttering bow tail
   const g = new THREE.Group();
-  const sail = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.35, 4, 1), new THREE.MeshStandardMaterial({ color: '#ffcf4a', emissive: '#ff9f1a', emissiveIntensity: 0.25, roughness: 0.6, side: THREE.DoubleSide, flatShading: true }));
-  sail.scale.set(1.35, 1, 1.0); sail.rotation.x = -0.25; sail.position.y = 2.5; g.add(sail);
-  const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), std('#7a4c2b')); spar.rotation.z = Math.PI / 2; spar.position.y = 2.25; g.add(spar);
-  for (const sx of [-0.9, 0.9]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 4), std('#e8d3a0')); st.position.set(sx * 0.5, 1.6, 0); st.rotation.z = -sx * 0.5; g.add(st); }
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 1.2), toon('#e0504a')); tail.position.set(0, 2.2, -1.0); g.add(tail);
+  const sail = new THREE.Group(); sail.position.y = 2.55; sail.rotation.x = -1.1; g.add(sail);
+  const W = 1.25, T = 1.0, B = 1.6, bil = 0.22;
+  const quad = (a, b, c, col) => {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: col, side: THREE.DoubleSide })); sail.add(m); return m;
+  };
+  const top = [0, T, 0], bot = [0, -B, 0], L = [-W, 0, 0], R = [W, 0, 0], mid = [0, 0, -bil];
+  quad(top, L, mid, '#ffcf4a'); quad(top, mid, R, '#e8442f'); quad(L, bot, mid, '#e8442f'); quad(mid, bot, R, '#ffcf4a');
+  const edge = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([top, L, L, bot, bot, R, R, top].map((v) => new THREE.Vector3(...v))), new THREE.LineBasicMaterial({ color: '#5a3418' }));
+  sail.add(edge);
+  const sparM = std('#7a4c2b');
+  const sv = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, T + B, 5), sparM); sv.position.set(0, (T - B) / 2, -bil * 0.5); sail.add(sv);
+  const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, W * 2, 5), sparM); sh.rotation.z = Math.PI / 2; sh.position.z = -bil * 0.5; sail.add(sh);
+  // bridle lines down to Lumen's hands
+  for (const sx of [-0.5, 0.5]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.5, 4), std('#e8d3a0')); st.position.set(sx * 0.6, 1.75, 0.15); st.rotation.z = -sx * 0.55; g.add(st); }
+  // tail: a chain of little bows that wave behind
+  const tail = new THREE.Group(); tail.position.set(0, -B, 0); sail.add(tail);
+  const segs = []; let parent = tail;
+  for (let i = 0; i < 6; i++) {
+    const seg = new THREE.Group(); seg.position.y = i ? -0.32 : 0; parent.add(seg);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.32, 3), std('#e8d3a0')); line.position.y = -0.16; seg.add(line);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 3), toon(i % 2 ? '#ffcf4a' : '#e8442f')); bow.rotation.z = Math.PI / 2; bow.position.y = -0.3; seg.add(bow);
+    const bow2 = bow.clone(); bow2.rotation.z = -Math.PI / 2; seg.add(bow2);
+    segs.push(seg); parent = seg;
+  }
+  g.userData = { sail, tail: segs };
   g.visible = false;
   return g;
 }
