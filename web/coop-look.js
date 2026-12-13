@@ -105,7 +105,7 @@ void main(){
     let k = 0;
     for (const pl of platforms) {
       if (k >= MAX_ISLES) break;
-      if (pl.kind === 'light' || pl.kind === 'float' || pl.kind === 'bump' || pl.dark || pl.y > 1.2) continue;
+      if (pl.kind === 'light' || pl.kind === 'float' || pl.kind === 'bump' || pl.kind === 'cog' || pl.dark || pl.y > 1.2) continue;
       isles[k++].set(pl.x, pl.z, pl.w / 2 + 0.4, pl.d / 2 + 0.4);
     }
     for (; k < MAX_ISLES; k++) isles[k].set(9999, 9999, 0, 0);
@@ -267,6 +267,7 @@ const PLANK_COLS = ['#c78a4e', '#b87a42', '#d49a5a'];
 export function buildPlatform(pl, all = []) {
   if (pl.kind === 'float') return buildFloatCrate(pl);
   if (pl.kind === 'bump') return buildWaterMound(pl);
+  if (pl.kind === 'cog') return buildCogStep(pl);
   if (pl.dark) return buildDarkStep(pl);
   const rng = seeded(hashId(pl.id));
   const g = new THREE.Group();
@@ -585,6 +586,38 @@ export function buildWall(w, floor) {
     g.userData.curtain = curtain; g.userData.sigil = sigil;
     return g;
   }
+  if (w.kind === 'clock' || w.kind === 'maze') {
+    // clock wall (tall, painted face) or brass maze wall (low so the top-down camera reads it);
+    // a 'hole' is a mouse hole / crack only tiny Lumen fits through
+    const clock = w.kind === 'clock', H = clock ? 3.4 : 1.5, mat = clock ? std('#d9c7a3', 0.85) : std('#c99438', 0.5, { metalness: 0.3 });
+    const cut = w.hole ? [w.hole[0] - w.z, w.hole[1] - w.z] : null;
+    const seg = (a, b, y0, y1) => { if (b - a < 0.02) return; box(thick + (clock ? 0.2 : 0.1), y1 - y0, b - a, mat, 0, (y0 + y1) / 2, (a + b) / 2); };
+    if (cut) { seg(-len / 2, cut[0], 0, H); seg(cut[1], len / 2, 0, H); seg(cut[0], cut[1], 0.75, H); }
+    else seg(-len / 2, len / 2, 0, H);
+    const trim = std(clock ? '#8a5a33' : '#7a4c2b'); box(thick + 0.3, 0.16, len, trim, 0, H + 0.08);
+    if (cut) {
+      // dark arched opening so the gap reads as a doorway for someone small
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(Math.max(0.3, (cut[1] - cut[0]) / 2), 0.07, 6, 14, Math.PI), std('#7a4c2b'));
+      if (along === 'z') { arch.rotation.y = Math.PI / 2; arch.position.set(thick / 2 + 0.12, 0.72 - 0.35, (cut[0] + cut[1]) / 2); } else arch.position.set((cut[0] + cut[1]) / 2, 0.37, thick / 2 + 0.12);
+      g.add(arch);
+      if (w.jam) { const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 10), std('#e0aa48', 0.45, { metalness: 0.3 })); gear.rotation.z = Math.PI / 2; gear.position.set(along === 'z' ? 0 : (cut[0] + cut[1]) / 2, 0.4, along === 'z' ? (cut[0] + cut[1]) / 2 : 0); g.add(gear); g.userData.jamGear = gear; }
+    }
+    if (clock) {
+      const face = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), std('#fff6e0', 0.6)); face.rotation.y = Math.PI / 2; face.position.set(-thick / 2 - 0.12, 2.15, 1.7); g.add(face);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.09, 8, 32), std('#d9a441', 0.45, { metalness: 0.3 })); rim.rotation.y = Math.PI / 2; rim.position.copy(face.position); g.add(rim);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.85, 0.09), std('#2a2440')); hand.position.set(face.position.x - 0.04, 2.15, 1.7); g.add(hand); g.userData.hand = hand;
+    }
+    return shadowed(g);
+  }
+  if (w.kind === 'turn') {
+    // turnstile bar on a pivot; swings 90 degrees when its pad is pressed
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 1.7, 10), std('#7a4c2b')); post.position.y = 0.85; g.add(post);
+    const bar = new THREE.Group(); g.add(bar);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, len), std('#c99438', 0.5, { metalness: 0.3 })); b.position.y = 0.75; bar.add(b);
+    for (const sz of [-1, 1]) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), toon('#5fe6ff')); c.position.set(0, 0.75, sz * len / 2); bar.add(c); }
+    g.userData.bar = bar;
+    return shadowed(g);
+  }
   if (w.kind === 'rock') {
     // a craggy sea stack blocking the breakwater; Lumen's beam cracks it apart
     const rng = seeded(hashId(w.id || 'rock'));
@@ -741,4 +774,38 @@ export function buildStormWave(depth = 34) {
   }
   g.userData = { foam };
   return g;
+}
+
+// Cog stepping stone: sunk and still until Tide winds the key, then it rises and spins.
+export function buildCogStep(pl) {
+  const g = new THREE.Group();
+  const top = pl.y + pl.h / 2, r = Math.min(pl.w, 3.0) / 2;
+  const spin = new THREE.Group(); spin.position.set(pl.x, top - 0.18, pl.z); g.add(spin);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.36, 24), std('#e0aa48', 0.45, { metalness: 0.3 })); spin.add(disc);
+  for (let i = 0; i < 10; i++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.42), std('#c99438', 0.45, { metalness: 0.3 })); const a = i / 10 * Math.PI * 2; t.position.set(Math.cos(a) * (r + 0.14), 0, Math.sin(a) * (r + 0.14)); t.rotation.y = -a; spin.add(t); }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.42, 10), std('#7a4c2b')); spin.add(hub);
+  g.userData = { spin, top };
+  return shadowed(g);
+}
+
+// Giant wind-up key Tide turns with WAVE.
+export function buildWindKey(k) {
+  const g = new THREE.Group(); g.position.set(k.x, k.y, k.z);
+  const brass = std('#d9a441', 0.4, { metalness: 0.3 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.3, 12), std('#7a4c2b')); base.position.y = 0.15; g.add(base);
+  const turn = new THREE.Group(); turn.position.y = 1.2; g.add(turn);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 8), brass); shaft.position.y = -0.4; turn.add(shaft);
+  for (const s of [-1, 1]) { const bow = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.11, 8, 18), brass); bow.position.set(s * 0.5, 0.35, 0); turn.add(bow); }
+  g.userData = { turn };
+  return shadowed(g);
+}
+
+// Pressure pad: brass disc with a glowing ring that sinks and lights when stepped on.
+export function buildPad(p) {
+  const g = new THREE.Group(); g.position.set(p.x, p.y, p.z);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(p.r + 0.12, p.r + 0.2, 0.12, 24), std('#7a4c2b')); rim.position.y = 0.04; g.add(rim);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, 0.14, 24), std('#d9a441', 0.4, { metalness: 0.3 })); top.position.y = 0.12; g.add(top);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(p.r * 0.55, p.r * 0.75, 24), new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.5 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; g.add(ring);
+  g.userData = { top, ring };
+  return shadowed(g);
 }

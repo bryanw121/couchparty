@@ -8,7 +8,7 @@ import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapsho
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildStormWave, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
+  buildWall, buildStormWave, buildWindKey, buildPad, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -137,6 +137,7 @@ lanternEdge.rotation.x = -Math.PI / 2; lanternDisc.add(lanternEdge); lanternEdge
 const bigStrike = buildBigStrike(); scene.add(bigStrike);
 const stormWave = buildStormWave(); stormWave.visible = false; scene.add(stormWave);
 let lastCaught = 0, waveShown = 0, waveWasActive = false;
+const tinyS = [1, 1];
 // camera sections ('diorama' | 'side' | ...): ease between rigs over ~1 s when the sim's view changes
 let camView = 'diorama', camPrev = 'diorama', camViewChangedAt = -1e9, camViewDir = 0;
 const _rigA = new THREE.Vector3(), _rigB = new THREE.Vector3(), _lookA = new THREE.Vector3(), _lookB = new THREE.Vector3();
@@ -239,9 +240,9 @@ const pingPool = Array.from({ length: 4 }, () => {
 
 // Floating 3D world-space Objective Beacon
 // ---- wordless hints: hero-coloured power glyphs (sun = Lumen's BEAM, ripples = Tide's WAVE) ----
-const GLYPH_COL = { sun: '#ffd452', wave: '#5ce8ff', go: '#8affd8' };
+const GLYPH_COL = { sun: '#ffd452', wave: '#5ce8ff', go: '#8affd8', shrink: '#ffd452', key: '#5ce8ff' };
 const glyphTex = {};
-for (const kind of ['sun', 'wave', 'go']) {
+for (const kind of ['sun', 'wave', 'go', 'shrink', 'key']) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d'), col = GLYPH_COL[kind];
   x.translate(64, 64);
@@ -259,6 +260,16 @@ for (const kind of ['sun', 'wave', 'go']) {
     x.beginPath(); x.arc(0, 15, 4, 0, Math.PI * 2); x.fill();
     x.lineWidth = 5;
     for (const r of [26, 37]) { for (const sgn of [-1, 1]) { x.beginPath(); x.arc(0, 0, r, sgn < 0 ? Math.PI * 0.75 : -Math.PI * 0.25, sgn < 0 ? Math.PI * 1.25 : Math.PI * 0.25); x.stroke(); } }
+  } else if (kind === 'shrink') {
+    // big figure -> small figure
+    x.beginPath(); x.arc(-16, 6, 15, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.arc(22, 14, 7, 0, Math.PI * 2); x.fill();
+    x.lineWidth = 5; x.beginPath(); x.moveTo(-2, -18); x.quadraticCurveTo(14, -24, 20, -6); x.stroke();
+    x.beginPath(); x.moveTo(20, -6); x.lineTo(12, -10); x.moveTo(20, -6); x.lineTo(23, -15); x.stroke();
+  } else if (kind === 'key') {
+    x.lineWidth = 7;
+    for (const sx of [-14, 14]) { x.beginPath(); x.arc(sx, -14, 11, 0, Math.PI * 2); x.stroke(); }
+    x.fillRect(-4, -8, 8, 38); x.fillRect(4, 18, 10, 6); x.fillRect(4, 8, 7, 5);
   } else {
     x.lineWidth = 9; x.lineJoin = 'round';
     for (const y0 of [-16, 6]) { x.beginPath(); x.moveTo(-18, y0); x.lineTo(0, y0 + 16); x.lineTo(18, y0); x.stroke(); }
@@ -270,7 +281,7 @@ function makeGlyph(kind, size = 0.8) {
   sp.scale.setScalar(size); sp.renderOrder = 5; return sp;
 }
 const ACTION_GLYPHS = { BEAM: ['sun'], TOUCH: ['sun'], WAVE: ['wave'], GO: ['go'], HOLD: ['sun', 'wave'], SAVE: ['sun', 'wave'] };
-const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1) };
+const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1), shrink: makeGlyph('shrink', 1.1), key: makeGlyph('key', 1.1) };
 
 const objBeacon = new THREE.Group();
 const objConeMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.92 });
@@ -281,7 +292,7 @@ const objHaloMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: 
 const objHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 20), objHaloMat);
 objHalo.rotation.x = -Math.PI / 2;
 objHalo.position.y = -0.35;
-objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go);
+objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go, objGlyphs.shrink, objGlyphs.key);
 objBeacon.visible = false;
 scene.add(objBeacon);
 
@@ -301,7 +312,7 @@ const refs = {
   platforms: new Map(), crystals: new Map(), plates: new Map(), seesaws: new Map(),
   switches: new Map(), latches: new Map(), crates: new Map(),
   gears: [], motes: [], enemies: [], sockets: [], goal: null,
-  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [],
+  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [], keys: [], pads: [],
 };
 
 function rebuildLevel(level, chapter, variant) {
@@ -315,7 +326,7 @@ function rebuildLevel(level, chapter, variant) {
   for (const m of [refs.platforms, refs.crystals, refs.plates, refs.seesaws, refs.switches, refs.latches, refs.crates]) m.clear();
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
   refs.walls.length = 0; refs.pumps.length = 0; refs.bells.length = 0; refs.mirrors.length = 0;
-  refs.lock = refs.storm = null; refs.glyphs.length = 0;
+  refs.lock = refs.storm = null; refs.glyphs.length = 0; refs.keys.length = 0; refs.pads.length = 0;
 
   for (const pl of level.platforms) {
     const g = buildPlatform(pl, level.platforms);
@@ -461,6 +472,8 @@ function rebuildLevel(level, chapter, variant) {
     refs.storm = buildTargetCrystal(rig.storm, rig.y, floorAt(rig.storm.x, rig.y, rig.storm.z), true); levelGroup.add(refs.storm);
   }
 
+  for (const k of level.keys || []) { const g = buildWindKey(k); levelGroup.add(g); refs.keys.push(g); }
+  for (const pd of level.pads || []) { const g = buildPad(pd); levelGroup.add(g); refs.pads.push(g); }
   // Small glyphs on everything a power acts on, so players learn "gold = Lumen, cyan = Tide" without reading.
   const glyph = (kind, x, y, z, done) => { const g = makeGlyph(kind, 0.62); g.position.set(x, y, z); g.userData.y0 = y; g.userData.done = done; levelGroup.add(g); refs.glyphs.push(g); };
   (level.walls || []).forEach((w, i) => { if (w.breakBy) glyph(w.breakBy === 'patch' ? 'wave' : 'sun', w.x, floorAt(w.x, w.y + 0.3, w.z) + 3.0, w.z, (L) => L.walls[i].open); });
@@ -470,6 +483,7 @@ function rebuildLevel(level, chapter, variant) {
     rig.mirrors.forEach((m) => glyph('wave', m.x, rig.y + 1.3, m.z, (L) => L.mirrorRig.lock.lit));
     glyph('sun', rig.padX, floorAt(rig.padX, rig.y, rig.padZ) + 1.6, rig.padZ, (L) => L.mirrorRig.lock.lit);
   }
+  (level.keys || []).forEach((k) => glyph('key', k.x, k.y + 2.6, k.z, null));
   (level.crystals || []).forEach((c, i) => glyph('sun', c.x, c.y + 1.3, c.z, (L) => L.crystals[i].charged));
   (level.crates || []).forEach((c, i) => glyph('wave', c.x, c.y + 1.6, c.z, (L) => L.crates[i].broken));
 
@@ -546,6 +560,9 @@ function mergeFrame(prev, inc) {
   if (rg && inc.mirrorLock) { rg.lock.lit = !!inc.mirrorLock[0]; rg.storm.tripped = !!inc.mirrorLock[1]; }
   const bls = prev.level.bells || [];
   if (inc.bells) for (let i = 0; i < bls.length; i++) bls[i].rung = !!inc.bells[i];
+  if (inc.wind != null) prev.level.windTimer = inc.wind;
+  const pds = prev.level.pads || [];
+  if (inc.pads) for (let i = 0; i < pds.length; i++) pds[i].done = !!inc.pads[i];
   prev.view = inc.view; prev.viewAt = inc.viewAt; prev.viewDir = inc.viewDir; prev.chase = inc.chase;
   if (prev.level.goal) prev.level.goal.unlocked = !!inc.goalOpen;
   if (inc.boss && prev.level.boss) Object.assign(prev.level.boss, inc.boss);
@@ -745,9 +762,11 @@ function tick(now) {
     const col = OBJ_COLORS[obj.who] || '#68ffcf';
     objConeMat.color.set(col);
     objHaloMat.color.set(col);
-    const gl = ACTION_GLYPHS[obj.action] || [];
+    // swap to this section's power icons (Ch. 2 clockworks: shrink for Lumen, wind-up key for Tide)
+    const pw = (i) => state.players[i]?.power;
+    const gl = (ACTION_GLYPHS[obj.action] || []).map((k) => (k === 'sun' && pw(0) === 'shrink' ? 'shrink' : k === 'wave' && pw(1) === 'windup' ? 'key' : k));
     const pop = 1.1 * (1 + Math.max(0, Math.sin(now * 0.008)) * 0.12);
-    ['sun', 'wave', 'go'].forEach((k) => { const sp = objGlyphs[k], idx = gl.indexOf(k); sp.visible = idx >= 0; if (idx >= 0) { sp.position.set(gl.length > 1 ? (idx ? 0.65 : -0.65) : 0, 2.25 + Math.sin(now * 0.006) * 0.2, 0); sp.scale.setScalar(pop); } });
+    ['sun', 'wave', 'go', 'shrink', 'key'].forEach((k) => { const sp = objGlyphs[k], idx = gl.indexOf(k); sp.visible = idx >= 0; if (idx >= 0) { sp.position.set(gl.length > 1 ? (idx ? 0.65 : -0.65) : 0, 2.25 + Math.sin(now * 0.006) * 0.2, 0); sp.scale.setScalar(pop); } });
   } else {
     objBeacon.visible = false;
   }
@@ -786,6 +805,13 @@ function tick(now) {
       const m = refs.platforms.get(pl.id);
       if (!m) continue;
       const on = pl.active !== false;
+      if (pl.kind === 'cog') {
+        const u = m.userData;
+        u.k = (u.k ?? 0) + ((on ? 1 : 0) - (u.k ?? 0)) * (1 - Math.exp(-8 * dt));
+        u.spin.position.y = u.top - 0.18 - (1 - u.k) * 0.9;
+        u.spin.rotation.y += dt * 2.2 * u.k;
+        continue;
+      }
       if (pl.kind === 'bump') {
         const u = m.userData;
         u.k = (u.k ?? 0) + ((on ? 1 : 0) - (u.k ?? 0)) * (1 - Math.exp(-9 * dt));
@@ -909,8 +935,15 @@ function tick(now) {
         g.scale.set(1, Math.max(0.01, 1 - u.gone), 1);
         if (u.puffs) u.puffs.forEach((p, k) => { p.position.y += Math.sin(now * 0.002 + k) * 0.002; p.scale.setScalar(1 + Math.sin(now * 0.003 + k * 1.3) * 0.08 + u.gone); });
       }
+      if (u.bar) u.bar.rotation.y += ((w.open ? Math.PI / 2 : 0) - u.bar.rotation.y) * (1 - Math.exp(-6 * dt));
+      if (w.kind === 'clock') { u.gone = (u.gone ?? 0) + ((w.open ? 1 : 0) - (u.gone ?? 0)) * (1 - Math.exp(-4 * dt)); g.position.y = (u.y0 ?? (u.y0 = g.position.y)) - u.gone * 3.6; g.visible = u.gone < 0.98; }
+      if (u.hand) u.hand.rotation.x = now * 0.0008;
+      if (u.jamGear) { const wound = (state.level.windTimer || 0) > 0; u.jamGear.position.y += ((wound ? 1.3 : 0.4) - u.jamGear.position.y) * (1 - Math.exp(-8 * dt)); u.jamGear.rotation.x += wound ? dt * 6 : 0; }
       if (u.curtain) { u.curtain.material.opacity = 0.3 + Math.sin(now * 0.004 + i) * 0.1; u.sigil.rotation.y = now * 0.002; }
     }
+    const wind = state.level.windTimer || 0;
+    for (const g of refs.keys) g.userData.turn.rotation.y += dt * (wind > 0 ? 5 : 0.3);
+    (state.level.pads || []).forEach((pd, i) => { const u = refs.pads[i]?.userData; if (!u) return; u.top.position.y += ((pd.done ? 0.04 : 0.12) - u.top.position.y) * (1 - Math.exp(-10 * dt)); u.ring.material.opacity = pd.done ? 0.95 : 0.35 + Math.sin(now * 0.005 + i) * 0.15; u.ring.material.color.set(pd.done ? '#8affd8' : '#ffd452'); });
     const lift = state.level.liftTimer || 0;
     for (const g of refs.pumps) {
       g.userData.wheel.rotation.z += dt * (lift > 0 ? 9 : 0.4);
@@ -1033,6 +1066,10 @@ function tick(now) {
       g.rotation.x = p.powerAnim > 0 ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.028, 0, 0.2);
     }
 
+    // Ch. 2 SHRINK: tiny Lumen (eases with a little overshoot)
+    const wantS = p.tiny ? 0.35 : 1;
+    tinyS[i] += (wantS - tinyS[i]) * (1 - Math.exp(-12 * dt));
+    playerVisuals[i].scale.multiplyScalar(tinyS[i]);
     const hu = heroes[i].userData;
     const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
     hu.body.scale.set(1 + idle * 0.025, 1 - idle * 0.03, 1 + idle * 0.025);
@@ -1166,6 +1203,18 @@ function tick(now) {
     const vName = state.view || 'diorama';
     if (vName !== camView) { camPrev = camView; camView = vName; camViewChangedAt = now; camViewDir = state.viewDir || 0; }
     const rig = (name, pos, look) => {
+      if (name === 'top') {
+        // straight down over the gear maze (tiny offset keeps lookAt stable)
+        const h = Math.max(20, Math.min(30, 18 + spread * 0.5));
+        pos.set(mx, my + h, mz + 0.6); look.set(mx, my, mz);
+        return;
+      }
+      if (name === 'tiny') {
+        // low and close: the clockworks feel huge around tiny Lumen
+        const cd = Math.max(8, Math.min(15, 6.5 + spread * 0.7));
+        pos.set(mx + 0.8, my + cd * 0.38, mz + cd); look.set(mx + 0.4, my + 0.4, mz - 0.4);
+        return;
+      }
       if (name === 'side') {
         // 2.5D side-on: camera square to the run, a little ahead so you see what's coming
         const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir), nx = -fz, nz = fx;
