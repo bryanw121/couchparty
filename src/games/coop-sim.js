@@ -337,7 +337,9 @@ function makeChapter(chapter) {
   };
 }
 
-export function createAdventure(humans = [], startChapter = 1, startVariant = 'coastal') {
+// opts.scenes: play the wordless cutscenes (the room turns them on; tests leave them off).
+// opts.botSkip: bot-only runs skip each scene after a moment.
+export function createAdventure(humans = [], startChapter = 1, startVariant = 'coastal', opts = {}) {
   const ch = [1, 2, 3].includes(Number(startChapter)) ? Number(startChapter) : 1;
   const variant = VARIANTS[startVariant] ? startVariant : 'coastal';
   const level = makeChapter(ch);
@@ -358,10 +360,11 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     stats: { nails: 0, smashes: 0, combos: 0, falls: 0 },
   }));
   const info = CHAPTER_INFO[ch];
-  return {
+  const s = {
     kind: 'coop',
     variant,
-    phase: 'playing', // playing | chapterClear | victory
+    phase: 'playing', // playing | chapterClear | cutscene | victory
+    scenesOn: !!opts.scenes, botSkip: !!opts.botSkip, scene: null, sceneNext: null,
     view: 'diorama', viewAt: 0, viewDir: 0, // camera section for the TV
     friend: null, friendUsed: false, friendEvent: null, // Ch. 1 rescue choice, kept for the whole run
     paused: false,
@@ -386,6 +389,38 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     sparks: [],
     fx: { beam: 0, wave: 0, spring: 0, dash: 0, mote: 0, ko: 0 },
   };
+  if (s.scenesOn && ch === 1) startScene(s, 'intro', 'play');
+  return s;
+}
+
+// ---------- Cutscenes (drawn by the TV; the sim just holds the clock) ----------
+export const SCENES = { intro: 14, ch1to2: 6, ch2to3: 6, ending: 10 };
+function startScene(s, id, next) {
+  s.phase = 'cutscene';
+  s.scene = { id, t: 0, dur: SCENES[id] };
+  s.sceneNext = next; // 'play' | 'victory' | { load: chapter }
+  for (const p of s.players) p.sceneReady = false;
+}
+function endScene(s) {
+  const next = s.sceneNext;
+  s.scene = null; s.sceneNext = null;
+  for (const p of s.players) { p.prev = { ...p.input }; p.jumpBuf = 0; }
+  if (next && next.load) loadChapter(s, next.load);
+  else if (next === 'victory') { s.phase = 'victory'; s.phaseTime = 0; }
+  else s.phase = 'playing';
+}
+function stepScene(s, dt) {
+  const sc = s.scene;
+  sc.t += dt;
+  let skip = false;
+  for (const p of s.players) {
+    const i = p.input || {};
+    const down = !!(i.jump || i.power || i.dash || i.alt);
+    if (p.bot) { if (s.botSkip && sc.t > 1.2 && s.players.every((q) => q.bot)) skip = true; continue; }
+    if (!down) p.sceneReady = true; // a button held from before the scene doesn't count
+    else if (p.sceneReady && sc.t > 1.0) skip = true;
+  }
+  if (skip || sc.t >= sc.dur) endScene(s);
 }
 
 export function setVariant(s, variant) {
@@ -439,7 +474,7 @@ export function setInput(s, id, m) {
 // Compute the active world-space objective beacon so players ALWAYS see where to go & what to press!
 export function currentObjective(s) {
   const l = s.level;
-  if (s.phase === 'victory') return null;
+  if (s.phase === 'victory' || s.phase === 'cutscene') return null;
   if (s.chapter === 1) {
     const sun = l.crystals[0];
     if (sun && !sun.charged) return { x: sun.x, y: sun.y + 1.0, z: sun.z, who: 'lumen', action: 'BEAM', label: '1. LUMEN: TAP BEAM' };
@@ -893,6 +928,7 @@ function bossHit(s) {
       level.goal.unlocked = true;
       s.phase = 'victory';
       s.phaseTime = 0;
+      if (s.scenesOn) startScene(s, 'ending', 'victory');
       say(s, 'Lighthouse Beacon Restored!', "Tempest-9 is calmed! The Starlight Beacon shines across the sea again!", 'lumen', 'ch3_victory');
     } else {
       b.state = 'hurt';
@@ -1395,9 +1431,13 @@ export function step(s, dt = 1 / 60) {
     }
   }
 
+  if (s.phase === 'cutscene') { stepScene(s, dt); return; }
   if (s.phase === 'chapterClear') {
     s.phaseTime -= dt;
-    if (s.phaseTime <= 0) loadChapter(s, s.chapter + 1);
+    if (s.phaseTime <= 0) {
+      if (s.scenesOn) startScene(s, s.chapter === 1 ? 'ch1to2' : 'ch2to3', { load: s.chapter + 1 });
+      else loadChapter(s, s.chapter + 1);
+    }
     return;
   }
   if (s.phase === 'victory') {
@@ -1808,6 +1848,7 @@ export function snapshot(s) {
     objective: currentObjective(s),
     view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
     friend: s.friend || null, friendUsed: !!s.friendUsed, friendEvent: s.friendEvent ? { ...s.friendEvent } : null,
+    scene: s.scene ? { id: s.scene.id, t: s.scene.t, dur: s.scene.dur } : null,
     chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: s.level.chase.waveX, caught: s.level.chase.caught } : null,
     players: s.players.map((p) => ({
       id: p.id, name: p.name, role: p.role, color: p.color, bot: p.bot, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
@@ -1879,6 +1920,7 @@ export function compactFrame(s) {
     objective: currentObjective(s),
     view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
     friend: s.friend || null, friendUsed: !!s.friendUsed, friendEvent: s.friendEvent ? { ...s.friendEvent } : null,
+    scene: s.scene ? { id: s.scene.id, t: r(s.scene.t), dur: s.scene.dur } : null,
     chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: r(s.level.chase.waveX), caught: s.level.chase.caught } : null,
     players: s.players.map((p) => ({
       id: p.id, role: p.role, bot: p.bot,

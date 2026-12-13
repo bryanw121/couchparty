@@ -258,4 +258,37 @@ for (const v of Object.keys(VARIANTS)) {
   put(L, -50, -3.2, 0); L.vy = -5; adv(s, 3);
   assert.equal(s.level.glide.fails, 1, 'only once');
 }
+
+// ---------- Cutscenes: intro, between chapters, ending (TV draws them; the sim holds the clock) ----------
+{
+  const s = createAdventure(H, 1, 'coastal', { scenes: true }); const [L] = s.players;
+  assert.equal(s.phase, 'cutscene'); assert.deepEqual(compactFrame(s).scene, { id: 'intro', t: 0, dur: 14 });
+  const x0 = L.x;
+  hold(s, 'a', { x: 1 }, 30);
+  assert.ok(L.x === x0 && s.phase === 'cutscene', 'no movement during the intro');
+  hold(s, 'a', {}, 2); tap(s, 'a', { jump: true });
+  assert.equal(s.phase, 'cutscene', 'no skipping in the first second');
+  adv(s, 40); tap(s, 'b', { power: true });
+  assert.equal(s.phase, 'playing', 'a button press after 1 s skips');
+  assert.equal(compactFrame(s).scene, null);
+  // Chapter clear plays the 6 s bridge scene, then loads the next chapter.
+  s.phase = 'chapterClear'; s.phaseTime = 0.01; adv(s, 2);
+  assert.equal(snapshot(s).scene.id, 'ch1to2');
+  adv(s, 60 * 6 + 5);
+  assert.equal(s.chapter, 2); assert.equal(s.phase, 'playing', 'scene plays out on its own');
+}
+{
+  const s = createAdventure(H, 3, 'coastal', { scenes: true }); skipToArena(s); const [L] = s.players; const b = s.level.boss;
+  assert.equal(s.phase, 'playing', 'no intro when starting at Ch. 3');
+  b.hp = 1; b.coreY = 5.0; b.state = 'sweep'; b.strikeTimer = 99; put(L, b.x, 4.5, b.z); adv(s, 1);
+  assert.equal(s.scene?.id, 'ending'); assert.equal(s.phase, 'cutscene');
+  adv(s, 60 * 10 + 5);
+  assert.equal(s.phase, 'victory', 'ending scene, then victory');
+}
+{
+  const s = createAdventure([], 1, 'coastal', { scenes: true, botSkip: true });
+  adv(s, 80);
+  assert.equal(s.phase, 'playing', 'bot-only clips can skip scenes');
+  assert.equal(createAdventure(H, 1).phase, 'playing', 'scenes are off unless asked for');
+}
 console.log('coop-views: all tests passed');

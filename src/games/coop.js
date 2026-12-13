@@ -5,7 +5,7 @@ export const OPTIONS = { chapter: [1, 2, 3], style: ['coastal', 'neon', 'crafted
 export const DEFAULTS = { chapter: 1, style: 'coastal' };
 
 export function start(ctx) {
-  const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1, ctx.settings?.style || 'coastal');
+  const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1, ctx.settings?.style || 'coastal', { scenes: true });
   let stopped = false, last = performance.now(), nextBroadcast = last, lastEvent = -1, lastPhone = 0, accumulator = 0, resultsAt = null;
   const results = () => adventureResults(s);
   const timer = setInterval(() => {
