@@ -357,7 +357,7 @@ function flashScreen() { const fl = document.getElementById('flash'); if (fl) { 
 const scenes = createScenes({ scene, camera, levelGroup, playerGroups, playerVisuals, heroes, backdrop, audio, makeGlyph, flash: flashScreen, shake: (v) => { shake = Math.max(shake, v); } });
 const gags = createGags({ scene, heroes, audio });
 if (params.has('rec')) window.__coopAudio = audio; // lets the clip recorder log sound cues
-let sceneWasOn = false, loaderDone = false;
+let sceneWasOn = false, loaderDone = false, dipStage = 0;
 
 let builtChapter = -1, builtVariant = '';
 const refs = {
@@ -809,8 +809,9 @@ function tick(now) {
     return;
   }
   if (sceneWasOn) {
-    // cut (under a quick dip to black) straight to the gameplay camera
-    camInit = false;
+    // cut (under a dip to black) straight to the gameplay camera. The black is painted first, then the first play
+    // frame is drawn behind it (that frame compiles the new level's shaders and can take a moment), then it fades.
+    sceneWasOn = false; camInit = false; dipStage = 2;
     for (let i = 0; i < 2; i++) { playerGroups[i].scale.setScalar(1); dispPos[i].set(state.players[i]?.x || 0, state.players[i]?.y || 0, state.players[i]?.z || 0); }
   }
 
@@ -1051,7 +1052,7 @@ function tick(now) {
     });
     const gl = state.level.gusts || [];
     for (let i = 0; i < gustPool.length; i++) {
-      const g = gustPool[i], q = gl[i]; g.visible = !!q; if (!q) continue;
+      const g = gustPool[i], q = state.phase === 'victory' ? null : gl[i]; g.visible = !!q; if (!q) continue;
       const fl = shadowFloorY(state.level, q.x, q.y + 1, q.z), base = Math.max(fl, q.y - 3), hgt = 7;
       g.position.set(q.x, base, q.z); g.userData.tube.scale.set(q.r, hgt, q.r); g.userData.tube.position.y = hgt / 2;
       g.userData.tube.material.opacity = 0.18 * Math.min(1, q.ttl / 0.3);
@@ -1145,7 +1146,7 @@ function tick(now) {
     const bossVisible = !!b && b.state !== 'defeated';
     bossRoot.visible = bossVisible;
     bossShadow.visible = bossVisible;
-    $('bossBar').hidden = !b;
+    $('bossBar').hidden = !b || b.hp <= 0 || state.phase === 'victory';
     if (b) {
       $('bossFill').style.width = `${Math.round((b.hp / b.maxHp) * 100)}%`;
       bossDispAngle = shortestAngleLerp(bossDispAngle, b.angle, 1 - Math.exp(-14 * dt));
@@ -1275,8 +1276,8 @@ function tick(now) {
     tinyS[i] += (wantS - tinyS[i]) * (1 - Math.exp(-12 * dt));
     playerVisuals[i].scale.multiplyScalar(tinyS[i]);
     if (i === 0) {
-      kite.visible = !!p.kite;
-      if (p.kite) {
+      kite.visible = !!p.kite && state.phase !== 'victory';
+      if (kite.visible) {
         kite.rotation.z = Math.sin(now * 0.003) * 0.12;
         const ku = kite.userData;
         ku.sail.rotation.x = -1.1 + Math.sin(now * 0.0045) * 0.06;
@@ -1431,8 +1432,11 @@ function tick(now) {
     const rig = (name, pos, look) => {
       if (name === 'chase') {
         // behind the gliders, flying into the screen
-        const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir), cd = Math.max(9, Math.min(14, 8 + spread * 0.6));
-        pos.set(mx - fx * cd - fz * 2.4, my + 5.8, mz - fz * cd + fx * 2.4 + 1.5); look.set(mx + fx * 8, my - 1.6, mz + fz * 8);
+        // measured from whichever hero is further back, so the rear one never fills the screen
+        const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir);
+        const rear = Math.min(0, ...[0, 1].map((i) => (dispPos[i].x - mx) * fx + (dispPos[i].z - mz) * fz));
+        const cd = Math.max(12, Math.min(16, 11 + spread * 0.5)) - rear;
+        pos.set(mx - fx * cd - fz * 2.4, my + 7.2, mz - fz * cd + fx * 2.4 + 1.5); look.set(mx + fx * 7, my - 1.2, mz + fz * 7);
         return;
       }
       if (name === 'orbit') {
@@ -1510,7 +1514,11 @@ function tick(now) {
     backdrop.follow(camLook.x, camLook.z);
   }
 
-  look.render(dt, now);
+  if (dipStage === 2) dipStage = 1; // let the black dip paint before the (possibly slow) first play frame
+  else {
+    look.render(dt, now);
+    if (dipStage === 1) { dipStage = 0; const dip = $('dip'); if (dip) { dip.classList.remove('hold'); void dip.offsetWidth; dip.classList.add('on'); } }
+  }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

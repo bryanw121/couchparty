@@ -123,7 +123,7 @@ export function createScenes({ scene, camera, levelGroup, playerGroups, playerVi
     playerGroups.forEach((g) => { g.visible = true; g.scale.setScalar(1); });
     heroes.forEach((h) => { h.userData.body.scale.set(1, 1, 1); h.userData.body.rotation.set(0, 0, 0); });
     audio.stopScene?.();
-    const dip = document.getElementById('dip'); if (dip) { dip.classList.remove('on'); void dip.offsetWidth; dip.classList.add('on'); }
+    const dip = document.getElementById('dip'); if (dip) { dip.classList.remove('on'); dip.classList.add('hold'); } // the view fades it once the first play frame is drawn
     active = null;
   }
   const once = (key, t, at, fn) => { if (t >= at && !cues[key]) { cues[key] = true; fn(); } };
