@@ -1846,6 +1846,7 @@ export function snapshot(s) {
       windTimer: s.level.windTimer || 0, windTime: s.level.windTime || 0,
       views: (s.level.views || []).map((v) => ({ id: v.id, x0: v.x0, dir: v.dir || 0 })),
       clouds: (s.level.clouds || []).map((c) => ({ ...c })),
+      cages: (s.level.cages || []).map((c) => ({ ...c })),
       gusts: (s.level.gusts || []).map((g) => ({ ...g })),
       boss: s.level.boss ? { ...s.level.boss, big: s.level.boss.big ? { ...s.level.boss.big } : null, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
     },
