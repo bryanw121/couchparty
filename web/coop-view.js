@@ -7,7 +7,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapshot } from '../src/games/coop-sim.js';
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
-import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall } from './coop-look.js';
+import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
+  buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -30,7 +31,7 @@ let lastSpokenEvent = -1;
 function unlockAudio() {
   if (audio.unlock()) {
     const btn = $('sound');
-    if (btn) { btn.textContent = 'Sound on'; btn.setAttribute('aria-pressed', 'true'); }
+    if (btn) { btn.textContent = '🔊'; btn.setAttribute('aria-pressed', 'true'); }
     audio.preloadChapter(state?.chapter || 1);
     if (state?.voiceId && lastSpokenEvent !== state.event) {
       lastSpokenEvent = state.event;
@@ -42,7 +43,7 @@ window.CPCoopSound = unlockAudio;
 if ($('sound')) {
   $('sound').onclick = () => {
     if (!audio.isEnabled()) unlockAudio();
-    else { audio.setEnabled(false); $('sound').textContent = 'Sound off'; $('sound').setAttribute('aria-pressed', 'false'); }
+    else { audio.setEnabled(false); $('sound').textContent = '🔇'; $('sound').setAttribute('aria-pressed', 'false'); }
   };
 }
 
@@ -103,6 +104,38 @@ playerGroups[0].add(playerVisuals[0]);
 playerGroups[1].add(playerVisuals[1]);
 scene.add(playerGroups[0], playerGroups[1]);
 
+// Tide's shield bubble and dazed stars, one of each per hero.
+const bubbles = [0, 1].map((i) => {
+  // soap-bubble shell: clear in the middle, bright cyan rim
+  const b = new THREE.Mesh(new THREE.SphereGeometry(1.15, 32, 20), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 1 } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+    fragmentShader: 'uniform float uA; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.2); vec3 c = mix(vec3(0.35,0.9,1.0), vec3(1.0,0.85,1.0), smoothstep(0.6,1.0,f)); gl_FragColor = vec4(c * (0.08 + f * 1.4) * uA, 1.0); }',
+  }));
+  b.position.y = 0.95; b.visible = false; playerGroups[i].add(b); return b;
+});
+const dazed = [0, 1].map((i) => {
+  const g = new THREE.Group(); g.position.y = 2.55;
+  for (let k = 0; k < 3; k++) {
+    const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe875').multiplyScalar(2.2), toneMapped: false }));
+    st.scale.set(1, 1, 0.45); const a = k / 3 * Math.PI * 2; st.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62); g.add(st);
+  }
+  g.visible = false; playerGroups[i].add(g); return g;
+});
+// Lumen's lantern: a warm pool of light on the ground (radius = level.lanternRadius).
+const lanternTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,214,120,0.75)'); gr.addColorStop(0.6, 'rgba(255,170,60,0.35)'); gr.addColorStop(0.93, 'rgba(255,150,40,0.18)'); gr.addColorStop(1, 'rgba(255,150,40,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const lanternDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ map: lanternTex, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+lanternDisc.rotation.x = -Math.PI / 2; lanternDisc.visible = false; scene.add(lanternDisc);
+const lanternEdge = new THREE.Mesh(new THREE.RingGeometry(0.975, 1, 64), new THREE.MeshBasicMaterial({ color: '#ffc860', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+lanternEdge.rotation.x = -Math.PI / 2; lanternDisc.add(lanternEdge); lanternEdge.position.z = 0.001;
+const bigStrike = buildBigStrike(); scene.add(bigStrike);
+
 const bossRoot = new THREE.Group();
 const bossModelSlot = new THREE.Group();
 const bossModel = makeBoss();
@@ -125,7 +158,7 @@ const prismPool = [0, 1].map(() => {
 
 const beamGeo = new THREE.CylinderGeometry(0.09, 0.14, 1, 8);
 const beamGlowGeo = new THREE.CylinderGeometry(0.3, 0.36, 1, 12, 1, true);
-const beamPool = Array.from({ length: 4 }, () => {
+const beamPool = Array.from({ length: 8 }, () => {
   const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6c8').multiplyScalar(3), transparent: true, opacity: 0.95, toneMapped: false }));
   const sheath = new THREE.Mesh(beamGlowGeo, new THREE.MeshBasicMaterial({ color: '#ffb02e', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.add(sheath);
@@ -200,6 +233,40 @@ const pingPool = Array.from({ length: 4 }, () => {
 });
 
 // Floating 3D world-space Objective Beacon
+// ---- wordless hints: hero-coloured power glyphs (sun = Lumen's BEAM, ripples = Tide's WAVE) ----
+const GLYPH_COL = { sun: '#ffd452', wave: '#5ce8ff', go: '#8affd8' };
+const glyphTex = {};
+for (const kind of ['sun', 'wave', 'go']) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), col = GLYPH_COL[kind];
+  x.translate(64, 64);
+  // dark disc so the icon reads on any background
+  x.fillStyle = 'rgba(26,22,48,0.72)'; x.beginPath(); x.arc(0, 0, 58, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 6; x.strokeStyle = col; x.stroke();
+  x.fillStyle = col; x.strokeStyle = col; x.lineCap = 'round';
+  if (kind === 'sun') {
+    x.beginPath(); x.arc(0, 0, 17, 0, Math.PI * 2); x.fill();
+    x.lineWidth = 7;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(Math.cos(a) * 27, Math.sin(a) * 27); x.lineTo(Math.cos(a) * 40, Math.sin(a) * 40); x.stroke(); }
+  } else if (kind === 'wave') {
+    // a little bell with ripples
+    x.beginPath(); x.moveTo(-13, 8); x.quadraticCurveTo(-13, -16, 0, -16); x.quadraticCurveTo(13, -16, 13, 8); x.lineTo(17, 12); x.lineTo(-17, 12); x.closePath(); x.fill();
+    x.beginPath(); x.arc(0, 15, 4, 0, Math.PI * 2); x.fill();
+    x.lineWidth = 5;
+    for (const r of [26, 37]) { for (const sgn of [-1, 1]) { x.beginPath(); x.arc(0, 0, r, sgn < 0 ? Math.PI * 0.75 : -Math.PI * 0.25, sgn < 0 ? Math.PI * 1.25 : Math.PI * 0.25); x.stroke(); } }
+  } else {
+    x.lineWidth = 9; x.lineJoin = 'round';
+    for (const y0 of [-16, 6]) { x.beginPath(); x.moveTo(-18, y0); x.lineTo(0, y0 + 16); x.lineTo(18, y0); x.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; glyphTex[kind] = t;
+}
+function makeGlyph(kind, size = 0.8) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glyphTex[kind], transparent: true, depthWrite: false, toneMapped: false }));
+  sp.scale.setScalar(size); sp.renderOrder = 5; return sp;
+}
+const ACTION_GLYPHS = { BEAM: ['sun'], TOUCH: ['sun'], WAVE: ['wave'], GO: ['go'], HOLD: ['sun', 'wave'], SAVE: ['sun', 'wave'] };
+const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1) };
+
 const objBeacon = new THREE.Group();
 const objConeMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.92 });
 const objCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 6), objConeMat);
@@ -209,7 +276,7 @@ const objHaloMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: 
 const objHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 20), objHaloMat);
 objHalo.rotation.x = -Math.PI / 2;
 objHalo.position.y = -0.35;
-objBeacon.add(objCone, objHalo);
+objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go);
 objBeacon.visible = false;
 scene.add(objBeacon);
 
@@ -229,6 +296,7 @@ const refs = {
   platforms: new Map(), crystals: new Map(), plates: new Map(), seesaws: new Map(),
   switches: new Map(), latches: new Map(), crates: new Map(),
   gears: [], motes: [], enemies: [], sockets: [], goal: null,
+  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [],
 };
 
 function rebuildLevel(level, chapter, variant) {
@@ -241,6 +309,8 @@ function rebuildLevel(level, chapter, variant) {
   levelGroup.clear();
   for (const m of [refs.platforms, refs.crystals, refs.plates, refs.seesaws, refs.switches, refs.latches, refs.crates]) m.clear();
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
+  refs.walls.length = 0; refs.pumps.length = 0; refs.bells.length = 0; refs.mirrors.length = 0;
+  refs.lock = refs.storm = null; refs.glyphs.length = 0;
 
   for (const pl of level.platforms) {
     const g = buildPlatform(pl, level.platforms);
@@ -345,6 +415,59 @@ function rebuildLevel(level, chapter, variant) {
     levelGroup.add(ring);
     refs.sockets.push(ring);
   }
+  // ---- co-op puzzle pieces ----
+  const floorAt = (x, y, z) => shadowFloorY(level, x, y, z) - 0.03;
+  for (const w of level.walls || []) {
+    const g = buildWall(w, floorAt(w.x, w.y + 0.3, w.z));
+    levelGroup.add(g); refs.walls.push(g);
+  }
+  if (level.pool) {
+    const pool = level.pool;
+    // pilings and a rope along both sides so the tide pool reads as a basin
+    const pile = new THREE.MeshStandardMaterial({ color: '#7a4c2b', roughness: 0.9 });
+    const n = Math.round(pool.w / 1.75);
+    for (const sz of [-1, 1]) for (let i = 0; i <= n; i++) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.6, 7), pile);
+      p.position.set(pool.x - pool.w / 2 + i * pool.w / n, -0.5, pool.z + sz * (pool.d / 2 + 0.15)); p.castShadow = true; levelGroup.add(p);
+    }
+    for (const sz of [-1, 1]) {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, pool.w, 5), new THREE.MeshStandardMaterial({ color: '#e8d3a0' }));
+      rope.rotation.z = Math.PI / 2; rope.position.set(pool.x, 0.15, pool.z + sz * (pool.d / 2 + 0.15)); levelGroup.add(rope);
+    }
+  }
+  for (const pm of level.pumps || []) {
+    const g = buildPump(pm, floorAt(pm.x, pm.y + 0.3, pm.z)); levelGroup.add(g); refs.pumps.push(g);
+  }
+  for (const b of level.bells || []) {
+    // the bell hangs at b.y; its post stands on whatever is under it
+    // stand on the step it belongs to, even while that step is still dark
+    let fl = -2.5;
+    for (const pl of level.platforms) { const t = pl.y + pl.h / 2; if (t <= b.y + 0.35 && Math.abs(b.x - pl.x) <= pl.w / 2 && Math.abs(b.z - pl.z) <= pl.d / 2 && t > fl) fl = t; }
+    const g = buildBellPost(b, fl);
+    g.userData.pivot.position.y = Math.max(1.85, b.y - fl + 0.3);
+    levelGroup.add(g); refs.bells.push(g);
+  }
+  const rig = level.mirrorRig;
+  if (rig) {
+    const fl = floorAt(rig.padX, rig.y, rig.padZ);
+    levelGroup.add(buildSunPad(rig, fl));
+    for (const m of rig.mirrors) { const g = buildMirror(m, rig.y, floorAt(m.x, rig.y, m.z)); levelGroup.add(g); refs.mirrors.push(g); }
+    refs.lock = buildTargetCrystal(rig.lock, rig.y, floorAt(rig.lock.x, rig.y, rig.lock.z), false); levelGroup.add(refs.lock);
+    refs.storm = buildTargetCrystal(rig.storm, rig.y, floorAt(rig.storm.x, rig.y, rig.storm.z), true); levelGroup.add(refs.storm);
+  }
+
+  // Small glyphs on everything a power acts on, so players learn "gold = Lumen, cyan = Tide" without reading.
+  const glyph = (kind, x, y, z, done) => { const g = makeGlyph(kind, 0.62); g.position.set(x, y, z); g.userData.y0 = y; g.userData.done = done; levelGroup.add(g); refs.glyphs.push(g); };
+  (level.walls || []).forEach((w, i) => { if (w.breakBy) glyph(w.breakBy === 'patch' ? 'wave' : 'sun', w.x, floorAt(w.x, w.y + 0.3, w.z) + 3.0, w.z, (L) => L.walls[i].open); });
+  (level.pumps || []).forEach((pm) => glyph('wave', pm.x, floorAt(pm.x, pm.y + 0.3, pm.z) + 2.4, pm.z, null));
+  (level.bells || []).forEach((b, i) => glyph('wave', b.x, b.y + 1.0, b.z, (L) => L.bells[i].rung));
+  if (rig) {
+    rig.mirrors.forEach((m) => glyph('wave', m.x, rig.y + 1.3, m.z, (L) => L.mirrorRig.lock.lit));
+    glyph('sun', rig.padX, floorAt(rig.padX, rig.y, rig.padZ) + 1.6, rig.padZ, (L) => L.mirrorRig.lock.lit);
+  }
+  (level.crystals || []).forEach((c, i) => glyph('sun', c.x, c.y + 1.3, c.z, (L) => L.crystals[i].charged));
+  (level.crates || []).forEach((c, i) => glyph('wave', c.x, c.y + 1.6, c.z, (L) => L.crates[i].broken));
+
   if (level.goal) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.16, 10, 22), mats.goalLock);
     ring.position.set(level.goal.x, level.goal.y + 1.25, level.goal.z);
@@ -410,6 +533,14 @@ function mergeFrame(prev, inc) {
       if (t) { ens[i].x = t[0]; ens[i].y = t[1]; ens[i].z = t[2]; ens[i].facing = t[3]; ens[i].state = t[4]; }
     }
   }
+  const wls = prev.level.walls || [];
+  if (inc.walls) for (let i = 0; i < wls.length; i++) wls[i].open = !!inc.walls[i];
+  if (inc.liftTimer != null) prev.level.liftTimer = inc.liftTimer;
+  const rg = prev.level.mirrorRig;
+  if (rg && inc.mirrors) for (let i = 0; i < rg.mirrors.length; i++) rg.mirrors[i].o = inc.mirrors[i];
+  if (rg && inc.mirrorLock) { rg.lock.lit = !!inc.mirrorLock[0]; rg.storm.tripped = !!inc.mirrorLock[1]; }
+  const bls = prev.level.bells || [];
+  if (inc.bells) for (let i = 0; i < bls.length; i++) bls[i].rung = !!inc.bells[i];
   if (prev.level.goal) prev.level.goal.unlocked = !!inc.goalOpen;
   if (inc.boss && prev.level.boss) Object.assign(prev.level.boss, inc.boss);
   return prev;
@@ -569,7 +700,8 @@ function tick(now) {
 
   // Sync HUD (cached)
   const chTitle = state.chapterTitle || 'Lumen & Tide';
-  if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; }
+  if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; hudCache.chapterAt = now; }
+  $('hud').classList.toggle('quiet', now - (hudCache.chapterAt || 0) > 3500);
   const callTxt = state.call || '';
   if (hudCache.call !== callTxt) { hudCache.call = callTxt; $('call').textContent = callTxt; }
   const storyTxt = state.story || '';
@@ -607,6 +739,9 @@ function tick(now) {
     const col = OBJ_COLORS[obj.who] || '#68ffcf';
     objConeMat.color.set(col);
     objHaloMat.color.set(col);
+    const gl = ACTION_GLYPHS[obj.action] || [];
+    const pop = 1.1 * (1 + Math.max(0, Math.sin(now * 0.008)) * 0.12);
+    ['sun', 'wave', 'go'].forEach((k) => { const sp = objGlyphs[k], idx = gl.indexOf(k); sp.visible = idx >= 0; if (idx >= 0) { sp.position.set(gl.length > 1 ? (idx ? 0.65 : -0.65) : 0, 2.25 + Math.sin(now * 0.006) * 0.2, 0); sp.scale.setScalar(pop); } });
   } else {
     objBeacon.visible = false;
   }
@@ -645,6 +780,22 @@ function tick(now) {
       const m = refs.platforms.get(pl.id);
       if (!m) continue;
       const on = pl.active !== false;
+      if (pl.kind === 'float') {
+        // crates bob just under the surface, then rise when the pump fires
+        const k = m.userData.rise = (m.userData.rise ?? 0) + ((on ? 1 : 0) - (m.userData.rise ?? 0)) * (1 - Math.exp(-6 * dt));
+        m.position.y = (1 - k) * -0.85 + Math.sin(now * 0.003 + pl.x) * 0.05;
+        m.rotation.z = Math.sin(now * 0.002 + pl.x) * 0.03 * (1 - k * 0.5);
+        continue;
+      }
+      if (pl.dark) {
+        const u = m.userData;
+        u.k = (u.k ?? 0) + ((on ? 1 : 0) - (u.k ?? 0)) * (1 - Math.exp(-8 * dt));
+        u.mat.opacity = 0.22 + u.k * 0.73;
+        u.mat.emissiveIntensity = 0.25 + u.k * 0.6 + (pl.lit ? 0.3 : 0);
+        u.mat.depthWrite = u.k > 0.6;
+        u.rune.material.opacity = pl.lit ? 0.95 : 0.3 + u.k * 0.5;
+        continue;
+      }
       if (on && !m.visible) m.userData.onAt = now;
       m.visible = on;
       const planks = m.userData.planks;
@@ -675,8 +826,8 @@ function tick(now) {
     for (let i = 0; i < refs.enemies.length; i++) {
       const g = refs.enemies[i], en = enemies[i];
       if (!g || !en) continue;
-      g.visible = en.state !== 'ko';
-      if (en.state !== 'ko') {
+      g.visible = en.state !== 'ko' && en.state !== 'hidden';
+      if (g.visible) {
         const waddle = en.state === 'patrol' ? Math.abs(Math.sin(now * 0.014 + i)) * 0.09 : 0;
         g.position.set(en.x, en.y + waddle, en.z);
         g.rotation.y = -en.facing;
@@ -715,6 +866,55 @@ function tick(now) {
       const m = refs.crates.get(c.id);
       if (m) m.visible = !c.broken;
     }
+    for (const g of refs.glyphs) {
+      const done = g.userData.done ? !!g.userData.done(state.level) : false;
+      // the big goal marker already sits on it
+      const underGoal = obj && state.phase !== 'victory' && Math.hypot(g.position.x - obj.x, g.position.z - obj.z) < 1.6;
+      g.visible = !done && !underGoal;
+      if (!done) g.position.y = g.userData.y0 + Math.sin(now * 0.003 + g.userData.y0 * 3) * 0.08;
+    }
+    // co-op puzzle pieces
+    const walls = state.level.walls || [];
+    for (let i = 0; i < refs.walls.length; i++) {
+      const g = refs.walls[i], w = walls[i], u = g.userData;
+      if (!w) continue;
+      if (u.slide) { u.slide.position.y += ((w.open ? -2.7 : 0) - u.slide.position.y) * (1 - Math.exp(-5 * dt)); u.slide.visible = u.slide.position.y > -2.6; }
+      else if (w.kind === 'ice' || w.kind === 'dark') {
+        u.gone = (u.gone ?? 0) + ((w.open ? 1 : 0) - (u.gone ?? 0)) * (1 - Math.exp(-7 * dt));
+        g.visible = u.gone < 0.97;
+        g.scale.set(1, Math.max(0.01, 1 - u.gone), 1);
+        if (u.puffs) u.puffs.forEach((p, k) => { p.position.y += Math.sin(now * 0.002 + k) * 0.002; p.scale.setScalar(1 + Math.sin(now * 0.003 + k * 1.3) * 0.08 + u.gone); });
+      }
+      if (u.curtain) { u.curtain.material.opacity = 0.3 + Math.sin(now * 0.004 + i) * 0.1; u.sigil.rotation.y = now * 0.002; }
+    }
+    const lift = state.level.liftTimer || 0;
+    for (const g of refs.pumps) {
+      g.userData.wheel.rotation.z += dt * (lift > 0 ? 9 : 0.4);
+      g.userData.gem.material.emissiveIntensity = lift > 0 ? 3 + Math.sin(now * 0.02) : 1;
+    }
+    const bells = state.level.bells || [];
+    for (let i = 0; i < refs.bells.length; i++) {
+      const u = refs.bells[i].userData, b = bells[i];
+      if (!b) continue;
+      if (b.rung && !u.rungAt) u.rungAt = now;
+      if (!b.rung) u.rungAt = 0;
+      const t = u.rungAt ? (now - u.rungAt) / 1000 : 99;
+      u.pivot.rotation.z = Math.sin(t * 14) * 0.5 * Math.exp(-t * 1.4) + Math.sin(now * 0.0015 + i) * 0.04;
+      u.bell.material.emissiveIntensity = b.rung ? 0.9 + Math.sin(now * 0.004) * 0.2 : 0;
+    }
+    const rg = state.level.mirrorRig;
+    if (rg) {
+      for (let i = 0; i < refs.mirrors.length; i++) {
+        const turn = refs.mirrors[i].userData.turn, want = mirrorYaw(rg.mirrors[i].o);
+        turn.rotation.y += (want - turn.rotation.y) * (1 - Math.exp(-10 * dt));
+      }
+      const lg = refs.lock.userData.gem, sg = refs.storm.userData.gem;
+      lg.rotation.y = now * 0.0015; sg.rotation.y = -now * 0.0015;
+      lg.material.emissiveIntensity = rg.lock.lit ? 3 : 0.6;
+      sg.material.emissiveIntensity = rg.storm.tripped ? 2 + Math.sin(now * 0.015) * 1 : 0.6;
+      sg.material.emissive.set(rg.storm.tripped ? '#ff2e6e' : '#8a3cff');
+    }
+
     const sockPulse = 0.9 + Math.sin(now * 0.006) * 0.16;
     for (const sRing of refs.sockets) sRing.scale.setScalar(sockPulse);
 
@@ -755,6 +955,17 @@ function tick(now) {
       } else {
         g.userData.wasStruck = false;
       }
+    }
+    const big = b?.big;
+    bigStrike.visible = !!big;
+    if (big) {
+      const locked = big.ttl < 0.8, u = bigStrike.userData;
+      bigStrike.position.set(big.x, shadowFloorY(state.level, big.x, 3, big.z) + 0.04, big.z);
+      const pulse = 1 + Math.sin(now * (locked ? 0.06 : 0.012)) * 0.06;
+      u.ring.scale.setScalar(big.r * pulse); u.fill.scale.setScalar(big.r * (locked ? 1 : 0.6));
+      const col = locked ? '#ffffff' : '#ff4da6';
+      u.ring.material.color.set(col); u.fill.material.opacity = locked ? 0.45 : 0.22;
+      u.arrow.position.y = 3.2 + Math.sin(now * 0.01) * 0.25;
     }
   }
 
@@ -813,18 +1024,21 @@ function tick(now) {
     heroRings[i].material.opacity = 0.5 + Math.sin(now * 0.004 + i) * 0.2;
     sh.position.set(dispPos[i].x, floorY, dispPos[i].z);
     sh.scale.setScalar(Math.max(0.42, 1.0 - Math.max(0, dispPos[i].y - floorY) * 0.1));
-  }
 
-  // The sim lets the two heroes stand inside each other; nudge their drawn positions apart so they never
-  // clip (purely visual, at most 0.45 each, only when both are at about the same height).
-  {
-    const ddx = dispPos[1].x - dispPos[0].x, ddz = dispPos[1].z - dispPos[0].z, dd = Math.hypot(ddx, ddz);
-    const MIN = 0.95;
-    if (dd < MIN && Math.abs(dispPos[1].y - dispPos[0].y) < 1.2) {
-      const nx = dd > 1e-3 ? ddx / dd : 1, nz = dd > 1e-3 ? ddz / dd : 0, push = (MIN - dd) / 2;
-      playerGroups[0].position.x -= nx * push; playerGroups[0].position.z -= nz * push;
-      playerGroups[1].position.x += nx * push; playerGroups[1].position.z += nz * push;
-      for (let i = 0; i < 2; i++) heroRings[i].position.set(playerGroups[i].position.x, heroRings[i].position.y, playerGroups[i].position.z);
+    bubbles[i].visible = (p.bubble || 0) > 0;
+    if (bubbles[i].visible) {
+      bubbles[i].scale.setScalar(1 + Math.sin(now * 0.008) * 0.04);
+      bubbles[i].material.uniforms.uA.value = p.bubble < 0.6 ? (Math.sin(now * 0.04) > 0 ? 1 : 0.3) : 1;
+    }
+    dazed[i].visible = (p.stun || 0) > 0;
+    if (dazed[i].visible) { dazed[i].rotation.y = now * 0.008; dazed[i].position.y = 2.55 + Math.sin(now * 0.01) * 0.08; g.rotation.z = Math.sin(now * 0.012) * 0.12; } else g.rotation.z = 0;
+    if (i === 0) {
+      lanternDisc.visible = !!p.lantern;
+      if (p.lantern) {
+        const R = state.level.lanternRadius || 4.8;
+        lanternDisc.position.set(dispPos[0].x, floorY + 0.05, dispPos[0].z);
+        lanternDisc.scale.setScalar(R * (1 + Math.sin(now * 0.005) * 0.02));
+      }
     }
   }
 

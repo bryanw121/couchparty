@@ -67,3 +67,14 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 .solo #heroChips{bottom:calc(max(36%,220px) + 12px)}
 .solo #story{bottom:calc(max(36%,220px) + 60px)}
 .controller #heroChips{display:none}
+
+/* Wordless HUD (Bryan 2026-12-12: "less text, figure it out intuitively"). The goal pill, shout text and
+   speech bubble stay in the DOM for screen readers but are hidden; hints are drawn in the world instead. */
+#objPill,#call,#story{display:none!important}
+#hud .brand{transition:opacity .8s}
+#hud.quiet .brand{opacity:0}
+#bossBar span{display:none}
+#bossBar{padding:8px 10px}
+#heroChips .hero{padding:5px!important}
+#heroChips .hero.t{padding:5px!important}
+#hud .tools button{min-width:44px;font-size:18px}

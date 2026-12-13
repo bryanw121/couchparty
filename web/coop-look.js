@@ -105,7 +105,7 @@ void main(){
     let k = 0;
     for (const pl of platforms) {
       if (k >= MAX_ISLES) break;
-      if (pl.kind === 'light' || pl.y > 1.2) continue;
+      if (pl.kind === 'light' || pl.kind === 'float' || pl.dark || pl.y > 1.2) continue;
       isles[k++].set(pl.x, pl.z, pl.w / 2 + 0.4, pl.d / 2 + 0.4);
     }
     for (; k < MAX_ISLES; k++) isles[k].set(9999, 9999, 0, 0);
@@ -265,6 +265,8 @@ export function buildBackdrop(scene) {
 // ---------- islands ----------
 const PLANK_COLS = ['#c78a4e', '#b87a42', '#d49a5a'];
 export function buildPlatform(pl, all = []) {
+  if (pl.kind === 'float') return buildFloatCrate(pl);
+  if (pl.dark) return buildDarkStep(pl);
   const rng = seeded(hashId(pl.id));
   const g = new THREE.Group();
   const top = pl.y + pl.h / 2;
@@ -539,4 +541,149 @@ export function buildBlockWall(pw, floor = 0) {
   }
   for (let i = 0; i < 5; i++) { const v = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 4), toon('#5cb85a')); v.scale.set(1.4, 0.6, 0.6); v.position.set(cx + (rng() - 0.5) * w, cy + h / 2 - rng() * 0.6, wz + 0.2); g.add(v); }
   return shadowed(g);
+}
+
+// ---------- co-op puzzle pieces ----------
+const VIS_H = 2.6; // walls are tall in the sim (h: 8) but are drawn at a readable height
+
+// Gates, railings, hero-only curtains, ice and dark doors. Returned group has userData.kind.
+export function buildWall(w, floor) {
+  const g = new THREE.Group();
+  g.position.set(w.x, floor, w.z);
+  const along = w.d >= w.w ? 'z' : 'x';
+  const len = Math.max(w.w, w.d), thick = Math.min(w.w, w.d);
+  const box = (sx, sy, sz, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(along === 'z' ? new THREE.BoxGeometry(sx, sy, sz) : new THREE.BoxGeometry(sz, sy, sx), mat); m.position.set(along === 'z' ? x : z, y, along === 'z' ? z : x); g.add(m); return m; };
+  const posts = (h, mat, r = 0.18) => { for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.15, h, 8), mat); p.position.set(along === 'z' ? 0 : s * len / 2, h / 2, along === 'z' ? s * len / 2 : 0); g.add(p); } };
+  g.userData.kind = w.kind;
+  if (w.kind === 'rail') {
+    const wood = std('#8a5a33');
+    const n = Math.max(2, Math.round(len / 1.6));
+    for (let i = 0; i <= n; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.1, 6), wood); const t = -len / 2 + i * len / n; p.position.set(along === 'z' ? 0 : t, 0.55, along === 'z' ? t : 0); g.add(p); }
+    box(0.12, 0.12, len, wood, 0, 1.05); box(0.1, 0.1, len, wood, 0, 0.6);
+    return shadowed(g);
+  }
+  if (w.kind === 'gate') {
+    // brass portcullis between stone posts; the bars slide down into the deck when it opens
+    // squat stone posts with brass caps (no lintel: it hid the heroes from the high camera)
+    posts(VIS_H - 0.2, std('#b7aa9a', 0.85), 0.28);
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), std('#d9a441', 0.45, { metalness: 0.3 })); c.position.set(along === 'z' ? 0 : s * len / 2, VIS_H - 0.05, along === 'z' ? s * len / 2 : 0); g.add(c); }
+    const bars = new THREE.Group(); g.add(bars);
+    const brass = std('#d9a441', 0.45, { metalness: 0.3 });
+    const n = Math.max(3, Math.round(len / 0.55));
+    for (let i = 1; i < n; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, VIS_H, 6), brass); const t = -len / 2 + i * len / n; b.position.set(along === 'z' ? 0 : t, VIS_H / 2, along === 'z' ? t : 0); bars.add(b); }
+    for (const y of [0.5, VIS_H - 0.3]) { const r = new THREE.Mesh(along === 'z' ? new THREE.BoxGeometry(0.16, 0.16, len) : new THREE.BoxGeometry(len, 0.16, 0.16), brass); r.position.y = y; bars.add(r); }
+    g.userData.slide = bars;
+    return shadowed(g);
+  }
+  if (w.kind === 'sunGate' || w.kind === 'tideGate') {
+    const col = w.kind === 'sunGate' ? '#ffc94a' : '#5fe6ff';
+    posts(VIS_H, toon(w.kind === 'sunGate' ? '#f0a030' : '#2fb6d6'), 0.16);
+    const curtain = box(0.06, VIS_H - 0.2, len - 0.3, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }), 0, VIS_H / 2);
+    const sigil = new THREE.Mesh(w.kind === 'sunGate' ? new THREE.OctahedronGeometry(0.32) : new THREE.TorusGeometry(0.26, 0.08, 8, 16), glow(col, 2.2));
+    sigil.position.set(0, VIS_H + 0.35, 0); g.add(sigil);
+    g.userData.curtain = curtain; g.userData.sigil = sigil;
+    return g;
+  }
+  if (w.kind === 'ice') {
+    const ice = new THREE.MeshStandardMaterial({ color: '#c8f6ff', emissive: '#3ac8ff', emissiveIntensity: 0.3, transparent: true, opacity: 0.85, roughness: 0.1, flatShading: true });
+    const n = Math.max(2, Math.round(len / 1.1));
+    for (let i = 0; i < n; i++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 0), ice); const t = -len / 2 + (i + 0.5) * len / n; c.scale.set(0.7, 1.7 + (i % 2) * 0.35, 0.9); c.position.set(along === 'z' ? 0 : t, 1.1, along === 'z' ? t : 0); c.rotation.y = i; g.add(c); }
+    return g;
+  }
+  // dark: a smoky shadow door that Lumen's light burns away
+  posts(VIS_H, std('#4a4060', 0.8), 0.2);
+  const smoke = new THREE.MeshStandardMaterial({ color: '#2b2340', emissive: '#4a2c9a', emissiveIntensity: 0.25, transparent: true, opacity: 0.8, roughness: 1, depthWrite: false });
+  const puffs = [];
+  for (let i = 0; i < 9; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (i % 3) * 0.1, 10, 8), smoke); const t = -len / 2 + 0.4 + ((i * 0.37) % 1) * (len - 0.8); p.position.set(along === 'z' ? 0 : t, 0.4 + (i % 4) * 0.6, along === 'z' ? t : 0); g.add(p); puffs.push(p); }
+  for (const s of [-0.25, 0.25]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), glow('#c8a0ff', 3)); e.position.set(along === 'z' ? 0.5 : s, 1.6, along === 'z' ? s : 0.5); g.add(e); }
+  g.userData.puffs = puffs;
+  return g;
+}
+
+// Wooden crate raft that floats up out of the tide pool.
+export function buildFloatCrate(pl) {
+  const g = new THREE.Group();
+  const top = pl.y + pl.h / 2;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(pl.w, 0.9, pl.d), std('#c48a4b')); body.position.set(pl.x, top - 0.45, pl.z); g.add(body);
+  for (const y of [top - 0.14, top - 0.8]) { const band = new THREE.Mesh(new THREE.BoxGeometry(pl.w + 0.04, 0.1, pl.d + 0.04), std('#7a4c2b')); band.position.set(pl.x, y, pl.z); g.add(band); }
+  for (const s of [-1, 1]) { const slat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, pl.d + 0.04), std('#8a5a33')); slat.position.set(pl.x + s * (pl.w / 2 - 0.06), top - 0.45, pl.z); g.add(slat); }
+  const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.09, 8, 16), toon('#e0504a')); buoy.position.set(pl.x, top - 0.45, pl.z + pl.d / 2 + 0.05); g.add(buoy);
+  return shadowed(g);
+}
+
+// Ghostly stair step that turns solid in Lumen's light.
+export function buildDarkStep(pl) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: '#cfc6ff', emissive: '#7a5cff', emissiveIntensity: 0.25, transparent: true, opacity: 0.25, roughness: 0.6, depthWrite: false });
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(pl.w, pl.h, pl.d), mat); slab.position.set(pl.x, pl.y, pl.z); g.add(slab);
+  const rune = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 6), new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.4, depthWrite: false }));
+  rune.rotation.x = -Math.PI / 2; rune.position.set(pl.x, pl.y + pl.h / 2 + 0.02, pl.z); g.add(rune);
+  g.userData = { mat, rune, slab };
+  return g;
+}
+
+// Brass tide pump: Tide rings it to raise the crates.
+export function buildPump(p, floor) {
+  const g = new THREE.Group(); g.position.set(p.x, floor, p.z);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 12), std('#b7aa9a', 0.85)); base.position.y = 0.15; g.add(base);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 12), std('#d9a441', 0.45, { metalness: 0.3 })); tank.position.y = 0.85; g.add(tank);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 6, 14), std('#e0504a', 0.6)); wheel.position.set(0, 1.55, 0); wheel.rotation.x = Math.PI / 2; g.add(wheel);
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 8), std('#c99438', 0.45)); spout.position.set(0.45, 1.05, 0); spout.rotation.z = Math.PI / 2; g.add(spout);
+  const gem = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), glow('#5fe6ff', 1)); gem.position.y = 1.55; g.add(gem);
+  g.userData = { wheel, gem };
+  return shadowed(g);
+}
+
+export function buildBellPost(b, floor) {
+  const g = new THREE.Group(); g.position.set(b.x, floor, b.z);
+  const wood = std('#7a4c2b');
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 6), wood); p.position.set(s * 0.55, 0.95, 0); g.add(p); }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.14), wood); beam.position.y = 1.9; g.add(beam);
+  const pivot = new THREE.Group(); pivot.position.y = 1.85; g.add(pivot);
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.6, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#e2b04a', roughness: 0.35, metalness: 0.3, emissive: '#ffb000', emissiveIntensity: 0, side: THREE.DoubleSide }));
+  bell.position.y = -0.32; pivot.add(bell);
+  g.userData = { pivot, bell };
+  return shadowed(g);
+}
+
+// Mirror on a turntable. o: 0 = '/', 1 = '\\' in the x-z plane (matches traceMirrorBeam).
+export const mirrorYaw = (o) => (o === 0 ? Math.PI / 4 : -Math.PI / 4);
+export function buildMirror(m, y, floor) {
+  const g = new THREE.Group(); g.position.set(m.x, floor, m.z);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.3, 14), std('#d9a441', 0.45, { metalness: 0.3 })); base.position.y = 0.15; g.add(base);
+  const turn = new THREE.Group(); turn.position.y = 0.3; g.add(turn);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.7, 0.14), std('#7a4c2b')); frame.position.y = y - floor - 0.3; turn.add(frame);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.16), new THREE.MeshStandardMaterial({ color: '#e8f8ff', roughness: 0.05, metalness: 0.6, emissive: '#9fdcff', emissiveIntensity: 0.25 })); glass.position.copy(frame.position); turn.add(glass);
+  turn.rotation.y = mirrorYaw(m.o);
+  g.userData = { turn };
+  return shadowed(g);
+}
+
+// Glowing crystal sconce: gold lock target or purple storm crystal.
+export function buildTargetCrystal(o, y, floor, storm) {
+  const g = new THREE.Group(); g.position.set(o.x, floor, o.z);
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, y - floor - 0.4, 10), std(storm ? '#6a6080' : '#b7aa9a', 0.85)); ped.position.y = (y - floor - 0.4) / 2; g.add(ped);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: storm ? '#c8a0ff' : '#fff3b0', emissive: storm ? '#8a3cff' : '#ffb000', emissiveIntensity: 0.6, roughness: 0.2 }));
+  gem.scale.y = 1.4; gem.position.y = y - floor; g.add(gem);
+  g.userData = { gem };
+  return shadowed(g);
+}
+
+export function buildSunPad(rig, floor) {
+  const g = new THREE.Group(); g.position.set(rig.padX, floor + 0.04, rig.padZ);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.12, 24), std('#d9a441', 0.4, { metalness: 0.3 })); g.add(disc);
+  const sun = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.6, 24), new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.85 })); sun.rotation.x = -Math.PI / 2; sun.position.y = 0.07; g.add(sun);
+  for (let i = 0; i < 8; i++) { const r = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 4), toon('#ffcf3a')); const a = i / 8 * Math.PI * 2; r.position.set(Math.cos(a) * 0.75, 0.1, Math.sin(a) * 0.75); r.rotation.set(Math.PI / 2, 0, -a + Math.PI / 2); g.add(r); }
+  return g;
+}
+
+// Boss's big charged strike: a pulsing target ring that follows a hero, then locks.
+export function buildBigStrike() {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.0, 40), new THREE.MeshBasicMaterial({ color: '#ff4da6', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; g.add(ring);
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: '#ff4da6', transparent: true, opacity: 0.25, depthWrite: false })); fill.rotation.x = -Math.PI / 2; fill.position.y = 0.01; g.add(fill);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 4), glow('#ff4da6', 2)); arrow.rotation.x = Math.PI; arrow.position.y = 3.2; g.add(arrow);
+  g.userData = { ring, fill, arrow };
+  g.visible = false;
+  return g;
 }
