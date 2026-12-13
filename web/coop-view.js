@@ -8,7 +8,7 @@ import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapsho
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
+  buildWall, buildStormWave, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -135,6 +135,11 @@ lanternDisc.rotation.x = -Math.PI / 2; lanternDisc.visible = false; scene.add(la
 const lanternEdge = new THREE.Mesh(new THREE.RingGeometry(0.975, 1, 64), new THREE.MeshBasicMaterial({ color: '#ffc860', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
 lanternEdge.rotation.x = -Math.PI / 2; lanternDisc.add(lanternEdge); lanternEdge.position.z = 0.001;
 const bigStrike = buildBigStrike(); scene.add(bigStrike);
+const stormWave = buildStormWave(); stormWave.visible = false; scene.add(stormWave);
+let lastCaught = 0, waveShown = 0, waveWasActive = false;
+// camera sections ('diorama' | 'side' | ...): ease between rigs over ~1 s when the sim's view changes
+let camView = 'diorama', camPrev = 'diorama', camViewChangedAt = -1e9, camViewDir = 0;
+const _rigA = new THREE.Vector3(), _rigB = new THREE.Vector3(), _lookA = new THREE.Vector3(), _lookB = new THREE.Vector3();
 
 const bossRoot = new THREE.Group();
 const bossModelSlot = new THREE.Group();
@@ -541,6 +546,7 @@ function mergeFrame(prev, inc) {
   if (rg && inc.mirrorLock) { rg.lock.lit = !!inc.mirrorLock[0]; rg.storm.tripped = !!inc.mirrorLock[1]; }
   const bls = prev.level.bells || [];
   if (inc.bells) for (let i = 0; i < bls.length; i++) bls[i].rung = !!inc.bells[i];
+  prev.view = inc.view; prev.viewAt = inc.viewAt; prev.viewDir = inc.viewDir; prev.chase = inc.chase;
   if (prev.level.goal) prev.level.goal.unlocked = !!inc.goalOpen;
   if (inc.boss && prev.level.boss) Object.assign(prev.level.boss, inc.boss);
   return prev;
@@ -780,6 +786,13 @@ function tick(now) {
       const m = refs.platforms.get(pl.id);
       if (!m) continue;
       const on = pl.active !== false;
+      if (pl.kind === 'bump') {
+        const u = m.userData;
+        u.k = (u.k ?? 0) + ((on ? 1 : 0) - (u.k ?? 0)) * (1 - Math.exp(-9 * dt));
+        u.body.position.y = pl.y + pl.h / 2 - 1.0 - (1 - u.k) * 1.2 + Math.sin(now * 0.006) * 0.04;
+        u.cap.visible = u.k > 0.6; u.cap.position.y = pl.y + pl.h / 2 + 0.01 + Math.sin(now * 0.006) * 0.04;
+        continue;
+      }
       if (pl.kind === 'float') {
         // crates bob just under the surface, then rise when the pump fires
         const k = m.userData.rise = (m.userData.rise ?? 0) + ((on ? 1 : 0) - (m.userData.rise ?? 0)) * (1 - Math.exp(-6 * dt));
@@ -873,13 +886,24 @@ function tick(now) {
       g.visible = !done && !underGoal;
       if (!done) g.position.y = g.userData.y0 + Math.sin(now * 0.003 + g.userData.y0 * 3) * 0.08;
     }
+    const ch = state.chase;
+    waveShown += ((ch && ch.active ? 1 : 0) - waveShown) * (1 - Math.exp(-3 * dt));
+    stormWave.visible = waveShown > 0.02;
+    if (stormWave.visible) {
+      stormWave.position.set(ch ? ch.waveX : stormWave.position.x, -0.75 - (1 - waveShown) * 6, 0);
+      stormWave.userData.foam.forEach((f, k) => { f.rotation.set(now * 0.002 + k, now * 0.003, 0); f.position.y += Math.sin(now * 0.01 + k) * 0.01; });
+    }
+    if (ch && ch.caught > lastCaught) { shake = Math.max(shake, 0.6); audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+    lastCaught = ch ? ch.caught : 0;
+    if (ch && ch.active && !waveWasActive) { audio.play('thunder'); shake = Math.max(shake, 0.35); }
+    waveWasActive = !!(ch && ch.active);
     // co-op puzzle pieces
     const walls = state.level.walls || [];
     for (let i = 0; i < refs.walls.length; i++) {
       const g = refs.walls[i], w = walls[i], u = g.userData;
       if (!w) continue;
       if (u.slide) { u.slide.position.y += ((w.open ? -2.7 : 0) - u.slide.position.y) * (1 - Math.exp(-5 * dt)); u.slide.visible = u.slide.position.y > -2.6; }
-      else if (w.kind === 'ice' || w.kind === 'dark') {
+      else if (w.kind === 'ice' || w.kind === 'dark' || w.kind === 'rock') {
         u.gone = (u.gone ?? 0) + ((w.open ? 1 : 0) - (u.gone ?? 0)) * (1 - Math.exp(-7 * dt));
         g.visible = u.gone < 0.97;
         g.scale.set(1, Math.max(0.01, 1 - u.gone), 1);
@@ -1139,9 +1163,25 @@ function tick(now) {
     const mz = (dispPos[0].z + dispPos[1].z) / 2;
     const spread = Math.hypot(dispPos[0].x - dispPos[1].x, dispPos[0].z - dispPos[1].z);
     const dist = Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
-    // Lower and slightly to the side for a diorama feel; pulls back when the pair split up.
-    _wantPos.set(mx + dist * 0.12, my + dist * 0.45, mz + dist * 0.92);
-    _wantLook.set(mx + 0.6, my + 0.3, mz - 0.8);
+    const vName = state.view || 'diorama';
+    if (vName !== camView) { camPrev = camView; camView = vName; camViewChangedAt = now; camViewDir = state.viewDir || 0; }
+    const rig = (name, pos, look) => {
+      if (name === 'side') {
+        // 2.5D side-on: camera square to the run, a little ahead so you see what's coming
+        const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir), nx = -fz, nz = fx;
+        const sd = Math.max(16, Math.min(24, 14 + spread * 0.6)), ahead = 3.2;
+        pos.set(mx + fx * ahead + nx * sd, my + 6.0, mz + fz * ahead + nz * sd);
+        look.set(mx + fx * ahead, my + 0.4, mz + fz * ahead);
+      } else {
+        // Lower and slightly to the side for a diorama feel; pulls back when the pair split up.
+        pos.set(mx + dist * 0.12, my + dist * 0.45, mz + dist * 0.92);
+        look.set(mx + 0.6, my + 0.3, mz - 0.8);
+      }
+    };
+    const tBlend = clamp((now - camViewChangedAt) / 1000, 0, 1), ease = tBlend * tBlend * (3 - 2 * tBlend);
+    rig(camView, _rigB, _lookB);
+    if (ease < 1) { rig(camPrev, _rigA, _lookA); _wantPos.lerpVectors(_rigA, _rigB, ease); _wantLook.lerpVectors(_lookA, _lookB, ease); }
+    else { _wantPos.copy(_rigB); _wantLook.copy(_lookB); }
     const a = 1 - Math.exp(-4.5 * dt);
     camPos.lerp(_wantPos, a); camLook.lerp(_wantLook, a);
     camera.position.copy(camPos);
