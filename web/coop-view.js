@@ -8,6 +8,7 @@ import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapsho
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { createScenes } from './coop-scenes.js';
+import { createGags } from './coop-gags.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
   buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildTurtle, buildGull, buildCage, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
@@ -354,6 +355,8 @@ const levelGroup = new THREE.Group();
 scene.add(levelGroup);
 function flashScreen() { const fl = document.getElementById('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
 const scenes = createScenes({ scene, camera, levelGroup, playerGroups, playerVisuals, heroes, backdrop, audio, makeGlyph, flash: flashScreen, shake: (v) => { shake = Math.max(shake, v); } });
+const gags = createGags({ scene, heroes, audio });
+if (params.has('rec')) window.__coopAudio = audio; // lets the clip recorder log sound cues
 let sceneWasOn = false, loaderDone = false, dipStage = 0;
 
 let builtChapter = -1, builtVariant = '';
@@ -577,6 +580,7 @@ function mergeFrame(prev, inc) {
   prev.trails = inc.trails;
   prev.pings = inc.pings;
   prev.sparks = inc.sparks;
+  prev.gags = inc.gags || [];
   if (inc.fx) prev.fx = inc.fx;
   if (inc.players && prev.players) {
     for (let i = 0; i < inc.players.length; i++) {
@@ -794,6 +798,7 @@ function tick(now) {
     if (ld) setTimeout(() => ld.classList.add('done'), Math.max(0, 1200 - performance.now()));
   }
 
+  gags.tick(dt);
   // wordless cutscenes own the picture while the sim is in its cutscene phase
   const sceneOn = scenes.update(state.phase === 'cutscene' ? state.scene : null, dt, now);
   if (sceneOn) {
@@ -1184,6 +1189,7 @@ function tick(now) {
     }
   }
 
+  gags.events(state); gags.update(dt);
   // Sync Lumen & Tide with smooth interpolation, squash-and-stretch & velocity lean!
   const interpAlpha = embedded ? (1 - Math.exp(-18 * dt)) : 1;
   for (let i = 0; i < 2; i++) {
@@ -1301,6 +1307,7 @@ function tick(now) {
     }
     dazed[i].visible = (p.stun || 0) > 0;
     if (dazed[i].visible) { dazed[i].rotation.y = now * 0.008; dazed[i].position.y = 2.55 + Math.sin(now * 0.01) * 0.08; g.rotation.z = Math.sin(now * 0.012) * 0.12; } else g.rotation.z = anim[i].leanZ;
+    gags.hero(i, p, g, anim[i], state.phase);
     if (i === 0) {
       lanternDisc.visible = !!p.lantern;
       if (p.lantern) {
