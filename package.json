@@ -47,7 +47,7 @@
     "test:steering-latency": "node test/kart-steering-latency.mjs",
     "test:kart-wrong-way": "node test/kart-wrong-way.mjs",
     "test:join": "node test/join-recovery.mjs && node test/join-storage.mjs && node test/join-safari.mjs",
-    "test:coop": "node test/coop.mjs && node test/coop-fixes.mjs && node test/coop-puzzles.mjs"
+    "test:coop": "node test/coop.mjs && node test/coop-fixes.mjs && node test/coop-puzzles.mjs && node test/coop-views.mjs"
   },
   "keywords": [],
   "author": "",

@@ -76,6 +76,12 @@ function makeChapter(chapter) {
         // Split Pier: two lanes split by a tall railing. North lane (z < 0) is Lumen's, south lane is Tide's.
         { id: 'laneDeck', x: 56.0, y: -0.5, z: 0, w: 17.5, h: 1.0, d: 7.6, kind: 'wood' },
         { id: 'exitDeck', x: 69.4, y: -0.5, z: 0, w: 9.3, h: 1.0, d: 7.6, kind: 'wood' },
+        // Storm wave chase: a narrow breakwater run seen from the side. Tide raises water bumps over the gaps.
+        { id: 'run1', x: 80.025, y: -0.5, z: 0, w: 11.95, h: 1.0, d: 2.6, kind: 'stone' },
+        { id: 'bump1', x: 94.0, y: -0.21, z: 0, w: 6.0, h: 0.42, d: 2.6, kind: 'bump', active: false, timer: 0, gap: [86.0, 102.0] },
+        { id: 'run2', x: 108.5, y: -0.5, z: 0, w: 13.0, h: 1.0, d: 2.6, kind: 'stone' },
+        { id: 'bump2', x: 123.0, y: -0.21, z: 0, w: 6.0, h: 0.42, d: 2.6, kind: 'bump', active: false, timer: 0, gap: [115.0, 131.0] },
+        { id: 'run3', x: 137.5, y: -0.5, z: 0, w: 13.0, h: 1.0, d: 2.6, kind: 'stone' },
       ],
       pool: { x: 36.25, z: 0, w: 14.0, d: 7.6, y: -0.6 },
       liftTimer: 0,
@@ -94,9 +100,20 @@ function makeChapter(chapter) {
         { id: 'dark1', x: 54.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
         { id: 'ice2', x: 58.0, y: 0, z: -2.0, w: 0.6, h: 8, d: 3.6, kind: 'ice', breakBy: 'patch', open: false },
         { id: 'dark2', x: 62.0, y: 0, z: 2.0, w: 0.6, h: 8, d: 3.6, kind: 'dark', breakBy: 'stitch', open: false },
+        { id: 'chaseGate', x: 74.3, y: 0, z: 0, w: 0.5, h: 8, d: 7.6, kind: 'gate', open: false },
+        { id: 'rock1', x: 83.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
+        { id: 'rock2', x: 107.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
+        { id: 'rock3', x: 112.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
+        { id: 'rock4', x: 135.0, y: 0, z: 0, w: 1.1, h: 6, d: 2.6, kind: 'rock', breakBy: 'stitch', open: false },
       ],
       goalNeeds: ['ice1', 'dark1', 'ice2', 'dark2'],
-      noCheckpoint: [[29.0, 44.0], [47.0, 65.0]],
+      goalOpens: 'chaseGate',
+      noCheckpoint: [[29.0, 44.0], [47.0, 65.0], [73.0, 150.0]],
+      // Camera sections: the TV switches rig when both heroes are past x0.
+      views: [{ id: 'side', x0: 74.6, lane0: 74.05, dir: 0 }],
+      // The storm wave starts once someone steps onto the breakwater and rolls right at `speed`.
+      chase: { trigger: 75.6, startWave: 68.0, speed: 4.6, waveX: 68.0, active: false, done: false, caught: 0,
+        restarts: [{ x: 76.5, wave: 66.0 }, { x: 104.0, wave: 93.5 }, { x: 133.0, wave: 122.5 }], endX: 139.0 },
       // Solo Lumen Beam tutorial crystal!
       crystals: [
         { id: 'sunTut', x: -7.2, y: 1.35, z: -1.4, r: 1.2, charged: false, opens: 'bridge0', label: 'LUMEN: TAP BEAM' },
@@ -134,7 +151,7 @@ function makeChapter(chapter) {
       ],
       pegSockets: [],
       pegWall: null,
-      goal: { x: 71.0, y: 0.2, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 141.0, y: 0.2, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
@@ -291,6 +308,7 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     kind: 'coop',
     variant,
     phase: 'playing', // playing | chapterClear | victory
+    view: 'diorama', viewAt: 0, viewDir: 0, // camera section for the TV
     paused: false,
     time: 0,
     phaseTime: 0,
@@ -337,6 +355,7 @@ function loadChapter(s, ch) {
   s.nails = []; s.beams = []; s.waves = []; s.trails = []; s.pings = []; s.sparks = [];
   s.phase = 'playing';
   s.phaseTime = 0;
+  s.view = 'diorama'; s.viewAt = Math.round((s.time || 0) * 100) / 100; s.viewDir = 0;
   const info = CHAPTER_INFO[ch];
   s.chapterTitle = info.title;
   say(s, info.title, info.intro, info.speaker, info.voiceId);
@@ -391,7 +410,11 @@ export function currentObjective(s) {
     }
     const next = l.walls.find((w) => w.breakBy && !w.open);
     if (next) return { x: next.x, y: 2.2, z: next.z, who: next.breakBy === 'patch' ? 'tide' : 'lumen', action: next.breakBy === 'patch' ? 'WAVE' : 'BEAM', label: next.breakBy === 'patch' ? "TIDE: SMASH LUMEN'S ICE" : "LUMEN: BURN TIDE'S DARK DOOR" };
-    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: ENTER PORTAL' };
+    const rock = l.walls.find((w) => w.kind === 'rock' && !w.open && w.x > Math.min(p0.x, p1.x) - 1);
+    const gap = l.platforms.find((pl) => pl.kind === 'bump' && pl.gap[1] > Math.min(p0.x, p1.x));
+    if (l.chase?.active && gap && (!rock || gap.gap[0] < rock.x) && !gap.active) return { x: gap.x, y: 1.2, z: 0, who: 'tide', action: 'WAVE', label: 'TIDE: WAVE A WATER BUMP' };
+    if (l.chase?.active && rock) return { x: rock.x, y: 2.4, z: 0, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE ROCK' };
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: l.chase?.active ? 'RUN!' : 'BOTH: ENTER PORTAL' };
   }
   if (s.chapter === 2) {
     const jar = l.crates[0];
@@ -446,7 +469,7 @@ function goalCheck(s) {
   const l = s.level;
   if (!l.goalNeeds || l.goal.unlocked) return;
   const done = (id) => (l.walls || []).find((w) => w.id === id)?.open || (l.bells || []).find((b) => b.id === id)?.rung;
-  if (l.goalNeeds.every(done)) l.goal.unlocked = true;
+  if (l.goalNeeds.every(done)) { l.goal.unlocked = true; if (l.goalOpens) openWall(s, l.goalOpens); }
 }
 // Trace Lumen's beam from the sun-pad through the mirrors. Returns { segs, hit: 'lock' | 'storm' | null }.
 export function traceMirrorBeam(rig) {
@@ -525,7 +548,8 @@ function fireSunBeam(s, lumen) {
       s.beams.push({ x0: lumen.x, y0: lumen.y + 0.72, z0: lumen.z, x1: w.x, y1: 1.2, z1: clamp(lumen.z, w.z - w.d / 2, w.z + w.d / 2), ttl: 0.42 });
       s.sparks.push({ x: w.x, y: 1.2, z: w.z, color: '#ffe875', ttl: 0.6 });
       s.fx.beam++;
-      say(s, 'Dark door burned!', "Your path's clear, Tide! Now get that ice for me!", 'lumen', null);
+      if (w.kind === 'rock') say(s, 'Rock blasted!', 'Rock gone! Keep running!', 'lumen', null);
+      else say(s, 'Dark door burned!', "Your path's clear, Tide! Now get that ice for me!", 'lumen', null);
       goalCheck(s);
       return;
     }
@@ -637,6 +661,14 @@ function ringTidalWave(s, tide) {
       level.liftTimer = level.liftTime || 4.5;
       tide.stats.combos++;
       say(s, 'Crates up!', "Crates are up! Go go go!", 'tide', null);
+    }
+  }
+  // 0b2. Storm wave chase: raise a water bump in the gap just ahead of Tide.
+  for (const pl of level.platforms) {
+    if (pl.kind === 'bump' && tide.x > pl.gap[0] - 3.5 && tide.x < pl.gap[1] + 0.5 && Math.abs(tide.z) < 2) {
+      if (pl.timer <= 0) { tide.stats.combos++; say(s, 'Water bump!', 'Hop on, quick!', 'tide', null); }
+      pl.timer = level.bumpTime || 3.2;
+      s.sparks.push({ x: pl.x, y: 0.4, z: pl.z, color: '#9cf6ff', ttl: 0.6 });
     }
   }
   // 0c. Mirror Turn: flip the nearest mirror.
@@ -806,6 +838,8 @@ function botAI(s, p) {
       if (help) { gx = help.x; if (Math.abs(p.x - help.x) < 1.0 && Math.abs(p.z - gz) < 0.5) wantPower = true; }
       else gx = myBlock - 0.9;
       if (p.x < 47.0 && Math.abs(p.z - gz) > 0.4) gx = 46.4; // line up with your own lane first
+    } else if (level.chase && !level.chase.done && Math.min(p.x, other.x) > 73.0) {
+      ({ gx, gz, wantJump, wantPower } = botChase(level, p, other));
     } else {
       gx = level.goal.x; gz = level.goal.z;
     }
@@ -921,6 +955,35 @@ function botAI(s, p) {
   };
 }
 
+// Bot helper: storm wave chase. Lumen blasts rocks, Tide raises bumps, both hop the gaps.
+function botChase(level, p, other) {
+  const back = Math.min(p.x, other.x);
+  const rock = level.walls.find((w) => w.kind === 'rock' && !w.open && w.x > back - 1);
+  const gap = level.platforms.find((pl) => pl.kind === 'bump' && pl.gap[1] > p.x - 0.3);
+  const out = { gx: level.goal.x, gz: 0, wantJump: false, wantPower: false };
+  if (rock && (!gap || rock.x < gap.gap[0])) {
+    out.gx = rock.x - (p.role === 'stitch' ? 2.2 : 1.2);
+    if (p.role === 'stitch' && Math.abs(p.x - out.gx) < 1.0) out.wantPower = true;
+    return out;
+  }
+  if (!gap) return out;
+  const [g0, g1] = gap.gap, half = gap.w / 2;
+  if (p.x < g0) {
+    // Wait at the edge for the bump; Tide raises it once Lumen is close.
+    // Wait a few steps back from the edge so the jump gets a running start.
+    out.gx = g0 - (p.role === 'stitch' ? 2.2 : 3.0);
+    if (p.role === 'patch' && gap.timer < 0.6 && p.x > g0 - 3.5 && other.x > g0 - 3.0 && other.grounded) out.wantPower = true;
+    if (gap.timer > 0.9) { out.gx = gap.x; if (p.grounded && p.x > g0 - 0.45) out.wantJump = true; }
+  } else if (p.x < gap.x + half + 0.2 && p.y > -0.4) {
+    out.gx = g1 + 1.5;
+    if (p.grounded && p.x > gap.x + half - 0.7) out.wantJump = true;
+  } else {
+    out.gx = g1 + 1.5;
+    if (!p.grounded && p.vy < 0 && p.y < 0.2) out.wantJump = true; // save a short hop with the double jump
+  }
+  return out;
+}
+
 // Bot helper: hop up a staircase of platforms toward `goal`, one step at a time.
 function botClimb(p, steps, goal) {
   const top = (pl) => pl.y + pl.h / 2;
@@ -928,6 +991,50 @@ function botClimb(p, steps, goal) {
   const near = Math.abs(p.x - next.x) < next.w / 2 + 1.9;
   const jump = (p.grounded && near) || (!p.grounded && p.vy < 0 && p.y < top(next) - 0.1 && near);
   return { gx: next.x, jump };
+}
+
+// ---------- Camera sections + storm wave chase ----------
+function sideLane(level, p) {
+  const v = (level.views || []).find((q) => q.id === 'side');
+  return v && p.x > v.x0 - 2.6 ? v : null;
+}
+function updateView(s) {
+  const views = s.level.views || [];
+  let want = 'diorama', dir = 0;
+  for (const v of views) if (s.players.every((p) => p.x > v.x0)) { want = v.id; dir = v.dir || 0; }
+  // Leave a section only once both heroes are clearly back out of it.
+  if (want === 'diorama' && s.view !== 'diorama') {
+    const cur = views.find((v) => v.id === s.view);
+    if (cur && s.players.some((p) => p.x > cur.x0 - 1.0)) { want = s.view; dir = s.viewDir; }
+  }
+  if (want !== s.view) { s.view = want; s.viewDir = dir; s.viewAt = Math.round(s.time * 100) / 100; }
+}
+function updateChase(s, dt) {
+  const level = s.level, c = level.chase;
+  if (!c || c.done) return;
+  if (!c.active) {
+    if (level.goal.unlocked && s.players.some((p) => p.x > c.trigger)) {
+      c.active = true; c.waveX = c.startWave;
+      say(s, 'Storm wave!', 'Wave! Run, Tide!', 'lumen', null);
+    }
+    return;
+  }
+  if (s.players.every((p) => p.x > c.endX)) { c.done = true; c.active = false; return; }
+  c.waveX += c.speed * dt;
+  const caught = s.players.some((p) => p.x < c.waveX + 0.4 || p.y < -3.0);
+  if (!caught) return;
+  // Back to the last breakwater both heroes reached; the wave pulls back behind it.
+  const lead = Math.min(...s.players.map((p) => p.x));
+  const r = [...c.restarts].reverse().find((q) => lead > q.x - 0.5) || c.restarts[0];
+  c.waveX = r.wave; c.caught++;
+  for (const p of s.players) {
+    p.x = r.x + (p.role === 'stitch' ? 0.6 : -0.6); p.y = 0.6; p.z = 0;
+    p.vx = p.vy = p.vz = 0; p.dashTimer = 0; p.stats.falls++;
+  }
+  for (const pl of level.platforms) if (pl.kind === 'bump') { pl.timer = 0; pl.active = false; }
+  level.checkpoint = { x: r.x, y: 0.6, z: 0 };
+  s.sparks.push({ x: r.x, y: 1.0, z: 0, color: '#9cf6ff', ttl: 0.8 });
+  say(s, 'Wave got us!', 'Again! Stay together!', 'tide', null);
 }
 
 function activeColliders(s) {
@@ -976,6 +1083,7 @@ export function step(s, dt = 1 / 60) {
   const lumenP = s.players.find((q) => q.role === 'stitch');
   for (const pl of level.platforms) {
     if (pl.kind === 'float') pl.active = level.liftTimer > 0;
+    if (pl.kind === 'bump') { pl.timer = Math.max(0, pl.timer - dt); pl.active = pl.timer > 0; }
     if (pl.dark) pl.active = !!pl.lit || (!!lumenP?.lantern && Math.hypot(pl.x - lumenP.x, pl.z - lumenP.z) < (level.lanternRadius || 4.2));
   }
   const boxes = activeColliders(s);
@@ -1012,6 +1120,9 @@ export function step(s, dt = 1 / 60) {
     p.stun = Math.max(0, (p.stun || 0) - dt);
     p.bubble = Math.max(0, (p.bubble || 0) - dt);
     if (p.stun > 0) inp = cleanInput();
+    // Side-on sections: one lane, the stick only moves left and right.
+    const lane = sideLane(level, p);
+    if (lane) inp = { ...inp, z: 0 };
     // Lantern: Lumen holding BEAM in a dark area becomes a slow-moving light that makes dark steps solid.
     if (p.role === 'stitch' && level.bells?.length) {
       p.lanternHold = inp.power && p.grounded ? p.lanternHold + dt : (inp.power && p.lantern ? p.lanternHold : 0);
@@ -1127,6 +1238,8 @@ export function step(s, dt = 1 / 60) {
       const dx = p.x - bb.x, dz = p.z - bb.z, d = Math.hypot(dx, dz);
       if (d < 1.3) { const k = d > 0.01 ? 1.3 / d : 0; p.x = bb.x + (d > 0.01 ? dx * k : 1.3); p.z = bb.z + dz * k; }
     }
+    // Funnel onto the lane as you reach it (the deck before it is wide), then hold it.
+    if (lane) { const zc = clamp(p.z, -0.7, 0.7); p.z = p.x > (lane.lane0 ?? lane.x0) ? zc : p.z + (zc - p.z) * Math.min(1, dt * 9); }
     // Heroes don't stand inside each other.
     if (other && Math.abs(p.y - other.y) < 0.9) {
       const dx = p.x - other.x, dz = p.z - other.z, d = Math.hypot(dx, dz);
@@ -1237,6 +1350,9 @@ export function step(s, dt = 1 / 60) {
     p.prev = { ...inp };
   }
 
+  updateChase(s, dt);
+  updateView(s);
+
   // Boss AI + telegraphed lightning strikes (Ch. 3)
   const b = level.boss;
   if (b && b.state !== 'defeated') {
@@ -1321,6 +1437,8 @@ export function snapshot(s) {
     event: s.event,
     call: s.call,
     objective: currentObjective(s),
+    view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
+    chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: s.level.chase.waveX, caught: s.level.chase.caught } : null,
     players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim, stats, stun, bubble, lantern }) => ({
       id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim: dashAnim || 0, stats: { ...stats },
       stun: stun || 0, bubble: bubble || 0, lantern: !!lantern,
@@ -1380,6 +1498,8 @@ export function compactFrame(s) {
     speaker: s.speaker,
     voiceId: s.voiceId,
     objective: currentObjective(s),
+    view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
+    chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: r(s.level.chase.waveX), caught: s.level.chase.caught } : null,
     players: s.players.map((p) => ({
       id: p.id, role: p.role, bot: p.bot,
       x: r(p.x), y: r(p.y), z: r(p.z), vx: r(p.vx), vy: r(p.vy), vz: r(p.vz),
