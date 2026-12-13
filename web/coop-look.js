@@ -228,6 +228,7 @@ function cloud(rng, s) {
 }
 
 // Sky, ocean, far islands, lighthouse and the light rig. Call once.
+const _UP = new THREE.Vector3(0, 1, 0);
 export function buildBackdrop(scene) {
   const rng = seeded(11);
   const group = new THREE.Group();
@@ -241,6 +242,34 @@ export function buildBackdrop(scene) {
   for (const [x, y, z, s] of [[-60, 38, -150, 4], [40, 48, -170, 5], [110, 30, -130, 3.5], [-120, 26, -120, 3]]) {
     const c = cloud(rng, s); c.position.set(x, y, z); group.add(c);
   }
+  // near-field sea life that travels with the action, so open water never reads as an empty blue sheet:
+  // whitecaps that swell and fade on a wrapping grid, and a few gulls wheeling overhead
+  const CAPS = 70, CAP_R = 34;
+  let capTex = null;
+  if (typeof document !== 'undefined') {
+    // soft, broken foam blob (not a hard white disc)
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    for (let i = 0; i < 14; i++) {
+      const px = 32 + (Math.random() - 0.5) * 30, py = 32 + (Math.random() - 0.5) * 12, r = 5 + Math.random() * 9;
+      const gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    }
+    capTex = new THREE.CanvasTexture(c);
+  }
+  const capMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: '#eaf9ff', map: capTex, transparent: true, opacity: 0.38, depthWrite: false, fog: true }), CAPS);
+  capMesh.frustumCulled = false; capMesh.renderOrder = 1;
+  const caps = Array.from({ length: CAPS }, () => ({ x: rng() * CAP_R * 2, z: rng() * CAP_R * 2, ph: rng(), sp: 0.12 + rng() * 0.1, w: 0.35 + rng() * 0.6, a: (rng() - 0.5) * 0.5 }));
+  group.add(capMesh);
+  const gullM = new THREE.MeshToonMaterial({ color: '#dfe6ee', side: THREE.DoubleSide });
+  const gulls = Array.from({ length: 5 }, (_, i) => {
+    const g = new THREE.Group();
+    const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0, 0, -0.18, 1.1, 0.05, 0], 3)); wing.computeVertexNormals();
+    const L = new THREE.Mesh(wing, gullM), R = new THREE.Mesh(wing, gullM); R.scale.x = -1;
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.35, 3, 6), gullM); body.rotation.x = Math.PI / 2;
+    g.add(L, R, body); g.scale.setScalar(0.6); g.userData = { L, R, r: 12 + rng() * 12, h: 11 + rng() * 6, sp: (0.08 + rng() * 0.06) * (i % 2 ? 1 : -1), ph: rng() * 6.28 };
+    group.add(g); return g;
+  });
+  const near = { x: 0, z: 0 }, _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sc = new THREE.Vector3(), _p = new THREE.Vector3(), _flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   scene.add(group);
 
   scene.background = null;
@@ -257,8 +286,26 @@ export function buildBackdrop(scene) {
     ocean, sun,
     setIsles: ocean.userData.setIsles,
     // Keep the shadow box centred on the action.
-    follow(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x - 16, 26, z + 18); },
-    update(t) { ocean.material.uniforms.t.value = t; lh.userData.pivot.rotation.y = t * 0.35; },
+    follow(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x - 16, 26, z + 18); near.x = x; near.z = z; },
+    update(t) {
+      ocean.material.uniforms.t.value = t; lh.userData.pivot.rotation.y = t * 0.35;
+      const S = CAP_R * 2;
+      caps.forEach((c, i) => {
+        // wrap each cap into a square around the action; it swells then fades as its phase runs
+        const px = near.x + (((c.x - near.x) % S) + S) % S - CAP_R, pz = near.z + (((c.z - near.z) % S) + S) % S - CAP_R;
+        const k = (t * c.sp + c.ph) % 1, sz = Math.sin(k * Math.PI) * c.w;
+        _p.set(px + k * 0.8, OCEAN_Y + 0.04, pz); _sc.set(sz * 1.6, sz * 0.7, 1);
+        _q.setFromAxisAngle(_UP, c.a).multiply(_flat);
+        capMesh.setMatrixAt(i, _m4.compose(_p, _q, _sc));
+      });
+      capMesh.instanceMatrix.needsUpdate = true;
+      gulls.forEach((g) => {
+        const u = g.userData, a = u.ph + t * u.sp * 6;
+        g.position.set(near.x + Math.cos(a) * u.r, u.h + Math.sin(t * 0.7 + u.ph) * 0.6, near.z - 6 + Math.sin(a) * u.r * 0.6);
+        g.rotation.y = -a + (u.sp > 0 ? 0 : Math.PI); g.rotation.z = (u.sp > 0 ? -1 : 1) * 0.25;
+        const f = Math.sin(t * 7 + u.ph) * 0.5; u.L.rotation.z = f; u.R.rotation.z = -f;
+      });
+    },
   };
 }
 
