@@ -114,4 +114,4 @@ body.scene #cine i{transform:scaleY(1);transition:transform .6s cubic-bezier(.65
 #skip{position:absolute;right:3%;bottom:calc(3% + 2px);z-index:5;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#ffffff22;opacity:0;pointer-events:none;transition:opacity .4s}
 body.scene #skip{opacity:.8;transition-delay:1.2s}
 #skip svg{width:22px;height:22px}
-#dip{position:absolute;inset:0;background:#0b0f1a;opacity:0;pointer-events:none;z-index:6}#dip.on{animation:dip .7s ease-out}@keyframes dip{0%{opacity:1}100%{opacity:0}}
+#dip{position:absolute;inset:0;background:#0b0f1a;opacity:0;pointer-events:none;z-index:6}#dip.hold{opacity:1}#dip.on{animation:dip .7s ease-out}@keyframes dip{0%{opacity:1}100%{opacity:0}}

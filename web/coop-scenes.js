@@ -117,7 +117,7 @@ export function createScenes({ scene, camera, levelGroup, playerGroups, playerVi
     storm(0); lhu.lamp.material.emissiveIntensity = 4; lhu.cone.visible = true;
     playerGroups.forEach((g) => { g.visible = true; g.scale.setScalar(1); });
     audio.stopScene?.();
-    const dip = document.getElementById('dip'); if (dip) { dip.classList.remove('on'); void dip.offsetWidth; dip.classList.add('on'); }
+    const dip = document.getElementById('dip'); if (dip) { dip.classList.remove('on'); dip.classList.add('hold'); } // the view fades it once the first play frame is drawn
     active = null;
   }
   const once = (key, t, at, fn) => { if (t >= at && !cues[key]) { cues[key] = true; fn(); } };
