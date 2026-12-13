@@ -174,10 +174,42 @@ function makeChapter(chapter) {
         { id: 's3', x: 53.0, y: 3.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
         { id: 's4', x: 55.5, y: 4.4, z: 0, w: 1.8, h: 0.4, d: 2.4, kind: 'dark', dark: true, lit: false, active: false },
         { id: 'beaconTop', x: 61.5, y: 5.1, z: 0, w: 9.0, h: 1.0, d: 6.0, kind: 'stone' },
+        // The Clockworks: tiny Lumen runs across the cogs inside the clock while they're wound; big Tide stays outside.
+        { id: 'hallOut', x: 68.25, y: 5.1, z: 0, w: 4.5, h: 1.0, d: 8.0, kind: 'metal' },
+        { id: 'cog1', x: 72.42, y: 5.3, z: 0, w: 3.84, h: 0.6, d: 2.4, kind: 'cog', active: false },
+        { id: 'cog2', x: 76.25, y: 5.3, z: 0, w: 3.84, h: 0.6, d: 2.4, kind: 'cog', active: false },
+        { id: 'cog3', x: 80.08, y: 5.3, z: 0, w: 3.84, h: 0.6, d: 2.4, kind: 'cog', active: false },
+        { id: 'clockBridge', x: 76.25, y: 5.39, z: 0, w: 11.5, h: 0.42, d: 3.6, kind: 'light', active: false },
+        { id: 'hallIn', x: 84.0, y: 5.1, z: 0, w: 4.0, h: 1.0, d: 8.0, kind: 'metal' },
+        // Gear maze, seen from straight above.
+        { id: 'mazeFloor', x: 98.0, y: 5.1, z: 0, w: 24.0, h: 1.0, d: 14.0, kind: 'metal' },
+      ],
+      // Section by section: camera rig + what BEAM and WAVE do there.
+      views: [
+        { id: 'tiny', x0: 66.5, dir: 0, powers: { stitch: 'shrink', patch: 'windup' } },
+        { id: 'top', x0: 88.0, dir: 0 },
+      ],
+      cps: [{ x: 67.5, y: 6.1, z: 0 }, { x: 84.5, y: 6.1, z: 0 }, { x: 89.0, y: 6.1, z: 0 }, { x: 96.0, y: 6.1, z: 0 }, { x: 104.0, y: 6.1, z: 0 }],
+      // Tide's WAVE winds a key: cogs turn and jammed cracks open for windTime seconds.
+      keys: [{ id: 'key1', x: 68.5, y: 5.6, z: 3.0 }, { id: 'key2', x: 99.5, y: 5.6, z: -5.5 }],
+      windTimer: 0, windTime: 5.0,
+      // Anyone standing on a pad opens what it names (walls of kind 'turn' swing open).
+      pads: [
+        { id: 'pad1', x: 84.0, y: 5.6, z: 0, r: 1.0, done: false, opens: ['clockWall', 'clockBridge'] },
+        { id: 'pad2', x: 96.5, y: 5.6, z: -4.5, r: 1.0, done: false, opens: ['tt1'] },
+        { id: 'pad3', x: 104.5, y: 5.6, z: 4.0, r: 1.0, done: false, opens: ['tt2'] },
       ],
       walls: [
         { id: 'relayGate', x: 29.4, y: 0.6, z: 0, w: 0.6, h: 8, d: 8.4, kind: 'gate', open: false },
         { id: 'mirrorExit', x: 41.7, y: 0.6, z: 0, w: 0.6, h: 8, d: 8.4, kind: 'gate', open: false },
+        // hole: [z0, z1] a tiny hero can slip through; jam: the hole only opens while the gears are wound.
+        { id: 'clockWall', x: 70.5, y: 5.6, z: 0, w: 0.5, h: 8, d: 8.0, kind: 'clock', open: false, hole: [-0.8, 0.8] },
+        { id: 'wA1', x: 94.0, y: 5.6, z: -4.25, w: 0.5, h: 8, d: 5.5, kind: 'maze', hole: [-5.5, -4.5] },
+        { id: 'wA2', x: 94.0, y: 5.6, z: 4.25, w: 0.5, h: 8, d: 5.5, kind: 'maze' },
+        { id: 'tt1', x: 94.0, y: 5.6, z: 0, w: 0.5, h: 8, d: 3.0, kind: 'turn', open: false },
+        { id: 'wB1', x: 102.0, y: 5.6, z: -2.25, w: 0.5, h: 8, d: 9.5, kind: 'maze', hole: [-5.5, -4.5], jam: true },
+        { id: 'wB2', x: 102.0, y: 5.6, z: 6.25, w: 0.5, h: 8, d: 1.5, kind: 'maze' },
+        { id: 'tt2', x: 102.0, y: 5.6, z: 4.0, w: 0.5, h: 8, d: 3.0, kind: 'turn', open: false },
       ],
       // Lumen BEAMs from the sun-pad; mirrors bend it. o: 0 = '/', 1 = '\\'. Tide's WAVE flips the nearest mirror.
       mirrorRig: {
@@ -230,7 +262,7 @@ function makeChapter(chapter) {
         { x: 2.7, y: 3.25, z: -2.65 },
       ],
       pegWall: { xMin: -2.0, xMax: 5.2, yMin: 0.8, yMax: 4.4, z: -3.2 },
-      goal: { x: 63.0, y: 5.8, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 107.5, y: 5.8, z: 0, r: 1.8, unlocked: false },
       boss: null,
     };
   }
@@ -363,7 +395,7 @@ function loadChapter(s, ch) {
     const p = s.players[i];
     p.x = level.spawn[i].x; p.y = level.spawn[i].y; p.z = level.spawn[i].z;
     p.vx = p.vy = p.vz = 0; p.grounded = false; p.powerAnim = 0; p.dashTimer = 0; p.dashAnim = 0;
-    p.stun = 0; p.bubble = 0; p.lantern = false; p.lanternHold = 0; p.botClimb = null;
+    p.stun = 0; p.bubble = 0; p.lantern = false; p.lanternHold = 0; p.botClimb = null; p.tiny = false;
   }
 }
 
@@ -438,7 +470,21 @@ export function currentObjective(s) {
     }
     const bell = (l.bells || []).find((b) => !b.rung);
     if (bell) return { x: bell.x, y: bell.y + 0.8, z: bell.z, who: 'both', action: 'HOLD', label: 'LUMEN: HOLD BEAM FOR LIGHT · TIDE: CLIMB & RING' };
-    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: REACH THE BEACON' };
+    const pads = l.pads || [];
+    const L = s.players.find((q) => q.role === 'stitch');
+    const wound = (l.windTimer || 0) > 0;
+    if (pads.length && Math.max(...s.players.map((q) => q.x)) > 62) {
+      const nextPad = pads.find((q) => !q.done);
+      if (nextPad) {
+        const key = nextPad.id === 'pad2' ? null : nextPad.id === 'pad1' ? l.keys[0] : l.keys[1];
+        if (nextPad.id !== 'pad1' || L.x > 66) {
+          if (!L.tiny) return { x: L.x, y: L.y + 2.0, z: L.z, who: 'lumen', action: 'BEAM', label: 'LUMEN: SHRINK' };
+          if (key && !wound) return { x: key.x, y: key.y + 1.4, z: key.z, who: 'tide', action: 'WAVE', label: 'TIDE: WIND THE KEY' };
+          return { x: nextPad.x, y: nextPad.y + 1.2, z: nextPad.z, who: 'lumen', action: 'GO', label: 'LUMEN: STAND ON THE PAD' };
+        }
+      }
+    }
+    return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: pads.length ? 'BOTH: REACH THE CLOCK HEART' : 'BOTH: REACH THE BEACON' };
   }
   const b = l.boss;
   if (b && b.state !== 'defeated') {
@@ -454,7 +500,8 @@ export function currentObjective(s) {
 }
 
 // ---------- Co-op puzzle helpers ----------
-const wallSolidFor = (w, p) => !w.open && w.only !== p.role;
+const wallSolidFor = (w, p, level) => !w.open && w.only !== p.role
+  && !(w.hole && p.tiny && p.z > w.hole[0] && p.z < w.hole[1] && (!w.jam || (level?.windTimer || 0) > 0));
 // Distance from a point to a wall's footprint (x/z), 0 when inside it.
 function wallDist(w, x, z) {
   const dx = Math.max(0, Math.abs(x - w.x) - w.w / 2), dz = Math.max(0, Math.abs(z - w.z) - w.d / 2);
@@ -498,6 +545,13 @@ export function traceMirrorBeam(rig) {
 
 function fireSunBeam(s, lumen) {
   if (lumen.powerCd > 0) return;
+  if (powerOf(s.level, lumen) === 'shrink') {
+    lumen.powerCd = 0.4; lumen.powerAnim = 0.3;
+    lumen.tiny = !lumen.tiny;
+    s.sparks.push({ x: lumen.x, y: lumen.y + 0.5, z: lumen.z, color: '#ffe875', ttl: 0.5 });
+    if (lumen.tiny) say(s, 'Tiny!', 'I can fit through there now!', 'lumen', null);
+    return;
+  }
   lumen.powerCd = 0.34;
   lumen.powerAnim = 0.34;
   lumen.stats.nails++;
@@ -633,6 +687,17 @@ function fireSunBeam(s, lumen) {
 
 function ringTidalWave(s, tide) {
   if (tide.powerCd > 0) return;
+  if (powerOf(s.level, tide) === 'windup') {
+    tide.powerCd = 0.4; tide.powerAnim = 0.36;
+    const key = (s.level.keys || []).find((k) => Math.hypot(k.x - tide.x, k.z - tide.z) < 2.2);
+    if (key) {
+      if (s.level.windTimer <= 0) { tide.stats.combos++; say(s, 'Wound up!', 'Gears are turning, go!', 'tide', null); }
+      s.level.windTimer = s.level.windTime || 5;
+      s.fx.wave++;
+      s.sparks.push({ x: key.x, y: key.y + 0.8, z: key.z, color: '#5ce8ff', ttl: 0.6 });
+    }
+    return;
+  }
   tide.powerCd = 0.40;
   tide.powerAnim = 0.36;
   tide.stats.smashes++;
@@ -907,7 +972,8 @@ function botAI(s, p) {
       }
     } else {
       gx = level.goal.x; gz = level.goal.z;
-      if (p.y < 5.0 && p.x > 44) { const steps = level.platforms.filter((pl) => pl.dark && pl.active); const top = level.platforms.find((pl) => pl.id === 'beaconTop'); const r = botClimb(p, steps, top); gx = r.gx > 57 ? level.goal.x : r.gx; gz = 0; wantJump = r.jump; }
+      if (level.keys && p.y > 4.8 && p.x > 57) ({ gx, gz, wantJump, wantPower } = botClock(level, p, other));
+      else if (p.y < 5.0 && p.x > 44) { const steps = level.platforms.filter((pl) => pl.dark && pl.active); const top = level.platforms.find((pl) => pl.id === 'beaconTop'); const r = botClimb(p, steps, top); gx = r.gx > 57 ? level.goal.x : r.gx; gz = 0; wantJump = r.jump; }
     }
   } else if (s.chapter === 3 && level.boss && level.boss.big) {
     // Save Your Partner: Lumen blinds strikes aimed at itself; Tide bubbles Lumen... or itself if Lumen can't help.
@@ -955,6 +1021,57 @@ function botAI(s, p) {
   };
 }
 
+// Bot helper: the Clockworks (tiny room + gear maze).
+function botClock(level, p, other) {
+  const out = { gx: level.goal.x, gz: 0, wantJump: false, wantPower: false };
+  const pad = (id) => level.pads.find((q) => q.id === id);
+  const wall = (id) => level.walls.find((q) => q.id === id);
+  const lumen = p.role === 'stitch';
+  const near = (x, z, r = 0.4) => Math.hypot(p.x - x, p.z - z) < r;
+  const wind = level.windTimer || 0;
+  // Hop from cog to cog: jump at the end of whatever we stand on when heading right.
+  const hop = () => {
+    const under = level.platforms.find((pl) => pl.active !== false && Math.abs(p.x - pl.x) < pl.w / 2 && Math.abs(p.z - pl.z) < pl.d / 2 && Math.abs(p.y - (pl.y + pl.h / 2)) < 0.2);
+    return !!under && p.grounded && p.x > under.x + under.w / 2 - 0.45 && under.id !== 'mazeFloor' && under.id !== 'beaconTop';
+  };
+  if (!pad('pad1').done) {
+    if (lumen) {
+      if (p.x < 70.0) {
+        out.gx = 69.7; out.gz = 0;
+        if (near(69.7, 0, 0.6) && !p.tiny) out.wantPower = true;
+        if (p.tiny && wind > 3.2) out.gx = 84.0;
+      } else { out.gx = 84.0; out.gz = 0; if (p.x < 82.5 && wind <= 0.4) out.gx = Math.min(p.x, 70.2); out.wantJump = hop(); }
+    } else {
+      out.gx = 68.5; out.gz = 2.4;
+      if (near(68.5, 2.4, 0.8) && other.tiny && other.x > 69.2 && other.x < 70.4 && wind <= 0.3) out.wantPower = true;
+    }
+    return out;
+  }
+  if (p.x < 88.5) { out.gx = p.x < 70.8 && Math.abs(p.z) > 0.6 ? 70.0 : 90.0; out.gz = 0; return out; }
+  if (!wall('tt1').open) {
+    if (lumen) {
+      if (!p.tiny) { out.gx = p.x; out.gz = p.z; out.wantPower = true; return out; }
+      if (p.x < 93.4) { out.gx = 93.2; out.gz = -5.0; if (near(93.2, -5.0, 0.35)) out.gx = 96.5; }
+      else { out.gx = 96.5; out.gz = -4.5; }
+    } else { out.gx = 92.0; out.gz = 0; }
+    return out;
+  }
+  if (!wall('tt2').open) {
+    if (lumen) {
+      if (p.x < 101.4) { out.gx = 101.2; out.gz = -5.0; if (near(101.2, -5.0, 0.35) && wind > 0.8) out.gx = 104.0; }
+      else { out.gx = 104.5; out.gz = 4.0; }
+    } else {
+      out.gx = 99.5; out.gz = -4.6;
+      if (p.x < 95) out.gz = 0;
+      if (near(99.5, -4.6, 0.9) && Math.hypot(other.x - 101.2, other.z + 5.0) < 1.2 && other.tiny && wind <= 0.3) out.wantPower = true;
+    }
+    return out;
+  }
+  if (p.x < 102.8) { out.gx = p.x < 101.2 && Math.abs(p.z - 4.0) > 0.6 ? 100.8 : 103.6; out.gz = 4.0; return out; }
+  out.gx = level.goal.x; out.gz = 0;
+  return out;
+}
+
 // Bot helper: storm wave chase. Lumen blasts rocks, Tide raises bumps, both hop the gaps.
 function botChase(level, p, other) {
   const back = Math.min(p.x, other.x);
@@ -994,6 +1111,12 @@ function botClimb(p, steps, goal) {
 }
 
 // ---------- Camera sections + storm wave chase ----------
+// What BEAM / WAVE do for this hero right now (set per section).
+export function powerOf(level, p) {
+  let pw = p.role === 'stitch' ? 'beam' : 'wave';
+  for (const v of level.views || []) if (v.powers && p.x > v.x0 - 0.5) pw = v.powers[p.role] || pw;
+  return pw;
+}
 function sideLane(level, p) {
   const v = (level.views || []).find((q) => q.id === 'side');
   return v && p.x > v.x0 - 2.6 ? v : null;
@@ -1008,6 +1131,28 @@ function updateView(s) {
     if (cur && s.players.some((p) => p.x > cur.x0 - 1.0)) { want = s.view; dir = s.viewDir; }
   }
   if (want !== s.view) { s.view = want; s.viewDir = dir; s.viewAt = Math.round(s.time * 100) / 100; }
+}
+function updatePads(s) {
+  const level = s.level;
+  for (const pad of level.pads || []) {
+    if (pad.done) continue;
+    if (!s.players.some((p) => p.grounded && Math.hypot(p.x - pad.x, p.z - pad.z) < pad.r && Math.abs(p.y - pad.y) < 0.6)) continue;
+    pad.done = true;
+    for (const id of pad.opens) {
+      const w = (level.walls || []).find((q) => q.id === id);
+      if (w) { w.open = true; if (w.kind === 'turn') w.turned = true; }
+      const pl = level.platforms.find((q) => q.id === id);
+      if (pl) pl.active = true;
+    }
+    s.sparks.push({ x: pad.x, y: pad.y + 0.4, z: pad.z, color: '#ffe875', ttl: 0.7 });
+    say(s, 'Click!', pad.id === 'pad1' ? 'Door open, come on in!' : 'That turned it! Your way is open!', 'lumen', null);
+  }
+  // Section checkpoints up high (the normal ones only count near sea level).
+  for (const cp of level.cps || []) {
+    if (cp.x > level.checkpoint.x && s.players.some((p) => p.grounded && p.x > cp.x && Math.abs(p.y - cp.y) < 1.2)) level.checkpoint = { ...cp };
+  }
+  // Tiny only lasts inside the Clockworks.
+  for (const p of s.players) if (p.tiny && powerOf(level, p) !== 'shrink') p.tiny = false;
 }
 function updateChase(s, dt) {
   const level = s.level, c = level.chase;
@@ -1080,10 +1225,12 @@ export function step(s, dt = 1 / 60) {
 
   // Tide Lift crates and Lantern Stairs steps come and go.
   if (level.liftTimer > 0) level.liftTimer = Math.max(0, level.liftTimer - dt);
+  if (level.windTimer > 0) level.windTimer = Math.max(0, level.windTimer - dt);
   const lumenP = s.players.find((q) => q.role === 'stitch');
   for (const pl of level.platforms) {
     if (pl.kind === 'float') pl.active = level.liftTimer > 0;
     if (pl.kind === 'bump') { pl.timer = Math.max(0, pl.timer - dt); pl.active = pl.timer > 0; }
+    if (pl.kind === 'cog') pl.active = (level.windTimer || 0) > 0;
     if (pl.dark) pl.active = !!pl.lit || (!!lumenP?.lantern && Math.hypot(pl.x - lumenP.x, pl.z - lumenP.z) < (level.lanternRadius || 4.2));
   }
   const boxes = activeColliders(s);
@@ -1163,7 +1310,7 @@ export function step(s, dt = 1 / 60) {
       s.trails.push({ x: p.x, y: p.y + 0.45, z: p.z, color: p.color, ttl: 0.24 });
     } else {
       const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
-      const spd = p.lantern ? moveSpd * 0.45 : moveSpd;
+      const spd = p.lantern ? moveSpd * 0.45 : p.tiny ? moveSpd * 0.85 : moveSpd;
       p.vx += (inp.x * spd - p.vx) * rate;
       p.vz += (inp.z * spd - p.vz) * rate;
     }
@@ -1225,7 +1372,7 @@ export function step(s, dt = 1 / 60) {
 
     // Solid walls (gates, railings, ice, dark doors). Push out along the shallower side.
     for (const w of level.walls || []) {
-      if (!wallSolidFor(w, p) || p.y > w.y + w.h || p.y + 1.2 < w.y) continue;
+      if (!wallSolidFor(w, p, level) || p.y > w.y + w.h || p.y + 1.2 < w.y) continue;
       const ox = w.w / 2 + 0.3 - Math.abs(p.x - w.x), oz = w.d / 2 + 0.3 - Math.abs(p.z - w.z);
       if (ox > 0 && oz > 0) {
         if (ox < oz) { p.x += Math.sign(p.x - w.x || -1) * ox; p.vx = 0; }
@@ -1352,6 +1499,7 @@ export function step(s, dt = 1 / 60) {
 
   updateChase(s, dt);
   updateView(s);
+  updatePads(s);
 
   // Boss AI + telegraphed lightning strikes (Ch. 3)
   const b = level.boss;
@@ -1439,9 +1587,10 @@ export function snapshot(s) {
     objective: currentObjective(s),
     view: s.view || 'diorama', viewAt: s.viewAt || 0, viewDir: s.viewDir || 0,
     chase: s.level.chase ? { active: s.level.chase.active, done: s.level.chase.done, waveX: s.level.chase.waveX, caught: s.level.chase.caught } : null,
-    players: s.players.map(({ id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim, stats, stun, bubble, lantern }) => ({
-      id, name, role, color, bot, x, y, z, vx, vy, vz, facing, grounded, powerAnim, dashAnim: dashAnim || 0, stats: { ...stats },
-      stun: stun || 0, bubble: bubble || 0, lantern: !!lantern,
+    players: s.players.map((p) => ({
+      id: p.id, name: p.name, role: p.role, color: p.color, bot: p.bot, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
+      facing: p.facing, grounded: p.grounded, powerAnim: p.powerAnim, dashAnim: p.dashAnim || 0, stats: { ...p.stats },
+      stun: p.stun || 0, bubble: p.bubble || 0, lantern: !!p.lantern, tiny: !!p.tiny, power: powerOf(s.level, p),
     })),
     level: {
       platforms: s.level.platforms.map((p) => ({ ...p })),
@@ -1469,6 +1618,10 @@ export function snapshot(s) {
       } : null,
       bells: (s.level.bells || []).map((b) => ({ ...b, lights: [...b.lights] })),
       lanternRadius: s.level.lanternRadius || 0,
+      keys: (s.level.keys || []).map((k) => ({ ...k })),
+      pads: (s.level.pads || []).map((q) => ({ ...q, opens: [...q.opens] })),
+      windTimer: s.level.windTimer || 0, windTime: s.level.windTime || 0,
+      views: (s.level.views || []).map((v) => ({ id: v.id, x0: v.x0, dir: v.dir || 0 })),
       boss: s.level.boss ? { ...s.level.boss, big: s.level.boss.big ? { ...s.level.boss.big } : null, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
     },
     nails: s.nails.map((n) => ({ ...n })),
@@ -1504,8 +1657,10 @@ export function compactFrame(s) {
       id: p.id, role: p.role, bot: p.bot,
       x: r(p.x), y: r(p.y), z: r(p.z), vx: r(p.vx), vy: r(p.vy), vz: r(p.vz),
       facing: r(p.facing), grounded: p.grounded, powerAnim: r(p.powerAnim), dashAnim: r(p.dashAnim || 0),
-      stun: r(p.stun || 0), bubble: r(p.bubble || 0), lantern: !!p.lantern,
+      stun: r(p.stun || 0), bubble: r(p.bubble || 0), lantern: !!p.lantern, tiny: !!p.tiny, power: powerOf(s.level, p),
     })),
+    wind: r(s.level.windTimer || 0),
+    pads: (s.level.pads || []).map((q) => q.done),
     walls: (s.level.walls || []).map((w) => !!w.open),
     liftTimer: r(s.level.liftTimer || 0),
     mirrors: s.level.mirrorRig ? s.level.mirrorRig.mirrors.map((m) => m.o) : [],
