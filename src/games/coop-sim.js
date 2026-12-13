@@ -11,6 +11,7 @@ export const DASH_SPEED = 15.8;
 export const DOUBLE_JUMP_SPEED = 7.0;
 export const RECALL_HOLD = 0.6; // seconds Lumen must hold ALT (standing still) to recall prisms
 export const BOSS_BEAM_RANGE = 5.5;
+const CP_MARGIN = 1.2; // respawn at least this far in from a ledge
 export const BOSS_BEAM_ARC = 0.9; // radians either side of Lumen's facing
 export const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, -1, 1) : 0);
@@ -1384,7 +1385,12 @@ function updateChase(s, dt) {
     }
     return;
   }
-  if (s.players.every((p) => p.x > c.endX)) { c.done = true; c.active = false; return; }
+  if (s.players.every((p) => p.x > c.endX)) {
+    c.done = true; c.active = false;
+    // The water bumps only rise during the chase, so a fall after it must not send anyone back behind the gaps.
+    level.checkpoint = { x: c.endX, y: 0.6, z: 0 };
+    return;
+  }
   c.waveX += c.speed * dt;
   const caught = s.players.some((p) => p.x < c.waveX + 0.4 || p.y < -3.0);
   if (!caught) return;
@@ -1646,7 +1652,7 @@ export function step(s, dt = 1 / 60) {
       const top = box.y + box.h / 2;
       if (Math.abs(p.x - box.x) <= box.w / 2 + 0.28 && Math.abs(p.z - box.z) <= box.d / 2 + 0.28) {
         if (p.vy <= 0 && prevY >= top - 0.35 && p.y <= top) {
-          p.y = top; p.vy = 0; p.grounded = true; p.canDoubleJump = true;
+          p.y = top; p.vy = 0; p.grounded = true; p.canDoubleJump = true; p.groundBox = box;
         }
       }
     }
@@ -1734,7 +1740,10 @@ export function step(s, dt = 1 / 60) {
 
     const cpBlocked = (level.noCheckpoint || []).some(([a, b]) => p.x > a && p.x < b) || (other && other.x < p.x - 8);
     if (p.grounded && p.y < 1.5 && p.x > level.checkpoint.x + 6 && !cpBlocked) {
-      level.checkpoint = { x: p.x, y: p.y + 0.5, z: clamp(p.z, -1.8, 1.8) };
+      // Keep the respawn point back from the edge of the ground you stood on, so you don't drop straight off it again.
+      const g = p.groundBox && Math.abs(p.groundBox.y + p.groundBox.h / 2 - p.y) < 0.05 ? p.groundBox : null;
+      const inside = (v, c, half) => (half > CP_MARGIN ? clamp(v, c - half + CP_MARGIN, c + half - CP_MARGIN) : c);
+      level.checkpoint = { x: g ? inside(p.x, g.x, g.w / 2) : p.x, y: p.y + 0.5, z: clamp(g ? inside(p.z, g.z, g.d / 2) : p.z, -1.8, 1.8) };
     }
 
     if (p.y < -5.5) {
