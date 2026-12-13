@@ -8,7 +8,7 @@ import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapsho
 import { installControls } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildStormWave, buildWindKey, buildPad, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
+  buildWall, buildStormWave, buildWindKey, buildPad, buildStormCloud, buildKite, buildGust, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -138,6 +138,11 @@ const bigStrike = buildBigStrike(); scene.add(bigStrike);
 const stormWave = buildStormWave(); stormWave.visible = false; scene.add(stormWave);
 let lastCaught = 0, waveShown = 0, waveWasActive = false;
 const tinyS = [1, 1];
+const kite = buildKite(); playerGroups[0].add(kite);
+const towRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5), new THREE.MeshStandardMaterial({ color: '#e8d3a0' }));
+towRope.visible = false; scene.add(towRope);
+const gustPool = Array.from({ length: 6 }, () => { const g = buildGust(); scene.add(g); return g; });
+let lastGlideFails = 0;
 // camera sections ('diorama' | 'side' | ...): ease between rigs over ~1 s when the sim's view changes
 let camView = 'diorama', camPrev = 'diorama', camViewChangedAt = -1e9, camViewDir = 0;
 const _rigA = new THREE.Vector3(), _rigB = new THREE.Vector3(), _lookA = new THREE.Vector3(), _lookB = new THREE.Vector3();
@@ -240,9 +245,9 @@ const pingPool = Array.from({ length: 4 }, () => {
 
 // Floating 3D world-space Objective Beacon
 // ---- wordless hints: hero-coloured power glyphs (sun = Lumen's BEAM, ripples = Tide's WAVE) ----
-const GLYPH_COL = { sun: '#ffd452', wave: '#5ce8ff', go: '#8affd8', shrink: '#ffd452', key: '#5ce8ff' };
+const GLYPH_COL = { sun: '#ffd452', wave: '#5ce8ff', go: '#8affd8', shrink: '#ffd452', key: '#5ce8ff', kite: '#ffd452', gust: '#5ce8ff' };
 const glyphTex = {};
-for (const kind of ['sun', 'wave', 'go', 'shrink', 'key']) {
+for (const kind of ['sun', 'wave', 'go', 'shrink', 'key', 'kite', 'gust']) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d'), col = GLYPH_COL[kind];
   x.translate(64, 64);
@@ -266,6 +271,12 @@ for (const kind of ['sun', 'wave', 'go', 'shrink', 'key']) {
     x.beginPath(); x.arc(22, 14, 7, 0, Math.PI * 2); x.fill();
     x.lineWidth = 5; x.beginPath(); x.moveTo(-2, -18); x.quadraticCurveTo(14, -24, 20, -6); x.stroke();
     x.beginPath(); x.moveTo(20, -6); x.lineTo(12, -10); x.moveTo(20, -6); x.lineTo(23, -15); x.stroke();
+  } else if (kind === 'kite') {
+    x.beginPath(); x.moveTo(0, -30); x.lineTo(20, -4); x.lineTo(0, 14); x.lineTo(-20, -4); x.closePath(); x.fill();
+    x.lineWidth = 4; x.beginPath(); x.moveTo(0, 14); x.quadraticCurveTo(-10, 24, 4, 32); x.stroke();
+  } else if (kind === 'gust') {
+    x.lineWidth = 7; x.lineJoin = 'round';
+    for (const sx of [-16, 0, 16]) { x.beginPath(); x.moveTo(sx - 8, 8 - Math.abs(sx) * 0.3); x.lineTo(sx, -6 - Math.abs(sx) * 0.3); x.lineTo(sx + 8, 8 - Math.abs(sx) * 0.3); x.stroke(); x.beginPath(); x.moveTo(sx, -4); x.lineTo(sx, 26); x.stroke(); }
   } else if (kind === 'key') {
     x.lineWidth = 7;
     for (const sx of [-14, 14]) { x.beginPath(); x.arc(sx, -14, 11, 0, Math.PI * 2); x.stroke(); }
@@ -281,7 +292,7 @@ function makeGlyph(kind, size = 0.8) {
   sp.scale.setScalar(size); sp.renderOrder = 5; return sp;
 }
 const ACTION_GLYPHS = { BEAM: ['sun'], TOUCH: ['sun'], WAVE: ['wave'], GO: ['go'], HOLD: ['sun', 'wave'], SAVE: ['sun', 'wave'] };
-const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1), shrink: makeGlyph('shrink', 1.1), key: makeGlyph('key', 1.1) };
+const objGlyphs = { sun: makeGlyph('sun', 1.1), wave: makeGlyph('wave', 1.1), go: makeGlyph('go', 1.1), shrink: makeGlyph('shrink', 1.1), key: makeGlyph('key', 1.1), kite: makeGlyph('kite', 1.1), gust: makeGlyph('gust', 1.1) };
 
 const objBeacon = new THREE.Group();
 const objConeMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: true, opacity: 0.92 });
@@ -292,7 +303,7 @@ const objHaloMat = new THREE.MeshBasicMaterial({ color: '#ffd452', transparent: 
 const objHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 20), objHaloMat);
 objHalo.rotation.x = -Math.PI / 2;
 objHalo.position.y = -0.35;
-objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go, objGlyphs.shrink, objGlyphs.key);
+objBeacon.add(objCone, objHalo, objGlyphs.sun, objGlyphs.wave, objGlyphs.go, objGlyphs.shrink, objGlyphs.key, objGlyphs.kite, objGlyphs.gust);
 objBeacon.visible = false;
 scene.add(objBeacon);
 
@@ -312,7 +323,7 @@ const refs = {
   platforms: new Map(), crystals: new Map(), plates: new Map(), seesaws: new Map(),
   switches: new Map(), latches: new Map(), crates: new Map(),
   gears: [], motes: [], enemies: [], sockets: [], goal: null,
-  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [], keys: [], pads: [],
+  walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [], keys: [], pads: [], clouds: [],
 };
 
 function rebuildLevel(level, chapter, variant) {
@@ -326,7 +337,7 @@ function rebuildLevel(level, chapter, variant) {
   for (const m of [refs.platforms, refs.crystals, refs.plates, refs.seesaws, refs.switches, refs.latches, refs.crates]) m.clear();
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
   refs.walls.length = 0; refs.pumps.length = 0; refs.bells.length = 0; refs.mirrors.length = 0;
-  refs.lock = refs.storm = null; refs.glyphs.length = 0; refs.keys.length = 0; refs.pads.length = 0;
+  refs.lock = refs.storm = null; refs.glyphs.length = 0; refs.keys.length = 0; refs.pads.length = 0; refs.clouds.length = 0;
 
   for (const pl of level.platforms) {
     const g = buildPlatform(pl, level.platforms);
@@ -472,6 +483,7 @@ function rebuildLevel(level, chapter, variant) {
     refs.storm = buildTargetCrystal(rig.storm, rig.y, floorAt(rig.storm.x, rig.y, rig.storm.z), true); levelGroup.add(refs.storm);
   }
 
+  for (const c of level.clouds || []) { const g = buildStormCloud(c); levelGroup.add(g); refs.clouds.push(g); }
   for (const k of level.keys || []) { const g = buildWindKey(k); levelGroup.add(g); refs.keys.push(g); }
   for (const pd of level.pads || []) { const g = buildPad(pd); levelGroup.add(g); refs.pads.push(g); }
   // Small glyphs on everything a power acts on, so players learn "gold = Lumen, cyan = Tide" without reading.
@@ -561,6 +573,10 @@ function mergeFrame(prev, inc) {
   const bls = prev.level.bells || [];
   if (inc.bells) for (let i = 0; i < bls.length; i++) bls[i].rung = !!inc.bells[i];
   if (inc.wind != null) prev.level.windTimer = inc.wind;
+  const cls = prev.level.clouds || [];
+  if (inc.clouds) for (let i = 0; i < cls.length; i++) cls[i].gone = !!inc.clouds[i];
+  if (inc.gusts) prev.level.gusts = inc.gusts;
+  if (inc.glideFails != null && prev.level.glide) prev.level.glide.fails = inc.glideFails;
   const pds = prev.level.pads || [];
   if (inc.pads) for (let i = 0; i < pds.length; i++) pds[i].done = !!inc.pads[i];
   prev.view = inc.view; prev.viewAt = inc.viewAt; prev.viewDir = inc.viewDir; prev.chase = inc.chase;
@@ -764,9 +780,9 @@ function tick(now) {
     objHaloMat.color.set(col);
     // swap to this section's power icons (Ch. 2 clockworks: shrink for Lumen, wind-up key for Tide)
     const pw = (i) => state.players[i]?.power;
-    const gl = (ACTION_GLYPHS[obj.action] || []).map((k) => (k === 'sun' && pw(0) === 'shrink' ? 'shrink' : k === 'wave' && pw(1) === 'windup' ? 'key' : k));
+    const gl = (ACTION_GLYPHS[obj.action] || []).map((k) => (k === 'sun' ? ({ shrink: 'shrink', kite: 'kite' }[pw(0)] || k) : k === 'wave' ? ({ windup: 'key', gust: 'gust' }[pw(1)] || k) : k));
     const pop = 1.1 * (1 + Math.max(0, Math.sin(now * 0.008)) * 0.12);
-    ['sun', 'wave', 'go', 'shrink', 'key'].forEach((k) => { const sp = objGlyphs[k], idx = gl.indexOf(k); sp.visible = idx >= 0; if (idx >= 0) { sp.position.set(gl.length > 1 ? (idx ? 0.65 : -0.65) : 0, 2.25 + Math.sin(now * 0.006) * 0.2, 0); sp.scale.setScalar(pop); } });
+    ['sun', 'wave', 'go', 'shrink', 'key', 'kite', 'gust'].forEach((k) => { const sp = objGlyphs[k], idx = gl.indexOf(k); sp.visible = idx >= 0; if (idx >= 0) { sp.position.set(gl.length > 1 ? (idx ? 0.65 : -0.65) : 0, 2.25 + Math.sin(now * 0.006) * 0.2, 0); sp.scale.setScalar(pop); } });
   } else {
     objBeacon.visible = false;
   }
@@ -778,6 +794,8 @@ function tick(now) {
     if (state.fx.spring > lastFx.spring) audio.play('spring');
     if ((state.fx.dash || 0) > lastFx.dash) audio.play('dash');
     if ((state.fx.mote || 0) > lastFx.mote) audio.play('mote');
+    if ((state.fx.gust || 0) > (lastFx.gust || 0)) audio.play('dash');
+    lastFx.gust = state.fx.gust || 0;
     if ((state.fx.ko || 0) > lastFx.ko) { audio.play('ko'); shake = Math.max(shake, 0.18); }
     lastFx.beam = state.fx.beam; lastFx.wave = state.fx.wave; lastFx.spring = state.fx.spring;
     lastFx.dash = state.fx.dash || 0; lastFx.mote = state.fx.mote || 0; lastFx.ko = state.fx.ko || 0;
@@ -942,6 +960,23 @@ function tick(now) {
       if (u.curtain) { u.curtain.material.opacity = 0.3 + Math.sin(now * 0.004 + i) * 0.1; u.sigil.rotation.y = now * 0.002; }
     }
     const wind = state.level.windTimer || 0;
+    (state.level.clouds || []).forEach((c, i) => {
+      const g = refs.clouds[i]; if (!g) return; const u = g.userData;
+      u.k = (u.k ?? 1) + ((c.gone ? 0 : 1) - (u.k ?? 1)) * (1 - Math.exp(-5 * dt));
+      g.visible = u.k > 0.03; g.scale.setScalar(u.k); g.position.y = c.y + Math.sin(now * 0.0012 + i) * 0.25;
+      u.bolt.visible = !c.gone && Math.sin(now * 0.004 + i * 2.1) > 0.93;
+    });
+    const gl = state.level.gusts || [];
+    for (let i = 0; i < gustPool.length; i++) {
+      const g = gustPool[i], q = gl[i]; g.visible = !!q; if (!q) continue;
+      const fl = shadowFloorY(state.level, q.x, q.y + 1, q.z), base = Math.max(fl, q.y - 3), hgt = 7;
+      g.position.set(q.x, base, q.z); g.userData.tube.scale.set(q.r, hgt, q.r); g.userData.tube.position.y = hgt / 2;
+      g.userData.tube.material.opacity = 0.18 * Math.min(1, q.ttl / 0.3);
+      g.userData.rings.forEach((r, k) => { const t = ((now * 0.0012 + k / 4) % 1); r.position.y = t * hgt; r.scale.setScalar(q.r * (0.7 + t * 0.4)); r.material.opacity = 0.7 * (1 - t) * Math.min(1, q.ttl / 0.3); });
+    }
+    const fails = state.level.glide?.fails || 0;
+    if (fails > lastGlideFails) { shake = Math.max(shake, 0.6); audio.play('wave'); const fl = $('flash'); if (fl) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); } }
+    lastGlideFails = fails;
     for (const g of refs.keys) g.userData.turn.rotation.y += dt * (wind > 0 ? 5 : 0.3);
     (state.level.pads || []).forEach((pd, i) => { const u = refs.pads[i]?.userData; if (!u) return; u.top.position.y += ((pd.done ? 0.04 : 0.12) - u.top.position.y) * (1 - Math.exp(-10 * dt)); u.ring.material.opacity = pd.done ? 0.95 : 0.35 + Math.sin(now * 0.005 + i) * 0.15; u.ring.material.color.set(pd.done ? '#8affd8' : '#ffd452'); });
     const lift = state.level.liftTimer || 0;
@@ -992,7 +1027,9 @@ function tick(now) {
       bossRoot.position.set(b.x, b.y + (b.state === 'hurt' ? Math.sin(now * 0.04) * 0.18 : 0), b.z);
       bossRoot.rotation.y = bossDispAngle;
       bossModel.userData.gear.rotation.z = now * 0.002;
-      bossModel.userData.core.scale.setScalar(1 + Math.sin(now * 0.012) * 0.12);
+      const cu = bossModel.userData.core; cu.userData.y0 ??= cu.position.y;
+      cu.position.y += ((cu.userData.y0 + ((b.coreY ?? 2.35) - 2.35) / 0.95) - cu.position.y) * (1 - Math.exp(-4 * dt));
+      cu.scale.setScalar((b.awake === false ? 0.6 : 1) * (1 + Math.sin(now * 0.012) * 0.12));
       bossShadow.position.set(b.x, 0.06, b.z);
       suctionCone.visible = !!b.suctionActive && b.state === 'sweep';
       suctionCone.rotation.z = now * 0.008;
@@ -1070,6 +1107,7 @@ function tick(now) {
     const wantS = p.tiny ? 0.35 : 1;
     tinyS[i] += (wantS - tinyS[i]) * (1 - Math.exp(-12 * dt));
     playerVisuals[i].scale.multiplyScalar(tinyS[i]);
+    if (i === 0) { kite.visible = !!p.kite; if (p.kite) kite.rotation.z = Math.sin(now * 0.003) * 0.12; }
     const hu = heroes[i].userData;
     const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
     hu.body.scale.set(1 + idle * 0.025, 1 - idle * 0.03, 1 + idle * 0.025);
@@ -1103,6 +1141,13 @@ function tick(now) {
     }
   }
 
+  const tw = state.players[1]?.tow && state.players[0];
+  towRope.visible = !!tw;
+  if (tw) {
+    _v0.set(dispPos[0].x, dispPos[0].y + 1.5, dispPos[0].z); _v1.set(dispPos[1].x, dispPos[1].y + 1.3, dispPos[1].z);
+    _dir.subVectors(_v1, _v0); const len = Math.max(0.1, _dir.length());
+    towRope.position.addVectors(_v0, _v1).multiplyScalar(0.5); towRope.scale.set(1, len, 1); towRope.quaternion.setFromUnitVectors(_up, _dir.normalize());
+  }
   // Co-op Synergy Tether Beam
   if (state.synergy && state.players[0] && state.players[1]) {
     synergyBeam.visible = true;
@@ -1203,6 +1248,20 @@ function tick(now) {
     const vName = state.view || 'diorama';
     if (vName !== camView) { camPrev = camView; camView = vName; camViewChangedAt = now; camViewDir = state.viewDir || 0; }
     const rig = (name, pos, look) => {
+      if (name === 'chase') {
+        // behind the gliders, flying into the screen
+        const fx = Math.cos(camViewDir), fz = Math.sin(camViewDir), cd = Math.max(9, Math.min(14, 8 + spread * 0.6));
+        pos.set(mx - fx * cd, my + 5.5, mz - fz * cd + 1.5); look.set(mx + fx * 8, my - 1.6, mz + fz * 8);
+        return;
+      }
+      if (name === 'orbit') {
+        // the diorama view, gently swinging +-25 degrees around the arena so stick directions stay familiar
+        const a = Math.sin(now * 0.00022) * 0.44;
+        look.set(mx + 0.6, my + 0.3, mz - 0.8);
+        const ox = dist * 0.12, oz = dist * 0.92 + 0.8;
+        pos.set(look.x + ox * Math.cos(a) + oz * Math.sin(a), my + dist * 0.45, look.z - ox * Math.sin(a) + oz * Math.cos(a));
+        return;
+      }
       if (name === 'top') {
         // straight down over the gear maze (tiny offset keeps lookAt stable)
         const h = Math.max(20, Math.min(30, 18 + spread * 0.5));

@@ -809,3 +809,40 @@ export function buildPad(p) {
   g.userData = { top, ring };
   return shadowed(g);
 }
+
+// Dark storm cloud that knocks gliders down; shrinks away when Tide's gust clears it.
+export function buildStormCloud(c) {
+  const g = new THREE.Group(); g.position.set(c.x, c.y, c.z);
+  const m = new THREE.MeshStandardMaterial({ color: '#4a4766', roughness: 1, emissive: '#2a2040', emissiveIntensity: 0.3, flatShading: true });
+  const puffs = [[0, 0, 0, 1.3], [-1.1, -0.2, 0.3, 0.95], [1.1, -0.1, -0.2, 1.0], [0.3, 0.7, 0.2, 0.9], [-0.4, -0.5, -0.8, 0.8], [0.5, -0.4, 0.9, 0.85]];
+  for (const [x, y, z, r] of puffs) { const p = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), m); p.position.set(x, y, z); g.add(p); }
+  const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.02, 2.2, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6a0').multiplyScalar(2.5), toneMapped: false }));
+  bolt.position.set(0.3, -1.9, 0.2); bolt.rotation.z = 0.25; bolt.visible = false; g.add(bolt);
+  for (const sx of [-0.35, 0.35]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), glow('#ff4da6', 2.5)); e.position.set(sx, 0.05, 1.25); g.add(e); }
+  g.userData = { bolt };
+  return g;
+}
+
+// Lumen's glider kite (sail above the hero) and the tow rope to Tide.
+export function buildKite() {
+  const g = new THREE.Group();
+  const sail = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.35, 4, 1), new THREE.MeshStandardMaterial({ color: '#ffcf4a', emissive: '#ff9f1a', emissiveIntensity: 0.25, roughness: 0.6, side: THREE.DoubleSide, flatShading: true }));
+  sail.scale.set(1.35, 1, 1.0); sail.rotation.x = -0.25; sail.position.y = 2.5; g.add(sail);
+  const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), std('#7a4c2b')); spar.rotation.z = Math.PI / 2; spar.position.y = 2.25; g.add(spar);
+  for (const sx of [-0.9, 0.9]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 4), std('#e8d3a0')); st.position.set(sx * 0.5, 1.6, 0); st.rotation.z = -sx * 0.5; g.add(st); }
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 1.2), toon('#e0504a')); tail.position.set(0, 2.2, -1.0); g.add(tail);
+  g.visible = false;
+  return g;
+}
+
+// Tide's updraft column: rising rings in a soft cyan tube.
+export function buildGust() {
+  const g = new THREE.Group();
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#9cf6ff', transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  tube.position.y = 0.5; g.add(tube);
+  const rings = [];
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: '#e8fdff', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); r.rotation.x = Math.PI / 2; g.add(r); rings.push(r); }
+  g.userData = { tube, rings };
+  g.visible = false;
+  return g;
+}
