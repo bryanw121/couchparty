@@ -1,11 +1,12 @@
-import { createAdventure, cleanInput, setInput, setVariant, step, snapshot, compactFrame, adventureResults } from './coop-sim.js';
+import { createAdventure, cleanInput, setInput, step, snapshot, compactFrame, adventureResults } from './coop-sim.js';
 
 export const meta = { id: 'coop', name: 'Lumen & Tide', min: 1, max: 2, blurb: '2-player co-op adventure · Sun-Beam & Tidal Bell' };
-export const OPTIONS = { chapter: [1, 2, 3], style: ['coastal', 'neon', 'crafted'] };
-export const DEFAULTS = { chapter: 1, style: 'coastal' };
+// Only the Coastal look ships; the old Neon/Crafted styles would silently change the physics, so they aren't offered.
+export const OPTIONS = { chapter: [1, 2, 3] };
+export const DEFAULTS = { chapter: 1 };
 
 export function start(ctx) {
-  const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1, ctx.settings?.style || 'coastal', { scenes: true });
+  const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1, 'coastal', { scenes: true });
   let stopped = false, last = performance.now(), nextBroadcast = last, lastEvent = -1, lastPhone = 0, accumulator = 0, resultsAt = null;
   const results = () => adventureResults(s);
   const timer = setInterval(() => {
@@ -41,7 +42,6 @@ export function start(ctx) {
     },
     input(p, m) {
       if (m.t === 'coop:input') setInput(s, p.id, m);
-      if (m.t === 'coop:variant') { setVariant(s, m.variant); ctx.broadcast(); }
     },
     leave(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = true; q.input = cleanInput(); } },
     join(p) { const q = s.players.find((r) => r.id === p.id); if (q) { q.bot = false; q.lastInput = -100; q.input = cleanInput(); } },

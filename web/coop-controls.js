@@ -1,10 +1,12 @@
 // Multi-touch + keyboard controls for Stitch & Patch (works on phones & desktop without WebGL).
 import '../public/touch-controls.js';
 
+const POWER_LABEL = { beam: 'BEAM', wave: 'WAVE', shrink: 'SHRINK', windup: 'WIND-UP', kite: 'KITE', gust: 'GUST' };
+
 export function installControls(send, { pauseButton = false, onSwap = null, onVariant = null } = {}) {
   const $ = (id) => document.getElementById(id);
   const stickInput = { x: 0, z: 0 }, touchActions = new Set(), keys = new Set(), bindings = [], listeners = [];
-  let playing = true, role = 'stitch', stopped = false, curVariant = 'coastal';
+  let playing = true, role = 'stitch', stopped = false;
   const mapping = { ' ': 'jump', j: 'power', k: 'alt', shift: 'dash' };
   const listen = (el, type, fn, opts) => { el.addEventListener(type, fn, opts); listeners.push(() => el.removeEventListener(type, fn, opts)); };
 
@@ -98,14 +100,6 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
   const timer = setInterval(() => { if (playing && !document.hidden) { bindings.forEach((b) => b.check()); emit(); } }, 100);
 
   const head = $('controls').querySelector('.control-head');
-  const styleBtn = document.createElement('button');
-  styleBtn.type = 'button'; styleBtn.textContent = 'Style: Coastal'; styleBtn.hidden = true;
-  const order = ['coastal', 'neon', 'crafted'];
-  styleBtn.onclick = () => {
-    const next = order[(order.indexOf(curVariant) + 1) % order.length];
-    send({ t: 'coop:variant', variant: next });
-  };
-  head.appendChild(styleBtn);
   const end = document.createElement('button');
   end.textContent = 'End'; end.hidden = true; end.onclick = () => { reset(true); send({ t: 'coop:quit' }); };
   head.appendChild(end);
@@ -120,24 +114,21 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
       if (playing && !next) reset(true);
       playing = next;
       role = p?.role || 'stitch';
-      curVariant = g.variant || 'coastal';
-      const vNames = { coastal: 'Coastal', neon: 'Neon', crafted: 'Crafted' };
-      styleBtn.textContent = `Style: ${vNames[curVariant] || 'Coastal'}`;
-      styleBtn.hidden = !you?.isHost;
       end.hidden = !you?.isHost;
       if (pause) pause.disabled = !playing;
       $('controls').classList.toggle('spectator', !playing);
       const isLumen = role === 'stitch';
       $('identity').textContent = p ? (isLumen ? `${p.name} · LUMEN (SUN-BEAM)` : `${p.name} · TIDE (TIDAL BELL)`) : 'SPECTATING · 2 PLAYERS MAX';
       $('roleHint').textContent = isLumen ? 'BEAM CRYSTALS/ENEMIES · MOVE+DASH' : 'WAVE ICE/ENEMIES · MOVE+DASH';
-      $('power').textContent = isLumen ? 'BEAM' : 'WAVE';
+      // The power button follows the hero's current power (it changes per chapter and boss phase).
+      $('power').textContent = POWER_LABEL[p?.power] || (isLumen ? 'BEAM' : 'WAVE');
       $('power').classList.toggle('patch', !isLumen);
       $('alt').textContent = isLumen ? 'DASH / RECALL' : 'DASH / PING';
     },
     stop() {
       if (stopped) return;
       reset(true); stopped = true; unprotect(); unbindGaps(); clearInterval(timer);
-      listeners.forEach((fn) => fn()); styleBtn.remove(); end.remove(); pause?.remove();
+      listeners.forEach((fn) => fn()); end.remove(); pause?.remove();
     },
   };
 }
