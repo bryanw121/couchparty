@@ -1,6 +1,6 @@
 // Camera sections + new set pieces (2026-12-13). Ch. 1: storm wave chase, seen side-on.
 import assert from 'node:assert/strict';
-import { createAdventure, setInput, step, VARIANTS, compactFrame, snapshot, powerOf } from '../src/games/coop-sim.js';
+import { createAdventure, setInput, step, VARIANTS, compactFrame, snapshot, powerOf, skipToArena } from '../src/games/coop-sim.js';
 
 const H = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
 const adv = (s, n, f) => { for (let i = 0; i < n; i++) { f?.(); step(s, 1 / 60); } };
@@ -148,5 +148,81 @@ for (const v of Object.keys(VARIANTS)) {
   tap(s, 'a', { power: true }); adv(s, 25);
   hold(s, 'a', { x: 1 }, 6); hold(s, 'a', {}, 60 * 2);
   assert.ok(s.level.windTimer > 0, 'bot Tide winds the key when tiny Lumen waits at the hole');
+}
+// ---------- Ch. 3 Storm: KITE + GUST glide (chase view), then a 3-phase boss (orbit view) ----------
+{
+  const s = createAdventure(H, 3); const [L, T] = s.players;
+  adv(s, 2);
+  assert.equal(compactFrame(s).view, 'chase', 'Ch. 3 opens behind the heroes');
+  assert.equal(powerOf(s.level, L), 'kite'); assert.equal(powerOf(s.level, T), 'gust');
+  // Chase camera: stick up means forward (+x).
+  hold(s, 'a', { z: -1 }, 20);
+  assert.ok(L.x > -80.5 && Math.abs(L.z + 1) < 0.3, 'stick up moves forward');
+  // Jumping off without the kite drops you in the sea and both restart on the cliff.
+  put(L, -78.3, 8.65, 0); adv(s, 2);
+  adv(s, 60 * 2, () => setInput(s, 'a', { z: -1, jump: L.grounded }));
+  assert.ok(s.level.glide.fails >= 1 && L.x < -78, 'no kite: into the sea, back to the cliff');
+  // Kite alone sinks before the arena; with Tide on the rope gusting, you make it.
+  const sinkTest = createAdventure(H, 3); const [L2] = sinkTest.players;
+  put(L2, -77.5, 9.5, 0); L2.vx = 7; adv(sinkTest, 2);
+  adv(sinkTest, 60 * 12, () => setInput(sinkTest, 'a', { power: true }));
+  assert.ok(sinkTest.level.glide.fails >= 1, 'kite alone does not reach the arena');
+}
+{
+  const s = createAdventure(H, 3); const [L, T] = s.players;
+  put(L, -60, 6, 4.5); put(T, -61.3, 4.8, 4.5); L.vx = 7.2; adv(s, 1);
+  let gusts = 0;
+  adv(s, 60 * 10, () => {
+    setInput(s, 'a', { power: !L.grounded, x: 0 });
+    const need = ((-11.2 - L.x) / 7.2) * 1.3 + 1.2;
+    const g = T.tow && L.x < -13 && L.y < need && T.powerCd <= 0;
+    if (g) gusts++;
+    setInput(s, 'b', { power: g });
+  });
+  assert.ok(T.tow || T.grounded, 'Tide hangs on the kite rope');
+  assert.ok(gusts >= 1 && s.level.glide.fails === 0 && L.x > -11 && L.grounded, 'gusts keep the kite up all the way to the arena');
+  assert.equal(compactFrame(s).view, 'orbit', 'arena: orbit view');
+}
+{
+  // Gust clears a storm cloud ahead; flying into one knocks you down.
+  const s = createAdventure(H, 3); const [L, T] = s.players; const c = s.level.clouds[0];
+  put(T, c.x - 5, c.y, c.z); T.facing = 0; adv(s, 1); tap(s, 'b', { power: true });
+  assert.ok(c.gone, 'GUST blows the cloud away');
+  const c2 = s.level.clouds[1]; put(L, c2.x - 0.2, c2.y - 0.5, c2.z); adv(s, 2);
+  assert.ok(L.stun > 0, 'hitting a cloud stuns');
+}
+{
+  // Boss phases: 1 shore (BEAM+WAVE), 2 clockwork (SHRINK+WIND-UP), 3 storm (KITE+GUST).
+  const s = createAdventure(H, 3); const [L, T] = s.players; const b = s.level.boss;
+  assert.equal(b.awake, false, 'boss sleeps during the glide');
+  skipToArena(s); adv(s, 2);
+  assert.equal(powerOf(s.level, L), 'beam');
+  b.state = 'jammed'; b.stateTimer = 5; put(T, 0, 1.4, -1.6); T.powerCd = 0; tap(s, 'b', { power: true });
+  assert.equal(b.hp, 2);
+  assert.equal(powerOf(s.level, L), 'shrink'); assert.equal(powerOf(s.level, T), 'windup');
+  b.state = 'sweep'; b.big = null; b.strikeTimer = 99;
+  put(L, 0, 0.05, 1.0); L.powerCd = 0; tap(s, 'a', { power: true }); adv(s, 25);
+  assert.ok(L.tiny, 'Lumen shrinks in the clockwork phase');
+  hold(s, 'a', { z: -1 }, 40);
+  assert.equal(b.hp, 2, 'vent is shut until the gears are wound');
+  const k = s.level.keys[0]; put(T, k.x, 0.05, k.z - 0.5); T.powerCd = 0; tap(s, 'b', { power: true });
+  assert.ok(s.level.windTimer > 4, 'Tide winds the boss key');
+  put(L, 0, 0.05, 0.2); hold(s, 'a', { z: -1 }, 40);
+  assert.equal(b.hp, 1, 'tiny Lumen runs into the vent');
+  assert.equal(powerOf(s.level, L), 'kite'); assert.equal(powerOf(s.level, T), 'gust');
+  assert.ok(b.coreY >= 4.9, 'storm phase: the core floats out of jump reach');
+  b.state = 'sweep'; b.big = null; b.strikeTimer = 99; s.level.windTimer = 0;
+  // Jumping alone can't reach it.
+  put(L, 0, 0.05, -1.2); adv(s, 2); adv(s, 60, () => setInput(s, 'a', { jump: L.grounded, power: true }));
+  assert.equal(b.hp, 1, 'jump + kite alone falls short');
+  put(L, 0, 0.05, -1.2); put(T, 0, 0.05, 0.6); T.facing = -Math.PI / 2; T.powerCd = 0; adv(s, 30);
+  adv(s, 60 * 2, () => { setInput(s, 'a', { jump: L.grounded, power: true }); if (!L.grounded && L.y > 1 && T.powerCd <= 0) setInput(s, 'b', { power: true }); else setInput(s, 'b', {}); });
+  assert.equal(s.phase, 'victory', "Lumen kites up Tide's updraft to the core: victory");
+}
+for (const v of Object.keys(VARIANTS)) {
+  const s = createAdventure([], 3, v);
+  for (let i = 0; i < 60 * 90 && s.phase === 'playing'; i++) step(s, 1 / 60);
+  assert.equal(s.phase, 'victory', `bots glide in and beat all 3 boss phases (${v})`);
+  assert.equal(s.level.glide.fails, 0, `bots make the glide first try (${v})`);
 }
 console.log('coop-views: all tests passed');

@@ -2,7 +2,7 @@
 // solo Ch. 2 softlock, stray BEAM deleting prisms, double jump skipping puzzles,
 // accidental RECALL, and the boss needing Lumen to get close and aim.
 import assert from 'node:assert/strict';
-import { createAdventure, setInput, step, VARIANTS } from '../src/games/coop-sim.js';
+import { createAdventure, setInput, step, VARIANTS, skipToArena } from '../src/games/coop-sim.js';
 
 const advance = (s, n, feed) => { for (let i = 0; i < n; i++) { feed?.(); step(s, 1 / 60); } };
 const tap = (s, id, m) => { setInput(s, id, m); step(s); setInput(s, id, {}); step(s); };
@@ -66,6 +66,7 @@ for (const v of Object.keys(VARIANTS)) {
 {
   const s = createAdventure([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], 3);
   const L = s.players[0], b = s.level.boss;
+  skipToArena(s);
   advance(s, 5);
   tap(s, 'a', { power: true });
   assert.equal(b.state, 'sweep', 'BEAM from spawn is out of range');
