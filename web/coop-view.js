@@ -861,12 +861,13 @@ function seedPuzzleState(level) {
   prevPuzzle.goalOpen = !!level.goal?.unlocked;
   prevPuzzle.seeded = true;
   cutaway.ttl = 0;
-  // Start a 2.2s cinematic chapter establishing fly-in from the landmark/boss toward the heroes!
-  const landmark = level.boss || level.mirrorRig?.lock || level.goal;
-  if (landmark) {
-    introFly.x = landmark.x; introFly.y = (landmark.y || 1.5) + 1.8; introFly.z = landmark.z;
-    introFly.ttl = 2.2; introFly.max = 2.2;
-  }
+  // Start a smooth 1.8s cinematic establishing fly-in framing both heroes & the island vista ahead!
+  const b = level.boss;
+  const startX = state?.players?.[0]?.x ?? -11.5;
+  introFly.x = b ? b.x : startX + 5.5;
+  introFly.y = b ? (b.y || 1.5) + 1.6 : 2.2;
+  introFly.z = b ? b.z : -1.2;
+  introFly.ttl = 1.8; introFly.max = 1.8;
 }
 
 function triggerCutaway(x, y, z, now, dur = 1.35) {
@@ -1537,13 +1538,14 @@ function tick(now) {
       const playerMoved = Math.hypot(p0.vx, p0.vz) > 1.2 || !p0.grounded;
       introFly.ttl = playerMoved ? Math.max(0, introFly.ttl - dt * 3.5) : Math.max(0, introFly.ttl - dt);
       const u = clamp(introFly.ttl / introFly.max, 0, 1);
-      const ease = u * u * (3 - 2 * u) * 0.62;
+      const ease = u * u * (3 - 2 * u) * 0.45;
       _wantLook.x += (introFly.x - _wantLook.x) * ease;
       _wantLook.y += (introFly.y - _wantLook.y) * ease;
       _wantLook.z += (introFly.z - _wantLook.z) * ease;
-      _wantPos.x += (introFly.x - mx) * (ease * 0.42);
-      _wantPos.y += 3.2 * ease;
-      wantFov = 40 - ease * 3.0;
+      _wantPos.x += 2.2 * ease;
+      _wantPos.y += 2.8 * ease;
+      _wantPos.z += 3.4 * ease;
+      wantFov = 40 + ease * 3.5;
     } else if (cutaway.ttl > 0) {
       cutaway.ttl = Math.max(0, cutaway.ttl - dt);
       const env = Math.sin(clamp(cutaway.ttl / cutaway.max, 0, 1) * Math.PI);
