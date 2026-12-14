@@ -1,13 +1,16 @@
 // Bundles the Neon Function: minifies the pages' inline CSS/JS, then bundles server + pages.
 import { build, transformSync } from 'esbuild';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {decoratePage} from './scripts/presentation.mjs';
+const rootDir = fileURLToPath(new URL('.', import.meta.url));
+process.chdir(rootDir);
 const mini = (html, target) => html
   .replace(/<script>([\s\S]*?)<\/script>/g, (_, js) => `<script>${transformSync(js, { minify: true, target }).code}</script>`)
   .replace(/<style>([\s\S]*?)<\/style>/g, (_, css) => `<style>${transformSync(css, { loader: 'css', minify: true }).code}</style>`)
   .replace(/>\s+</g, '><');
 fs.mkdirSync('dist', { recursive: true });
-await build({entryPoints:{'volley-view':'web/volley-view.js','volley-controller':'web/volley-controller.js','coop-view':'web/coop-view.js','coop-controller':'web/coop-controller.js','poker-celebrations':'web/poker-celebrations.js'},bundle:true,minify:true,legalComments:'none',platform:'browser',target:'es2018',format:'iife',outdir:'web-dist'});
+await build({absWorkingDir:rootDir,entryPoints:{'volley-view':'web/volley-view.js','volley-controller':'web/volley-controller.js','coop-view':'web/coop-view.js','coop-controller':'web/coop-controller.js','poker-celebrations':'web/poker-celebrations.js'},bundle:true,minify:true,legalComments:'none',platform:'browser',target:'es2018',format:'iife',outdir:'web-dist'});
 // The 3D kart game loads from the public repo at a pinned commit (web-dist/KART_REF), so TVs never get a stale cached copy.
 const kartArt = fs.readFileSync('public/kart-art.js', 'utf8').replace('/*KART_PORTRAITS*/', () => fs.readFileSync('public/kart-portraits.js', 'utf8')).replace('/*KART_ITEMS*/', () => 'var KART_ITEMS = ' + fs.readFileSync('public/kart-items.json', 'utf8') + ';').replace('/*KART_COURSES*/', () => fs.readFileSync('public/kart-courses.js', 'utf8'));
 const inc = (html) => decoratePage(html.replace('/*KART_ART*/', () => kartArt)).replaceAll('__MENU_REF__',menuRef);
@@ -29,9 +32,10 @@ fs.copyFileSync('dist/phone-test.html','web-dist/pages/phone-test.html');
 fs.copyFileSync('dist/volley.html','web-dist/pages/volley.html');
 fs.copyFileSync('dist/coop.html','web-dist/pages/coop.html');
 await build({
+  absWorkingDir: rootDir,
   entryPoints: ['src/function.js'], bundle: true, minify: true, legalComments: 'none',
   platform: 'node', target: 'node24', format: 'esm', outfile: 'dist/index.mjs',
   loader: { '.html': 'text' },
-  plugins: [{ name: 'pages', setup(b) { b.onResolve({ filter: /public\/(tv|play)\.html$/ }, (a) => ({ path: new URL(`./dist/${a.path.split('/').pop()}`, import.meta.url).pathname })); } }],
+  plugins: [{ name: 'pages', setup(b) { b.onResolve({ filter: /public\/(tv|play)\.html$/ }, (a) => ({ path: fileURLToPath(new URL(`./dist/${a.path.split('/').pop()}`, import.meta.url)) })); } }],
 });
 console.log('built', fs.statSync('dist/index.mjs').size, 'bytes');

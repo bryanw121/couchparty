@@ -341,6 +341,19 @@ loadGlb('crab-rigged.glb', (root, gltf) => {
   }
 });
 
+let bossRig = null;
+loadGlb('tempest-rigged.glb', (root, gltf) => {
+  stylizeRiggedGlb(root);
+  root.scale.setScalar(0.98);
+  bossModelSlot.clear();
+  bossModelSlot.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {};
+  for (const clip of gltf.animations || []) actions[clip.name] = mixer.clipAction(clip);
+  if (actions.Sweep) actions.Sweep.play();
+  bossRig = { mixer, actions, cur: 'Sweep', coreMat: root.userData.coreMat };
+});
+
 
 // Dynamic chapter & theme geometry container
 const levelGroup = new THREE.Group();
@@ -358,6 +371,7 @@ function rebuildLevel(level, chapter, variant) {
   builtChapter = chapter;
   builtVariant = variant;
 
+  backdrop.setChapter?.(chapter);
   backdrop.setIsles(level.platforms);
 
   levelGroup.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
@@ -849,7 +863,7 @@ function tick(now) {
     objBeacon.visible = false;
   }
 
-  audio.setMode(state.phase === 'victory' ? 'victory' : state.chapter === 3 ? 'boss' : 'explore');
+  audio.setMode(state.phase === 'victory' ? 'victory' : state.chapter === 3 ? 'boss' : state.chapter === 2 ? 'mystic' : 'explore');
   const lumenPan = panOf(dispPos[0].x), tidePan = panOf(dispPos[1].x);
   if (state.fx) {
     if (state.fx.beam > lastFx.beam) audio.play('beam', lumenPan);
@@ -1075,8 +1089,17 @@ function tick(now) {
       bossDispAngle = shortestAngleLerp(bossDispAngle, b.angle, 1 - Math.exp(-14 * dt));
       bossRoot.position.set(b.x, b.y + (b.state === 'hurt' ? Math.sin(now * 0.04) * 0.18 : 0), b.z);
       bossRoot.rotation.y = bossDispAngle;
-      bossModel.userData.gear.rotation.z = now * 0.002;
-      bossModel.userData.core.scale.setScalar(1 + Math.sin(now * 0.012) * 0.12);
+      if (bossRig) {
+        const bClip = b.state === 'hurt' ? 'Hurt' : b.state === 'jammed' ? 'Jammed' : 'Sweep';
+        fadeRigAnim(bossRig, bClip, 0.15);
+        bossRig.mixer.update(animDt);
+        if (bossRig.coreMat) {
+          bossRig.coreMat.emissiveIntensity = b.state === 'jammed' ? 5.2 + Math.sin(now * 0.02) * 1.4 : 3.4 + Math.sin(now * 0.01) * 0.5;
+        }
+      } else {
+        bossModel.userData.gear.rotation.z = now * 0.002;
+        bossModel.userData.core.scale.setScalar(1 + Math.sin(now * 0.012) * 0.12);
+      }
       bossShadow.position.set(b.x, 0.06, b.z);
       suctionCone.visible = !!b.suctionActive && b.state === 'sweep';
       suctionCone.rotation.z = now * 0.008;

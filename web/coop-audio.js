@@ -43,22 +43,56 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     playVoiceBuffer(buf, speaker);
   }
   let duckTimer = null;
+  let nextStepTime = 0;
 
-  // Maritime D-major adventure progression (harp melody + warm string pad + bass)
-  const EXP_MEL = [
-    293.66, 369.99, 440.0, 587.33, 554.37, 440.0, 369.99, 440.0,
-    329.63, 440.0, 523.25, 659.25, 587.33, 493.88, 440.0, 369.99,
+  // 32-step evolving studio scores (0 = musical rest so phrases breathe naturally!)
+  // Ch. 1: Sunlit Pier (D major maritime acoustic harp/guitar + wooden marimba + warm bass)
+  const CH1_MEL = [
+    587.33, 0, 659.25, 739.99, 880.00, 0, 739.99, 659.25,
+    587.33, 493.88, 440.00, 0, 493.88, 587.33, 659.25, 0,
+    739.99, 0, 880.00, 987.77, 880.00, 739.99, 659.25, 0,
+    587.33, 659.25, 493.88, 440.00, 369.99, 440.00, 587.33, 0,
   ];
-  const EXP_CHORDS = [
-    [146.83, 220.0, 293.66, 369.99], // Dmaj7
-    [110.0, 164.81, 220.0, 277.18],  // A
-    [123.47, 185.0, 246.94, 293.66], // Bm7
-    [98.0, 146.83, 196.0, 246.94],   // G
+  const CH1_ARP = [
+    293.66, 369.99, 440.00, 587.33, 293.66, 369.99, 440.00, 554.37,
+    220.00, 329.63, 440.00, 554.37, 220.00, 329.63, 440.00, 659.25,
+    246.94, 369.99, 493.88, 587.33, 246.94, 369.99, 440.00, 587.33,
+    196.00, 293.66, 392.00, 493.88, 220.00, 329.63, 369.99, 440.00,
   ];
-  const BOSS_MEL = [220.0, 261.63, 293.66, 329.63, 311.13, 293.66, 261.63, 196.0];
-  const BOSS_BASS = [110.0, 110.0, 130.81, 146.83, 110.0, 98.0, 110.0, 82.41];
+  const CH1_CHORDS = [
+    [146.83, 220.00, 293.66, 369.99], // Dmaj7
+    [110.00, 164.81, 220.00, 277.18], // A
+    [123.47, 185.00, 246.94, 293.66], // Bm7
+    [98.00,  146.83, 196.00, 246.94], // Gadd9
+  ];
 
-  function makeImpulseResponse(ac, duration = 1.65, decay = 2.6) {
+  // Ch. 2: Crystal Spiral (Enchanting Bm9 / Gmaj7 twilight celesta & shimmering harp)
+  const CH2_MEL = [
+    739.99, 0, 659.25, 587.33, 493.88, 0, 587.33, 659.25,
+    739.99, 880.00, 987.77, 0, 880.00, 739.99, 659.25, 0,
+    587.33, 0, 739.99, 659.25, 554.37, 0, 493.88, 440.00,
+    493.88, 587.33, 739.99, 0, 659.25, 554.37, 493.88, 0,
+  ];
+  const CH2_CHORDS = [
+    [123.47, 185.00, 246.94, 369.99], // Bm9
+    [98.00,  146.83, 246.94, 369.99], // Gmaj7
+    [146.83, 220.00, 329.63, 369.99], // Dadd9
+    [110.00, 164.81, 277.18, 329.63], // A6
+  ];
+
+  // Ch. 3: Storm Crown (Heroic D-minor clockwork orchestral boss score)
+  const BOSS_MEL = [
+    293.66, 349.23, 440.00, 0, 466.16, 440.00, 349.23, 329.63,
+    293.66, 0, 261.63, 293.66, 349.23, 329.63, 261.63, 220.00,
+    293.66, 440.00, 587.33, 0, 523.25, 466.16, 440.00, 392.00,
+    440.00, 466.16, 440.00, 349.23, 329.63, 261.63, 293.66, 0,
+  ];
+  const BOSS_BASS = [
+    73.42, 73.42, 146.83, 73.42, 87.31, 87.31, 130.81, 110.00,
+    58.27, 58.27, 116.54, 58.27, 65.41, 65.41, 82.41,  110.00,
+  ];
+
+  function makeImpulseResponse(ac, duration = 1.75, decay = 2.6) {
     const rate = ac.sampleRate;
     const len = Math.floor(rate * duration);
     const buf = ac.createBuffer(2, len, rate);
@@ -72,27 +106,36 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     return buf;
   }
 
+  // Dual-wave stereo shoreline surf so ocean waves roll gently left and right!
   function startOceanAmbience() {
     if (!ctx || !noiseBuf || oceanNode) return;
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuf;
-    src.loop = true;
-    const flt = ctx.createBiquadFilter();
-    flt.type = 'lowpass';
-    flt.frequency.value = 340;
-    flt.Q.value = 0.8;
-    const lfo = ctx.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.14; // gentle 7-second ocean wave swell
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 170;
-    lfo.connect(lfoGain).connect(flt.frequency);
-    src.connect(flt).connect(ambientBus);
-    src.start();
-    lfo.start();
-    oceanNode = src;
-    oceanFilter = flt;
-    oceanLfo = lfo;
+    const makeWave = (rate, baseFreq, panVal, offset) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = baseFreq;
+      flt.Q.value = 0.65;
+      const g = ctx.createGain();
+      g.gain.value = 0.55;
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = rate;
+      const lfoF = ctx.createGain();
+      lfoF.gain.value = 190;
+      lfo.connect(lfoF).connect(flt.frequency);
+      src.connect(flt).connect(g);
+      connectOut(g, ambientBus, panVal);
+      src.start(ctx.currentTime, offset);
+      lfo.start();
+      return { src, flt, lfo };
+    };
+    const left = makeWave(0.12, 340, -0.45, 0.0);
+    makeWave(0.16, 410, 0.45, 1.3);
+    oceanNode = left.src;
+    oceanFilter = left.flt;
+    oceanLfo = left.lfo;
   }
 
   function ensure() {
@@ -311,41 +354,117 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     src.start(t);
   }
 
+  // Studio acoustic instrument voices (scheduled with sample-accurate lookahead `delay`)
+  function pluck(freq, delay, dur = 0.48, vol = 0.068, pan = 0) {
+    // Acoustic Celtic harp / nylon guitar: warm body + fast lowpass-decaying pluck harmonic
+    tone(freq, dur, { type: 'triangle', vol, bus: musicBus, cutoff: freq * 4.2, reverb: 0.45, attack: 0.005, delay, pan });
+    tone(freq * 2, dur * 0.42, { type: 'sine', vol: vol * 0.28, bus: musicBus, reverb: 0.45, attack: 0.004, delay, pan });
+  }
+
+  function marimba(freq, delay, dur = 0.28, vol = 0.072, pan = 0) {
+    // Rosewood marimba / celesta: pure fundamental + short 4x woody mallet strike
+    tone(freq, dur, { type: 'sine', vol, bus: musicBus, reverb: 0.38, attack: 0.005, delay, pan });
+    tone(freq * 4, 0.038, { type: 'triangle', vol: vol * 0.32, bus: musicBus, attack: 0.002, delay, pan });
+  }
+
+  function stereoPad(chord, delay, dur = 2.1, vol = 0.022) {
+    for (let i = 0; i < chord.length; i++) {
+      const f = chord[i];
+      const pan = (i / Math.max(1, chord.length - 1) - 0.5) * 0.55;
+      tone(f * 0.998, dur, { type: 'sawtooth', vol, bus: musicBus, cutoff: 780, reverb: 0.5, attack: 0.32, delay, pan });
+      tone(f * 1.002, dur, { type: 'triangle', vol: vol * 0.85, bus: musicBus, cutoff: 950, reverb: 0.5, attack: 0.36, delay, pan: -pan });
+    }
+  }
+
+  function ambientFlourish(delay) {
+    const pan = (Math.random() - 0.5) * 1.1;
+    if (mode === 'explore') {
+      if (Math.random() < 0.6) {
+        // Distant coastal seagull call gliding over the pier
+        tone(1420, 0.22, { type: 'sawtooth', vol: 0.018, endFreq: 980, cutoff: 2100, reverb: 0.7, attack: 0.04, delay, pan });
+        tone(1520, 0.26, { type: 'sawtooth', vol: 0.016, endFreq: 910, cutoff: 2000, reverb: 0.7, attack: 0.04, delay: delay + 0.28, pan });
+      } else {
+        // Distant harbor buoy bell
+        tone(587.33, 0.85, { type: 'sine', vol: 0.022, endFreq: 584, reverb: 0.75, attack: 0.005, delay, pan });
+        tone(1408, 0.45, { type: 'triangle', vol: 0.01, reverb: 0.75, attack: 0.005, delay, pan });
+      }
+    } else if (mode === 'mystic') {
+      // Crystalline twilight wind-chime glissando
+      [1174.66, 1479.98, 1760, 2217.46].forEach((f, k) =>
+        tone(f, 0.38, { type: 'sine', vol: 0.016, reverb: 0.7, attack: 0.006, delay: delay + k * 0.065, pan })
+      );
+    } else if (mode === 'boss') {
+      // Distant rolling storm-cloud thunder
+      noiseBurst(0.65, 0.045, 220, delay, ambientBus, 0.7, pan);
+    }
+  }
+
+  function scheduleStep(idx, when) {
+    const d = Math.max(0, when - ctx.currentTime);
+    if (idx % 32 === 14) ambientFlourish(d);
+
+    if (mode === 'boss') {
+      const mel = BOSS_MEL[idx % BOSS_MEL.length];
+      if (mel > 0) {
+        tone(mel, 0.21, { type: 'sawtooth', vol: 0.058, endFreq: mel * 0.996, bus: musicBus, cutoff: 1650, reverb: 0.35, attack: 0.01, delay: d, pan: -0.15 });
+        tone(mel * 2, 0.14, { type: 'triangle', vol: 0.022, bus: musicBus, reverb: 0.4, attack: 0.008, delay: d, pan: 0.18 });
+      }
+      const b = BOSS_BASS[idx % BOSS_BASS.length];
+      tone(b, 0.18, { type: 'sawtooth', vol: 0.088, bus: musicBus, cutoff: 440, attack: 0.008, delay: d });
+      if (idx % 2 === 0) tone(b, 0.26, { type: 'sine', vol: 0.10, bus: musicBus, attack: 0.01, delay: d });
+      if (idx % 4 === 0) tone(92, 0.14, { type: 'sine', vol: 0.13, endFreq: 38, bus: musicBus, attack: 0.004, delay: d }); // orchestral timpani
+      if (idx % 4 === 2) noiseBurst(0.075, 0.055, 2100, d, musicBus, 1.5); // crisp snare
+      if (idx % 2 === 1) noiseBurst(0.035, 0.022, 5200, d, musicBus, 2.4, (idx % 4 === 1 ? -0.3 : 0.3)); // clockwork tick
+    } else if (mode === 'mystic') {
+      // Ch. 2 Crystal Spiral: shimmering celesta + twilight harp + lush Bm9/Gmaj7 chorus strings
+      const arp = CH1_ARP[(idx + 16) % CH1_ARP.length];
+      pluck(arp, d, 0.52, 0.052, Math.sin(idx * 0.6) * 0.35);
+      const mel = CH2_MEL[idx % CH2_MEL.length];
+      if (mel > 0) {
+        marimba(mel, d, 0.36, 0.058, 0.15);
+        tone(mel * 2, 0.28, { type: 'sine', vol: 0.02, bus: musicBus, reverb: 0.65, attack: 0.005, delay: d, pan: -0.2 });
+      }
+      if (idx % 8 === 0) {
+        const chord = CH2_CHORDS[(idx >> 3) % CH2_CHORDS.length];
+        stereoPad(chord, d, 2.25, 0.022);
+        tone(chord[0] * 0.5, 1.35, { type: 'sine', vol: 0.095, bus: musicBus, attack: 0.05, delay: d });
+      }
+    } else {
+      // Ch. 1 Sunlit Pier: plucked acoustic harp/guitar + playful wooden marimba + maritime groove
+      const arp = CH1_ARP[idx % CH1_ARP.length];
+      pluck(arp, d, 0.44, 0.056, (idx % 2 ? 0.24 : -0.24));
+      const mel = CH1_MEL[idx % CH1_MEL.length];
+      if (mel > 0) marimba(mel, d, 0.30, 0.064, 0.12);
+      if (idx % 8 === 0) {
+        const chord = CH1_CHORDS[(idx >> 3) % CH1_CHORDS.length];
+        stereoPad(chord, d, 2.05, 0.02);
+        tone(chord[0] * 0.5, 0.95, { type: 'sine', vol: 0.10, bus: musicBus, attack: 0.03, delay: d });
+      }
+      if (idx % 8 === 4) {
+        const chord = CH1_CHORDS[(idx >> 3) % CH1_CHORDS.length];
+        tone(chord[1] * 0.5, 0.55, { type: 'sine', vol: 0.075, bus: musicBus, attack: 0.03, delay: d });
+      }
+      if (idx % 4 === 0) tone(112, 0.09, { type: 'sine', vol: 0.065, endFreq: 48, bus: musicBus, attack: 0.005, delay: d }); // warm frame-drum
+      if (idx % 2 === 1) noiseBurst(0.04, 0.018, 4400, d, musicBus, 2.0, (idx % 4 === 1 ? -0.25 : 0.25)); // seaside shaker
+    }
+  }
+
   function scheduleMusic() {
     if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-    if (!enabled || document.hidden) return;
-    const interval = mode === 'boss' ? 190 : 285;
+    if (!enabled || document.hidden || !ctx) return;
+    nextStepTime = Math.max(nextStepTime, ctx.currentTime + 0.04);
     musicTimer = setInterval(() => {
       if (!enabled || !ctx || ctx.state !== 'running' || document.hidden || mode === 'victory') return;
-      if (oceanFilter) oceanFilter.frequency.setTargetAtTime(mode === 'boss' ? 620 : 320, ctx.currentTime, 0.5);
-      if (ambientBus) ambientBus.gain.setTargetAtTime(mode === 'boss' ? 0.11 : 0.065, ctx.currentTime, 0.5);
+      if (oceanFilter) oceanFilter.frequency.setTargetAtTime(mode === 'boss' ? 580 : 350, ctx.currentTime, 0.5);
+      if (ambientBus) ambientBus.gain.setTargetAtTime(mode === 'boss' ? 0.105 : 0.072, ctx.currentTime, 0.5);
 
-      if (mode === 'boss') {
-        const n = BOSS_MEL[stepIdx % BOSS_MEL.length];
-        tone(n, 0.17, { type: 'sawtooth', vol: 0.065, endFreq: n * 0.99, bus: musicBus, cutoff: 1450, reverb: 0.3 });
-        if (stepIdx % 2 === 0) {
-          const b = BOSS_BASS[(stepIdx >> 1) % BOSS_BASS.length];
-          tone(b, 0.34, { type: 'sawtooth', vol: 0.10, bus: musicBus, cutoff: 420 });
-          tone(b * 0.5, 0.32, { type: 'sine', vol: 0.12, bus: musicBus });
-          tone(95, 0.11, { type: 'sine', vol: 0.14, endFreq: 38, bus: musicBus }); // timpani thump
-        }
-        if (stepIdx % 4 === 2) noiseBurst(0.08, 0.07, 1900, 0, musicBus, 1.4);
-      } else {
-        // Lush maritime exploration soundtrack: Celtic harp + warm string chords + acoustic bass
-        const n = EXP_MEL[stepIdx % EXP_MEL.length];
-        tone(n, 0.38, { type: 'triangle', vol: 0.085, bus: musicBus, cutoff: 2600, reverb: 0.45, attack: 0.008 });
-        tone(n * 2, 0.22, { type: 'sine', vol: 0.025, bus: musicBus, reverb: 0.5, attack: 0.006 }); // celesta sparkle
-        if (stepIdx % 8 === 0) {
-          const chord = EXP_CHORDS[(stepIdx >> 3) % EXP_CHORDS.length];
-          for (const cFreq of chord) {
-            tone(cFreq, 2.25, { type: 'sawtooth', vol: 0.024, bus: musicBus, cutoff: 760, reverb: 0.4, attack: 0.28 });
-          }
-          tone(chord[0] * 0.5, 1.1, { type: 'sine', vol: 0.11, bus: musicBus, attack: 0.04 });
-        }
-        if (stepIdx % 4 === 2) noiseBurst(0.055, 0.022, 3800, 0, musicBus, 1.8);
+      const stepDur = mode === 'boss' ? 0.175 : mode === 'mystic' ? 0.275 : 0.245;
+      if (nextStepTime < ctx.currentTime - 0.2) nextStepTime = ctx.currentTime + 0.02;
+      while (nextStepTime < ctx.currentTime + 0.14) {
+        scheduleStep(stepIdx++, nextStepTime);
+        nextStepTime += stepDur;
       }
-      stepIdx++;
-    }, interval);
+    }, 45);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -439,19 +558,21 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
         tone(125, 0.08, { type: 'sine', vol: 0.11, endFreq: 52, pan });
         noiseBurst(0.05, 0.045, 520, 0, sfxBus, 1.0, pan);
       } else if (name === 'beam') {
-        tone(660, 0.18, { type: 'triangle', vol: 0.15, endFreq: 1320, reverb: 0.45, pan });
-        tone(990, 0.22, { type: 'sine', vol: 0.11, endFreq: 1760, delay: 0.02, reverb: 0.5, pan });
-        noiseBurst(0.1, 0.045, 3200, 0, sfxBus, 1.0, pan);
+        // Harmonic Dmaj9 solar prism shimmer + warm focused light hum
+        tone(587.33, 0.24, { type: 'triangle', vol: 0.13, endFreq: 1174.66, reverb: 0.48, attack: 0.006, pan });
+        tone(880.0, 0.26, { type: 'sine', vol: 0.10, endFreq: 1318.5, delay: 0.02, reverb: 0.5, attack: 0.006, pan });
+        tone(1479.98, 0.20, { type: 'sine', vol: 0.065, delay: 0.045, reverb: 0.55, attack: 0.005, pan });
+        noiseBurst(0.09, 0.038, 3600, 0, sfxBus, 1.4, pan);
       } else if (name === 'recall') {
         tone(980, 0.18, { type: 'sine', vol: 0.12, endFreq: 420, reverb: 0.35, pan });
         tone(660, 0.16, { type: 'triangle', vol: 0.08, endFreq: 330, delay: 0.04, reverb: 0.35, pan });
       } else if (name === 'wave') {
-        // Resonant bronze lighthouse bell + deep water sub-boom
-        tone(246.94, 0.48, { type: 'sine', vol: 0.18, endFreq: 244, reverb: 0.55, attack: 0.005, pan });
-        tone(592.6, 0.32, { type: 'triangle', vol: 0.09, reverb: 0.5, attack: 0.005, pan });
-        tone(960.0, 0.20, { type: 'sine', vol: 0.05, reverb: 0.5, attack: 0.005, pan });
-        tone(110, 0.22, { type: 'sine', vol: 0.16, endFreq: 52, pan });
-        noiseBurst(0.22, 0.09, 1100, 0.02, sfxBus, 1.0, pan);
+        // Resonant multi-partial bronze ship's bell + foaming ocean crest splash
+        tone(293.66, 0.52, { type: 'sine', vol: 0.17, endFreq: 291, reverb: 0.6, attack: 0.004, pan });
+        tone(704.8, 0.34, { type: 'triangle', vol: 0.085, reverb: 0.55, attack: 0.004, pan });
+        tone(1174.66, 0.22, { type: 'sine', vol: 0.055, reverb: 0.55, attack: 0.004, pan });
+        tone(110, 0.24, { type: 'sine', vol: 0.15, endFreq: 48, pan });
+        noiseBurst(0.26, 0.085, 1250, 0.015, sfxBus, 0.9, pan);
       } else if (name === 'ping') {
         tone(880, 0.12, { type: 'sine', vol: 0.12, reverb: 0.35, pan });
         tone(1174.66, 0.18, { type: 'sine', vol: 0.11, delay: 0.09, reverb: 0.4, pan });

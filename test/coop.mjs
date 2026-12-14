@@ -170,7 +170,7 @@ setVariant(cVar, 'crafted');
 assert.equal(compactFrame(cVar).variant, 'crafted', 'setVariant switches to Crafted Storybook ruleset');
 
 // 8. Verify rigged Blender 5.3 GLBs (skins + skeletal animation clips + assetType allowlist)
-for (const [file, minClips] of [['lumen-rigged.glb', 5], ['tide-rigged.glb', 5], ['crab-rigged.glb', 3]]) {
+for (const [file, minClips] of [['lumen-rigged.glb', 5], ['tide-rigged.glb', 5], ['crab-rigged.glb', 3], ['tempest-rigged.glb', 3]]) {
   const p = `public/coop-assets/${file}`;
   assert.equal(assetType(p), 'model/gltf-binary', `${p} must be allowed by assetType()`);
   const buf = fs.readFileSync(p);

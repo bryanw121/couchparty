@@ -542,8 +542,136 @@ def build_crab():
     export_glb("crab-rigged.glb")
 
 
+# ==============================================================================
+# 4. TEMPEST-9 BOSS (Colossal Clockwork Storm Automaton with Boiler Gear,
+#    Articulated Claw-Arms, Lightning Tesla Coils, Storm Crown & Exposed Core)
+# ==============================================================================
+def build_tempest():
+    clear_scene()
+    arm_data = bpy.data.armatures.new("TempestArm")
+    arm_obj = bpy.data.objects.new("TempestRig", arm_data)
+    bpy.context.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode='EDIT')
+
+    # Note: Blender -Y becomes glTF +Z (forward, matching suctionCone at +Z!)
+    eb = arm_data.edit_bones
+    b_root = eb.new("Root"); b_root.head = (0, 0, 0); b_root.tail = (0, 0, 0.4)
+    b_base = eb.new("Base"); b_base.head = (0, 0, 0.1); b_base.tail = (0, 0, 0.7); b_base.parent = b_root
+    b_torso = eb.new("Torso"); b_torso.head = (0, 0, 0.72); b_torso.tail = (0, 0, 2.0); b_torso.parent = b_base
+    b_gear = eb.new("BackGear"); b_gear.head = (0, 1.08, 1.48); b_gear.tail = (0, 1.45, 1.48); b_gear.parent = b_torso
+    b_core = eb.new("Core"); b_core.head = (0, 0, 2.15); b_core.tail = (0, 0, 2.65); b_core.parent = b_torso
+    b_cloud = eb.new("CrownCloud"); b_cloud.head = (0, 0, 2.45); b_cloud.tail = (0, 0, 2.95); b_cloud.parent = b_torso
+    b_arml = eb.new("ArmL"); b_arml.head = (-1.15, 0, 1.45); b_arml.tail = (-1.75, -0.35, 0.65); b_arml.parent = b_torso
+    b_armr = eb.new("ArmR"); b_armr.head = (1.15, 0, 1.45); b_armr.tail = (1.75, -0.35, 0.65); b_armr.parent = b_torso
+    b_coill = eb.new("CoilL"); b_coill.head = (-0.68, 0.18, 2.05); b_coill.tail = (-0.98, 0.22, 3.08); b_coill.parent = b_torso
+    b_coilr = eb.new("CoilR"); b_coilr.head = (0.68, 0.18, 2.05); b_coilr.tail = (0.98, 0.22, 3.08); b_coilr.parent = b_torso
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    m_dark = make_mat("BossBase", "#343e5c", rough=0.55, metal=0.35)
+    m_iron = make_mat("BossIron", "#52628c", rough=0.48, metal=0.35)
+    m_visor = make_mat("BossVisor", "#1e2238", rough=0.35)
+    m_brass = make_mat("BossBrass", "#e2b04a", rough=0.30, metal=0.65)
+    m_core = make_mat("BossCoreMat", "#ff4da6", rough=0.2, emit_hex="#ff3898", emit_str=3.8)
+    m_coil = make_mat("BossCoilMat", "#a8f6ff", rough=0.2, emit_hex="#7ceeff", emit_str=3.2)
+    m_cloud = make_mat("BossCloud", "#b8c4e0", rough=0.75)
+
+    parts = []
+    # Pedestal & armored boiler hull
+    add_part(parts, cone_bm(1.48, 1.24, 0.72, 0, 0, 0.36, (0, 0, 0), 20), m_dark, "Base", "BaseCone")
+    add_part(parts, torus_bm(1.36, 0.10, 0, 0, 0.68, (0, 0, 0), 22, 8), m_brass, "Base", "BaseRim")
+    add_part(parts, sphere_bm(1.18, 1.08, 1.12, 0, 0, 1.40, 24, 18), m_iron, "Torso", "BoilerHull")
+    add_part(parts, torus_bm(1.12, 0.13, 0, 0, 1.14, (0, 0, 0), 24, 8), m_brass, "Torso", "BrassBelt")
+    add_part(parts, cone_bm(0.76, 0.92, 0.36, 0, 0, 2.08, (0, 0, 0), 18), m_brass, "Torso", "CollarRing")
+
+    # Armored furnace visor + glowing magenta storm eyes +intake grille (-Y is forward!)
+    add_part(parts, sphere_bm(0.76, 0.34, 0.44, 0, -0.84, 1.56, 18, 12), m_visor, "Torso", "Visor")
+    add_part(parts, torus_bm(0.46, 0.07, 0, -1.02, 1.08, (math.pi / 2, 0, 0), 16, 6), m_brass, "Torso", "IntakeMouth")
+    for s in (-1, 1):
+        add_part(parts, sphere_bm(0.18, 0.08, 0.10, s * 0.30, -1.08, 1.60, 12, 8), m_core, "Torso", f"BossEye_{s}")
+        # Shoulder pauldrons
+        bname = "ArmL" if s < 0 else "ArmR"
+        add_part(parts, sphere_bm(0.44, 0.42, 0.36, s * 1.18, 0, 1.52, 14, 10), m_brass, bname, f"Pauldron_{s}")
+        add_part(parts, sphere_bm(0.28, 0.28, 0.56, s * 1.48, -0.14, 1.08, 12, 10), m_iron, bname, f"Forearm_{s}")
+        add_part(parts, sphere_bm(0.38, 0.40, 0.36, s * 1.72, -0.34, 0.62, 14, 10), m_brass, bname, f"Fist_{s}")
+        for c_sgn in (-1, 1):
+            add_part(parts, cone_bm(0.10, 0.02, 0.32, s * 1.72 + c_sgn * 0.16, -0.62, 0.54, (math.pi / 2, 0, 0), 6), m_dark, bname, f"Pincer_{s}_{c_sgn}")
+
+        # Twin Tesla coils with brass rings & glowing cyan plasma tips
+        cname = "CoilL" if s < 0 else "CoilR"
+        ang = s * 0.32
+        add_part(parts, cone_bm(0.08, 0.05, 1.18, s * 0.82, 0.20, 2.55, (0, ang, 0), 8), m_dark, cname, f"CoilRod_{s}")
+        for r_idx in range(3):
+            rz = 2.28 + r_idx * 0.26
+            rx = s * (0.74 + r_idx * 0.08)
+            add_part(parts, torus_bm(0.15 - r_idx * 0.02, 0.032, rx, 0.20, rz, (0, ang, 0), 12, 6), m_brass, cname, f"CoilRing_{s}_{r_idx}")
+        add_part(parts, sphere_bm(0.16, 0.16, 0.16, s * 1.00, 0.20, 3.12, 12, 10), m_coil, cname, f"CoilOrb_{s}")
+
+    # Giant rear clockwork escapement gear (+Y is back!)
+    add_part(parts, torus_bm(0.86, 0.13, 0, 1.12, 1.48, (math.pi / 2, 0, 0), 20, 8), m_brass, "BackGear", "GearWheel")
+    for i in range(10):
+        ga = (i / 10) * math.tau
+        gx = math.cos(ga) * 0.98
+        gz = 1.48 + math.sin(ga) * 0.98
+        add_part(parts, box_bm(0.18, 0.18, 0.22, gx, 1.12, gz, (0, -ga, 0)), m_brass, "BackGear", f"GearTooth_{i}")
+
+    # Glowing pink Storm-Core + swirling Storm-Cloud Crown
+    add_part(parts, sphere_bm(0.46, 0.46, 0.48, 0, 0, 2.34, 18, 14), m_core, "Core", "StormCore")
+    for i in range(8):
+        ca = (i / 8) * math.tau
+        rad = 0.36 + (i % 2) * 0.10
+        add_part(parts, sphere_bm(rad, rad, rad * 0.82, math.cos(ca) * 0.78, math.sin(ca) * 0.66, 2.62 + (i % 2) * 0.10, 12, 10), m_cloud, "CrownCloud", f"StormPuff_{i}")
+
+    bind_parts_to_armature(parts, arm_obj, "TempestMesh")
+
+    def anim_sweep(pb):
+        for i in range(9):
+            f = 1 + i * 4
+            ph = (i / 8) * math.tau
+            s = math.sin(ph)
+            c = math.cos(ph)
+            key_pose(pb["Torso"], f, loc=(0, 0, 0.06 * s), rot=(0.08 + 0.05 * s, 0, 0.06 * c))
+            key_pose(pb["BackGear"], f, rot=(0, ph, 0))
+            key_pose(pb["CrownCloud"], f, rot=(0, 0, ph))
+            key_pose(pb["Core"], f, loc=(0, 0, 0.06 * c))
+            key_pose(pb["ArmL"], f, rot=(0.25 + 0.18 * s, 0, -0.15 * c))
+            key_pose(pb["ArmR"], f, rot=(0.25 - 0.18 * s, 0, 0.15 * c))
+            key_pose(pb["CoilL"], f, rot=(0.06 * c, 0, 0.06 * s))
+            key_pose(pb["CoilR"], f, rot=(-0.06 * c, 0, -0.06 * s))
+
+    def anim_jammed(pb):
+        # Slumped forward & dazed so Tide can bounce up and smash the exposed Storm-Core!
+        for i in range(5):
+            f = 1 + i * 6
+            ph = (i / 4) * math.tau
+            s = math.sin(ph)
+            key_pose(pb["Torso"], f, loc=(0, 0, -0.16), rot=(0.34 + 0.05 * s, 0.10 * math.cos(ph), 0.10 * s))
+            key_pose(pb["ArmL"], f, rot=(0.55, 0, 0.22))
+            key_pose(pb["ArmR"], f, rot=(0.55, 0, -0.22))
+            key_pose(pb["Core"], f, loc=(0, -0.10, 0.14 + 0.05 * abs(s)))
+            key_pose(pb["CrownCloud"], f, rot=(0.12 * s, 0, 0.3 * s))
+
+    def anim_hurt(pb):
+        poses = [
+            (1,  (-0.38, 0, 0), (-0.65, -0.3, -0.45), (-0.65, 0.3, 0.45)),
+            (6,  (0.22, 0, 0.15), (0.35, 0.2, 0.2), (0.35, -0.2, -0.2)),
+            (11, (-0.18, 0, -0.12), (-0.3, 0, -0.25), (-0.3, 0, 0.25)),
+            (17, (0, 0, 0), (0, 0, 0), (0, 0, 0)),
+        ]
+        for f, trot, al, ar in poses:
+            key_pose(pb["Torso"], f, rot=trot)
+            key_pose(pb["ArmL"], f, rot=al)
+            key_pose(pb["ArmR"], f, rot=ar)
+
+    push_action_to_nla(arm_obj, "Sweep", 33, anim_sweep)
+    push_action_to_nla(arm_obj, "Jammed", 25, anim_jammed)
+    push_action_to_nla(arm_obj, "Hurt", 17, anim_hurt)
+    export_glb("tempest-rigged.glb")
+
+
 if __name__ == "__main__":
     build_lumen()
     build_tide()
     build_crab()
+    build_tempest()
     print("ALL RIGGED GLBS BUILT SUCCESSFULLY!")
