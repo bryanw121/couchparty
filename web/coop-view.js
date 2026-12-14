@@ -418,10 +418,13 @@ function loadRiggedHero(idx, file) {
     const actions = {};
     for (const clip of gltf.animations || []) actions[clip.name] = mixer.clipAction(clip);
     if (actions.Idle) actions.Idle.play();
+    const browsBone = root.getObjectByName('Brows') || null;
     heroRigs[idx] = {
       root, mixer, actions, cur: 'Idle',
       orbMat: root.userData.orbMat,
       eyesBone: root.getObjectByName('Eyes') || null,
+      browsBone,
+      browsRestY: browsBone ? browsBone.position.y : 0,
       mouthBone: root.getObjectByName('Mouth') || null,
       blinkWait: 1.8 + idx * 1.1,
       blinkDur: 0,
@@ -1321,8 +1324,13 @@ function tick(now) {
 
     // Expressive squash-and-stretch + forward velocity lean
     if ((p.dashAnim || 0) > 0.02) {
-      vis.scale.set(0.84, 0.84, 1.32);
-      g.rotation.x = 0.28;
+      if (rig && rig.actions.Dash) {
+        vis.scale.set(0.95, 0.95, 1.12);
+        g.rotation.x = 0.14;
+      } else {
+        vis.scale.set(0.84, 0.84, 1.32);
+        g.rotation.x = 0.28;
+      }
     } else if (landSquash[i] > 0) {
       const s = landSquash[i] / 0.18;
       vis.scale.set(1 + 0.2 * s, 1 - 0.22 * s, 1 + 0.2 * s);
@@ -1339,11 +1347,14 @@ function tick(now) {
     if (rig) {
       let clip = 'Idle';
       if ((p.stun || 0) > 0) clip = 'Stun';
+      else if ((p.dashAnim || 0) > 0.02 && rig.actions.Dash) clip = 'Dash';
       else if ((p.powerAnim || 0) > 0.04) clip = 'Cast';
       else if (!p.grounded) clip = 'Jump';
       else if (spd > 0.45) clip = 'Run';
-      const act = fadeRigAnim(rig, clip, clip === 'Cast' ? 0.06 : 0.12);
-      if (act) act.timeScale = clip === 'Run' ? clamp(spd / 5.2, 0.82, 1.48) : 1.0;
+      const fadeDur = (clip === 'Cast' || clip === 'Dash') ? 0.05 : 0.12;
+      const act = fadeRigAnim(rig, clip, fadeDur);
+      if (act) act.timeScale = clip === 'Run' ? clamp(spd / 5.2, 0.82, 1.48) : (clip === 'Dash' ? 1.25 : 1.0);
+      if (rig.browsBone) rig.browsBone.position.y = rig.browsRestY;
       rig.mixer.update(animDt);
       if (rig.orbMat) rig.orbMat.emissiveIntensity = p.powerAnim > 0 ? 6.0 : 2.6 + Math.sin(now * 0.006) * 0.5;
       // Natural eyelid blinking & dazed eye-squeeze
@@ -1357,11 +1368,14 @@ function tick(now) {
         const shut = (p.stun || 0) > 0 || rig.blinkDur > 0;
         rig.eyesBone.scale.set(1, shut ? 0.10 : 1, 1);
       }
-      // Real-time syllable lip-sync driven by neural human voice acting waveform!
+      // Real-time syllable lip-sync & eyebrow raise driven by neural human voice acting waveform!
+      const who = i === 0 ? 'lumen' : 'tide';
+      const mOpen = vState.speaker === who ? vState.mouth : (p.powerAnim > 0.05 ? 0.45 : 0);
       if (rig.mouthBone) {
-        const who = i === 0 ? 'lumen' : 'tide';
-        const mOpen = vState.speaker === who ? vState.mouth : (p.powerAnim > 0.05 ? 0.45 : 0);
         rig.mouthBone.scale.set(1 + mOpen * 0.35, 0.55 + mOpen * 2.3, 1);
+      }
+      if (rig.browsBone && mOpen > 0.01) {
+        rig.browsBone.position.y += mOpen * 0.022;
       }
     } else {
       const hu = heroes[i].userData;

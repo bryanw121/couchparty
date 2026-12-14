@@ -189,6 +189,7 @@ export function stylizeRiggedGlb(root, { shellColor = null, addOutline = true } 
     if (!o.isMesh) return;
     const old = o.material;
     const mName = old?.name || '';
+    const noOutline = /NoOutline/i.test(o.name) || /NoOutline/i.test(o.parent?.name || '');
     if (mName === 'LumenOrbMat') {
       o.material = glow('#fff0a0', 2.8);
       orbMat = o.material;
@@ -209,7 +210,7 @@ export function stylizeRiggedGlb(root, { shellColor = null, addOutline = true } 
       o.material = new THREE.MeshStandardMaterial({ color: '#ffd25a', roughness: 0.28, metalness: 0.55, emissive: '#5fe6ff', emissiveIntensity: 0.45 });
     } else if (mName.includes('Brass')) {
       o.material = brassStd('#e2b04a', 0.30, 0.65);
-    } else if (mName.includes('Eye') || mName === 'Cheek' || mName === 'MouthMat') {
+    } else if (mName.includes('Eye') || mName === 'Cheek' || mName === 'MouthMat' || mName === 'BrowMat') {
       const col = old?.color ? '#' + old.color.getHexString() : '#ffffff';
       o.material = new THREE.MeshBasicMaterial({ color: col });
     } else if (mName === 'CrabShellMat' && shellColor) {
@@ -218,8 +219,9 @@ export function stylizeRiggedGlb(root, { shellColor = null, addOutline = true } 
       const col = old?.color ? '#' + old.color.getHexString() : '#ffb83a';
       o.material = rimToon(col);
     }
-    o.castShadow = o.receiveShadow = true;
-    if (o.isSkinnedMesh && addOutline) skinnedMeshes.push(o);
+    o.castShadow = !noOutline;
+    o.receiveShadow = !noOutline;
+    if (o.isSkinnedMesh && addOutline && !noOutline) skinnedMeshes.push(o);
   });
   for (const sm of skinnedMeshes) {
     const out = new THREE.SkinnedMesh(sm.geometry, skinnedOutlineMat);

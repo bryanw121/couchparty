@@ -169,10 +169,10 @@ assert.equal(snapshot(cVar).variant, 'neon', 'setVariant switches to Split-Synth
 setVariant(cVar, 'crafted');
 assert.equal(compactFrame(cVar).variant, 'crafted', 'setVariant switches to Crafted Storybook ruleset');
 
-// 8. Verify rigged Blender 5.3 GLBs (skins + skeletal animation clips + facial bones + assetType allowlist)
+// 8. Verify V2 rigged Blender 5.3 GLBs (multi-joint skins + 6 hero clips + NoOutline facial separation + assetType allowlist)
 for (const [file, minClips, needFace] of [
-  ['lumen-rigged.glb', 5, true],
-  ['tide-rigged.glb', 5, true],
+  ['lumen-rigged.glb', 6, true],
+  ['tide-rigged.glb', 6, true],
   ['crab-rigged.glb', 3, false],
   ['tempest-rigged.glb', 3, false],
 ]) {
@@ -184,9 +184,15 @@ for (const [file, minClips, needFace] of [
   const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen));
   assert.equal(gltf.skins?.length, 1, `${p} must contain 1 armature skin`);
   assert.ok((gltf.animations?.length || 0) >= minClips, `${p} must contain >= ${minClips} skeletal clips`);
+  const names = (gltf.nodes || []).map((n) => n.name || '');
+  assert.ok(names.some((n) => /NoOutline/i.test(n)), `${p} must separate NoOutline facial/glow mesh`);
   if (needFace) {
-    const names = new Set((gltf.nodes || []).map((n) => n.name));
-    assert.ok(names.has('Eyes') && names.has('Mouth'), `${p} must contain articulated Eyes & Mouth bones`);
+    const set = new Set(names);
+    for (const b of ['Eyes', 'Brows', 'Mouth', 'UpperArmL', 'ForearmL', 'ThighL', 'ShinL', 'FootL']) {
+      assert.ok(set.has(b), `${p} must contain articulated V2 bone ${b}`);
+    }
+    const clipNames = new Set((gltf.animations || []).map((a) => a.name));
+    assert.ok(clipNames.has('Dash'), `${p} must include V2 360-degree Dash animation clip`);
   }
 }
 
