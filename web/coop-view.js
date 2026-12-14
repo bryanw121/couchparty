@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapshot } from '../src/games/coop-sim.js';
-import { installControls } from './coop-controls.js';
+import { installControls, sampleGamepad, rumbleGamepads } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
   buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike, stylizeRiggedGlb } from './coop-look.js';
@@ -157,27 +157,136 @@ const prismPool = [0, 1].map(() => {
   g.visible = false; scene.add(g); return g;
 });
 
-const beamGeo = new THREE.CylinderGeometry(0.09, 0.14, 1, 8);
-const beamGlowGeo = new THREE.CylinderGeometry(0.3, 0.36, 1, 12, 1, true);
+// Unlockable Starlight Admiral Crowns (toggled via 👑 or unlocked by collecting Star-Motes!)
+const crownHalos = [0, 1].map((i) => {
+  const g = new THREE.Group();
+  g.position.y = 2.34;
+  const col = i === 0 ? '#ffd85a' : '#66f0ff';
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.32, 0.036, 8, 24),
+    new THREE.MeshStandardMaterial({ color: '#ffe082', emissive: col, emissiveIntensity: 1.8, roughness: 0.25, metalness: 0.65 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  g.add(ring);
+  for (let k = 0; k < 3; k++) {
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.09, 0),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(2.2), toneMapped: false })
+    );
+    const a = (k / 3) * Math.PI * 2;
+    gem.position.set(Math.cos(a) * 0.32, 0.08, Math.sin(a) * 0.32);
+    g.add(gem);
+  }
+  g.visible = false;
+  playerGroups[i].add(g);
+  return g;
+});
+
+// Persistent save progression (cleared chapters, Star-Mote high score & Starlight Crown cosmetic!)
+const SAVE_KEY = 'cp_coop_save';
+function loadSave() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    return {
+      cleared: Array.isArray(raw.cleared) ? raw.cleared : [],
+      motes: Number(raw.motes) || 0,
+      bestTime: Number(raw.bestTime) || 0,
+      crown: !!raw.crown,
+    };
+  } catch {
+    return { cleared: [], motes: 0, bestTime: 0, crown: false };
+  }
+}
+const saveData = loadSave();
+let crownEnabled = saveData.crown;
+function persistSave() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch {}
+}
+function syncCrownUi() {
+  for (const h of crownHalos) h.visible = crownEnabled;
+  const btn = $('crown');
+  if (btn) {
+    btn.setAttribute('aria-pressed', crownEnabled ? 'true' : 'false');
+    btn.style.opacity = crownEnabled ? '1' : '0.62';
+  }
+}
+if ($('crown')) {
+  $('crown').onclick = () => {
+    crownEnabled = !crownEnabled;
+    saveData.crown = crownEnabled;
+    persistSave();
+    syncCrownUi();
+    audio.play('mote');
+  };
+}
+syncCrownUi();
+
+// Bespoke GLSL Shader VFX for Sun-Beam, Tidal Shockwave & Co-op Synergy Tether!
+const vfxTime = { value: 0 };
+const beamGeo = new THREE.CylinderGeometry(0.16, 0.22, 1, 14, 1, true);
+function makeSolarBeamMat() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uT: vfxTime, uOp: { value: 1 } },
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT, uOp; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){
+        float core = pow(abs(dot(vN, vV)), 1.35);
+        float helix = 0.5 + 0.5 * sin(vUv.y * 26.0 - uT * 24.0 + vUv.x * 12.566);
+        float endFade = smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.9, vUv.y);
+        vec3 col = mix(vec3(1.0, 0.62, 0.12), vec3(1.0, 0.98, 0.82), core * 0.75 + helix * 0.35);
+        gl_FragColor = vec4(col * (1.2 + core * 1.8) * endFade * uOp, 1.0);
+      }`,
+  });
+}
 const beamPool = Array.from({ length: 8 }, () => {
-  const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff6c8').multiplyScalar(3), transparent: true, opacity: 0.95, toneMapped: false }));
-  const sheath = new THREE.Mesh(beamGlowGeo, new THREE.MeshBasicMaterial({ color: '#ffb02e', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-  m.add(sheath);
+  const m = new THREE.Mesh(beamGeo, makeSolarBeamMat());
   m.visible = false; scene.add(m); return m;
 });
 
-// Co-op Synergy Tether Beam linking Lumen & Tide when close together!
+// Co-op Synergy Tether Beam: braided golden-solar & cyan-tidal energy pulses!
 const synergyBeam = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.045, 0.045, 1, 6),
-  new THREE.MeshBasicMaterial({ color: '#68ffcf', transparent: true, opacity: 0.55 })
+  new THREE.CylinderGeometry(0.085, 0.085, 1, 10, 1, true),
+  new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uT: vfxTime, uOp: { value: 0.7 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform float uT, uOp; varying vec2 vUv;
+      void main(){
+        float p1 = 0.5 + 0.5 * sin(vUv.y * 20.0 - uT * 10.0);
+        float p2 = 0.5 + 0.5 * sin(vUv.y * 20.0 + uT * 10.0);
+        vec3 c = mix(vec3(1.0, 0.82, 0.30), vec3(0.32, 0.94, 1.0), vUv.y);
+        c += vec3(0.45, 1.0, 0.85) * (p1 * p2);
+        gl_FragColor = vec4(c * uOp, 1.0);
+      }`,
+  })
 );
 synergyBeam.visible = false;
 scene.add(synergyBeam);
 
-const waveGeo = new THREE.TorusGeometry(1.0, 0.09, 8, 24);
+const waveGeo = new THREE.RingGeometry(0.58, 1.02, 36, 2);
+function makeTidalWaveMat() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uT: vfxTime, uOp: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vP; void main(){ vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform float uT, uOp; varying vec2 vUv; varying vec3 vP;
+      void main(){
+        float r = length(vP.xy);
+        float ang = atan(vP.y, vP.x);
+        float crest = smoothstep(0.58, 0.94, r) * smoothstep(1.03, 0.95, r);
+        float ripple = 0.5 + 0.5 * sin(r * 28.0 - uT * 18.0 + sin(ang * 6.0 + uT * 5.0) * 0.8);
+        vec3 col = mix(vec3(0.22, 0.82, 1.0), vec3(0.95, 1.0, 1.0), crest * 0.8 + ripple * 0.35);
+        gl_FragColor = vec4(col * (crest * 1.9 + ripple * 0.45) * uOp, 1.0);
+      }`,
+  });
+}
 const wavePool = Array.from({ length: 4 }, () => {
-  const m = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color('#9ff4ff').multiplyScalar(2), transparent: true, opacity: 0.85, toneMapped: false }));
-  m.rotation.x = Math.PI / 2; m.visible = false; scene.add(m); return m;
+  const m = new THREE.Mesh(waveGeo, makeTidalWaveMat());
+  m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m;
 });
 
 const trailGeo = new THREE.SphereGeometry(0.24, 8, 6);
@@ -309,7 +418,14 @@ function loadRiggedHero(idx, file) {
     const actions = {};
     for (const clip of gltf.animations || []) actions[clip.name] = mixer.clipAction(clip);
     if (actions.Idle) actions.Idle.play();
-    heroRigs[idx] = { root, mixer, actions, cur: 'Idle', orbMat: root.userData.orbMat };
+    heroRigs[idx] = {
+      root, mixer, actions, cur: 'Idle',
+      orbMat: root.userData.orbMat,
+      eyesBone: root.getObjectByName('Eyes') || null,
+      mouthBone: root.getObjectByName('Mouth') || null,
+      blinkWait: 1.8 + idx * 1.1,
+      blinkDur: 0,
+    };
   });
 }
 loadRiggedHero(0, 'lumen-rigged.glb');
@@ -646,7 +762,16 @@ const controls = !embedded ? installControls((m) => {
 }, { onSwap: doSwap, onVariant: cycleVariant }) : null;
 
 let victoryShown = false;
+function refreshChapterBadges() {
+  for (const btn of document.querySelectorAll('[data-ch]')) {
+    const ch = Number(btn.dataset.ch);
+    const base = btn.dataset.baseLabel || btn.textContent.replace(/ ✓$/, '');
+    btn.dataset.baseLabel = base;
+    btn.textContent = saveData.cleared.includes(ch) ? `${base} ✓` : base;
+  }
+}
 if (!embedded) {
+  refreshChapterBadges();
   for (const btn of document.querySelectorAll('[data-ch]')) {
     btn.classList.toggle('on', Number(btn.dataset.ch) === selectedChapter);
     btn.onclick = () => {
@@ -723,6 +848,7 @@ const stepTimers = [0.06, 0.19];
 let hitStop = 0;
 let lastCutawayAt = -9999;
 const cutaway = { x: 0, y: 0, z: 0, ttl: 0, max: 1.35 };
+const introFly = { x: 0, y: 0, z: 0, ttl: 0, max: 2.2 };
 const prevPuzzle = { plats: new Map(), walls: [], lockLit: false, goalOpen: false, seeded: false };
 
 function seedPuzzleState(level) {
@@ -735,6 +861,12 @@ function seedPuzzleState(level) {
   prevPuzzle.goalOpen = !!level.goal?.unlocked;
   prevPuzzle.seeded = true;
   cutaway.ttl = 0;
+  // Start a 2.2s cinematic chapter establishing fly-in from the landmark/boss toward the heroes!
+  const landmark = level.boss || level.mirrorRig?.lock || level.goal;
+  if (landmark) {
+    introFly.x = landmark.x; introFly.y = (landmark.y || 1.5) + 1.8; introFly.z = landmark.z;
+    introFly.ttl = 2.2; introFly.max = 2.2;
+  }
 }
 
 function triggerCutaway(x, y, z, now, dur = 1.35) {
@@ -748,6 +880,7 @@ function triggerImpact(shakeAmt = 0.22, bloomAmt = 0.38, freezeSec = 0.046) {
   shake = Math.max(shake, shakeAmt);
   hitStop = Math.max(hitStop, freezeSec);
   look.pulseBloom?.(bloomAmt);
+  rumbleGamepads(Math.round(freezeSec * 1600), Math.min(0.85, shakeAmt * 1.6), 0.35);
   try { navigator.vibrate?.(20); } catch {}
 }
 
@@ -787,6 +920,14 @@ function tick(now) {
   const animDt = inHitStop ? 0 : dt;
 
   if (!embedded && started && !inHitStop) {
+    // 2-Controller Local Couch Co-op: if a 2nd Bluetooth/USB Gamepad is active, let it drive Tide directly!
+    try {
+      const gp2 = navigator.getGamepads ? sampleGamepad(navigator.getGamepads()?.[1]) : null;
+      if (gp2 && adventure.players[1]) {
+        if (gp2.active) adventure.players[1].bot = false;
+        if (!adventure.players[1].bot) setInput(adventure, adventure.players[1].id, gp2);
+      }
+    } catch {}
     acc += dt;
     let n = 0;
     while (acc >= 1 / 60 && n++ < 6) { step(adventure, 1 / 60); acc -= 1 / 60; }
@@ -795,11 +936,17 @@ function tick(now) {
     controls.update(state, { id: activePlayer.id, isHost: false });
     if (state.phase === 'victory' && !victoryShown) {
       victoryShown = true;
+      for (const ch of [1, 2, 3]) { if (!saveData.cleared.includes(ch)) saveData.cleared.push(ch); }
+      const tSec = Math.round(state.time || 0);
+      if (!saveData.bestTime || (tSec > 0 && tSec < saveData.bestTime)) saveData.bestTime = tSec;
+      if (!crownEnabled) { crownEnabled = true; saveData.crown = true; syncCrownUi(); }
+      persistSave();
+      refreshChapterBadges();
       const h = $('help');
       if (h) {
-        h.querySelector('strong').textContent = 'Starlight Beacon Restored!';
+        h.querySelector('strong').textContent = 'Starlight Beacon Restored! 👑';
         const combos = state.players.reduce((s, p) => s + (p.stats?.combos || 0), 0);
-        h.querySelector('span').innerHTML = `You calmed <b>Tempest-9</b> in <b>${Math.round(state.time || 0)}s</b> with <b>${combos}</b> co-op combos! Play again or pick a chapter:`;
+        h.querySelector('span').innerHTML = `You calmed <b>Tempest-9</b> in <b>${tSec}s</b> with <b>${combos}</b> co-op combos &amp; unlocked the <b>Starlight Crown</b>!`;
         $('begin').textContent = 'Play Again';
         h.style.display = 'flex';
       }
@@ -808,12 +955,20 @@ function tick(now) {
 
   const curVar = 'coastal';
   if (state.level && (builtChapter !== state.chapter || builtVariant !== curVar)) {
+    if (builtChapter > 0 && state.chapter > builtChapter && !saveData.cleared.includes(builtChapter)) {
+      saveData.cleared.push(builtChapter);
+      persistSave();
+      refreshChapterBadges();
+    }
     rebuildLevel(state.level, state.chapter, curVar);
     seedPuzzleState(state.level);
     audio.preloadChapter(state.chapter);
   }
 
+  vfxTime.value = now / 1000;
   backdrop.update(now / 1000);
+  audio.setSynergy?.(!!state.synergy);
+  const vState = audio.getVoiceState ? audio.getVoiceState() : { speaker: null, mouth: 0 };
 
   // Sync HUD (cached)
   const chTitle = state.chapterTitle || 'Lumen & Tide';
@@ -845,7 +1000,11 @@ function tick(now) {
     }
   }
   const allMotes = state.level?.motes || [];
-  const moteTxt = `${allMotes.filter((m) => m.taken).length} / ${allMotes.length}`;
+  const takenMotes = allMotes.filter((m) => m.taken).length;
+  if (takenMotes >= 3 && !saveData.crown) {
+    saveData.crown = true; crownEnabled = true; persistSave(); syncCrownUi();
+  }
+  const moteTxt = `${takenMotes} / ${allMotes.length}`;
   if ($('moteCount') && hudCache.motes !== moteTxt) { hudCache.motes = moteTxt; $('moteCount').querySelector('b').textContent = moteTxt; }
   if (obj && state.phase !== 'victory') {
     objBeacon.visible = true;
@@ -1094,7 +1253,8 @@ function tick(now) {
         fadeRigAnim(bossRig, bClip, 0.15);
         bossRig.mixer.update(animDt);
         if (bossRig.coreMat) {
-          bossRig.coreMat.emissiveIntensity = b.state === 'jammed' ? 5.2 + Math.sin(now * 0.02) * 1.4 : 3.4 + Math.sin(now * 0.01) * 0.5;
+          const talkBoost = vState.speaker === 'boss' ? vState.mouth * 3.2 : 0;
+          bossRig.coreMat.emissiveIntensity = (b.state === 'jammed' ? 5.2 + Math.sin(now * 0.02) * 1.4 : 3.4 + Math.sin(now * 0.01) * 0.5) + talkBoost;
         }
       } else {
         bossModel.userData.gear.rotation.z = now * 0.002;
@@ -1185,6 +1345,23 @@ function tick(now) {
       if (act) act.timeScale = clip === 'Run' ? clamp(spd / 5.2, 0.82, 1.48) : 1.0;
       rig.mixer.update(animDt);
       if (rig.orbMat) rig.orbMat.emissiveIntensity = p.powerAnim > 0 ? 6.0 : 2.6 + Math.sin(now * 0.006) * 0.5;
+      // Natural eyelid blinking & dazed eye-squeeze
+      if (rig.eyesBone) {
+        rig.blinkWait -= dt;
+        if (rig.blinkWait <= 0) {
+          rig.blinkDur = 0.13;
+          rig.blinkWait = 2.4 + Math.random() * 2.4;
+        }
+        if (rig.blinkDur > 0) rig.blinkDur = Math.max(0, rig.blinkDur - dt);
+        const shut = (p.stun || 0) > 0 || rig.blinkDur > 0;
+        rig.eyesBone.scale.set(1, shut ? 0.10 : 1, 1);
+      }
+      // Real-time syllable lip-sync driven by neural human voice acting waveform!
+      if (rig.mouthBone) {
+        const who = i === 0 ? 'lumen' : 'tide';
+        const mOpen = vState.speaker === who ? vState.mouth : (p.powerAnim > 0.05 ? 0.45 : 0);
+        rig.mouthBone.scale.set(1 + mOpen * 0.35, 0.55 + mOpen * 2.3, 1);
+      }
     } else {
       const hu = heroes[i].userData;
       const idle = p.grounded && spd < 0.4 ? Math.sin(now * 0.004 + i * 1.7) : 0;
@@ -1218,6 +1395,10 @@ function tick(now) {
     }
     dazed[i].visible = (p.stun || 0) > 0;
     if (dazed[i].visible) { dazed[i].rotation.y = now * 0.008; dazed[i].position.y = 2.55 + Math.sin(now * 0.01) * 0.08; g.rotation.z = Math.sin(now * 0.012) * 0.12; } else g.rotation.z = 0;
+    if (crownHalos[i].visible) {
+      crownHalos[i].rotation.y = now * 0.0024 * (i === 0 ? 1 : -1);
+      crownHalos[i].position.y = 2.34 + Math.sin(now * 0.004 + i) * 0.05;
+    }
     if (i === 0) {
       lanternDisc.visible = !!p.lantern;
       if (p.lantern) {
@@ -1238,7 +1419,7 @@ function tick(now) {
     synergyBeam.position.addVectors(_v0, _v1).multiplyScalar(0.5);
     synergyBeam.scale.set(1, len, 1);
     synergyBeam.quaternion.setFromUnitVectors(_up, _dir.normalize());
-    synergyBeam.material.opacity = 0.38 + Math.sin(now * 0.01) * 0.16;
+    synergyBeam.material.uniforms.uOp.value = 0.55 + Math.sin(now * 0.01) * 0.18;
   } else {
     synergyBeam.visible = false;
   }
@@ -1260,7 +1441,7 @@ function tick(now) {
       bm.position.addVectors(_v0, _v1).multiplyScalar(0.5);
       bm.scale.set(1, len, 1);
       bm.quaternion.setFromUnitVectors(_up, _dir.normalize());
-      bm.material.opacity = Math.min(0.95, (b.ttl / 0.42) * 0.95);
+      bm.material.uniforms.uOp.value = Math.min(1.0, (b.ttl / 0.42) * 1.15);
     }
   }
   const waves = state.waves || [];
@@ -1270,7 +1451,7 @@ function tick(now) {
     if (w) {
       wv.position.set(w.x, w.y, w.z);
       wv.scale.setScalar(Math.max(0.3, w.r));
-      wv.material.opacity = Math.min(0.85, (w.ttl / 0.42) * 0.85);
+      wv.material.uniforms.uOp.value = Math.min(1.0, (w.ttl / 0.42) * 1.1);
     }
   }
   const trails = state.trails || [];
@@ -1350,9 +1531,20 @@ function tick(now) {
       _wantLook.z += (boss.z - _wantLook.z) * 0.24;
     }
 
-    // 1.3s smooth puzzle-reveal cutaway pan & subtle FOV focus
+    // Cinematic chapter intro establishing fly-in (cancels early if player starts moving!)
     let wantFov = 40;
-    if (cutaway.ttl > 0) {
+    if (introFly.ttl > 0) {
+      const playerMoved = Math.hypot(p0.vx, p0.vz) > 1.2 || !p0.grounded;
+      introFly.ttl = playerMoved ? Math.max(0, introFly.ttl - dt * 3.5) : Math.max(0, introFly.ttl - dt);
+      const u = clamp(introFly.ttl / introFly.max, 0, 1);
+      const ease = u * u * (3 - 2 * u) * 0.62;
+      _wantLook.x += (introFly.x - _wantLook.x) * ease;
+      _wantLook.y += (introFly.y - _wantLook.y) * ease;
+      _wantLook.z += (introFly.z - _wantLook.z) * ease;
+      _wantPos.x += (introFly.x - mx) * (ease * 0.42);
+      _wantPos.y += 3.2 * ease;
+      wantFov = 40 - ease * 3.0;
+    } else if (cutaway.ttl > 0) {
       cutaway.ttl = Math.max(0, cutaway.ttl - dt);
       const env = Math.sin(clamp(cutaway.ttl / cutaway.max, 0, 1) * Math.PI);
       const w = env * 0.56;

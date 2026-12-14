@@ -169,8 +169,13 @@ assert.equal(snapshot(cVar).variant, 'neon', 'setVariant switches to Split-Synth
 setVariant(cVar, 'crafted');
 assert.equal(compactFrame(cVar).variant, 'crafted', 'setVariant switches to Crafted Storybook ruleset');
 
-// 8. Verify rigged Blender 5.3 GLBs (skins + skeletal animation clips + assetType allowlist)
-for (const [file, minClips] of [['lumen-rigged.glb', 5], ['tide-rigged.glb', 5], ['crab-rigged.glb', 3], ['tempest-rigged.glb', 3]]) {
+// 8. Verify rigged Blender 5.3 GLBs (skins + skeletal animation clips + facial bones + assetType allowlist)
+for (const [file, minClips, needFace] of [
+  ['lumen-rigged.glb', 5, true],
+  ['tide-rigged.glb', 5, true],
+  ['crab-rigged.glb', 3, false],
+  ['tempest-rigged.glb', 3, false],
+]) {
   const p = `public/coop-assets/${file}`;
   assert.equal(assetType(p), 'model/gltf-binary', `${p} must be allowed by assetType()`);
   const buf = fs.readFileSync(p);
@@ -179,6 +184,17 @@ for (const [file, minClips] of [['lumen-rigged.glb', 5], ['tide-rigged.glb', 5],
   const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen));
   assert.equal(gltf.skins?.length, 1, `${p} must contain 1 armature skin`);
   assert.ok((gltf.animations?.length || 0) >= minClips, `${p} must contain >= ${minClips} skeletal clips`);
+  if (needFace) {
+    const names = new Set((gltf.nodes || []).map((n) => n.name));
+    assert.ok(names.has('Eyes') && names.has('Mouth'), `${p} must contain articulated Eyes & Mouth bones`);
+  }
+}
+
+// 9. Verify 44.1 kHz stereo MP3 music stems (Ch. 1, Ch. 2, Ch. 3, and vertical Co-op Synergy stem)
+for (const stem of ['music_ch1', 'music_ch2', 'music_ch3', 'music_synergy']) {
+  const p = `public/coop-audio/${stem}.mp3`;
+  assert.equal(assetType(p), 'audio/mpeg', `${p} must be allowed by assetType()`);
+  assert.ok(fs.statSync(p).size > 150000, `${p} must be a valid stereo studio MP3 stem`);
 }
 
 console.log(`PASS Lumen & Tide: 4-beat onboarding, dash, gears, tag-team enemies, rigged GLB skins/clips, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B)`);

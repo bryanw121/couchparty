@@ -209,7 +209,7 @@ export function stylizeRiggedGlb(root, { shellColor = null, addOutline = true } 
       o.material = new THREE.MeshStandardMaterial({ color: '#ffd25a', roughness: 0.28, metalness: 0.55, emissive: '#5fe6ff', emissiveIntensity: 0.45 });
     } else if (mName.includes('Brass')) {
       o.material = brassStd('#e2b04a', 0.30, 0.65);
-    } else if (mName.includes('Eye') || mName === 'Cheek') {
+    } else if (mName.includes('Eye') || mName === 'Cheek' || mName === 'MouthMat') {
       const col = old?.color ? '#' + old.color.getHexString() : '#ffffff';
       o.material = new THREE.MeshBasicMaterial({ color: col });
     } else if (mName === 'CrabShellMat' && shellColor) {

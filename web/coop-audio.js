@@ -13,7 +13,10 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
 
   const voiceCache = new Map(); // id -> AudioBuffer
   const voicePending = new Map(); // id -> Promise<AudioBuffer | null>
-  let activeVoice = null; // { src, gain }
+  let activeVoice = null; // { src, gain, speaker }
+  let voiceAnalyser = null, voicePcm = null;
+  let activeStem = null; // { id, src, gain }
+  let synergyStem = null, synergyWanted = false;
   // Voice director: lines never talk over each other. A busy voice makes new lines wait (only the most
   // important waiting line is kept, and it is dropped if it waited too long); intros/clears/victory and
   // the boss may cut in; the same line is not repeated within a few seconds.
@@ -165,6 +168,10 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
 
       voiceBus = ctx.createGain();
       voiceBus.gain.value = 1.15;
+      voiceAnalyser = ctx.createAnalyser();
+      voiceAnalyser.fftSize = 128;
+      voicePcm = new Uint8Array(voiceAnalyser.fftSize);
+      voiceBus.connect(voiceAnalyser);
       voiceBus.connect(compressor);
 
       ambientBus = ctx.createGain();
@@ -348,10 +355,65 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       }
     }
 
-    activeVoice = { src, gain: g };
+    activeVoice = { src, gain: g, speaker };
     src.onended = () => { if (activeVoice?.src === src) activeVoice = null; };
     duckMusic(buf.duration);
     src.start(t);
+  }
+
+  // FMOD-style seamless MP3 stem cross-fader + vertical Co-op Synergy stem!
+  const MODE_STEM = { explore: 'music_ch1', mystic: 'music_ch2', boss: 'music_ch3', victory: null };
+  function stopStemNode(st, fade = 0.65) {
+    if (!st || !ctx) return;
+    try {
+      const t = ctx.currentTime;
+      st.gain.gain.cancelScheduledValues(t);
+      st.gain.gain.setValueAtTime(Math.max(0.0001, st.gain.gain.value), t);
+      st.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
+      st.src.stop(t + fade + 0.05);
+    } catch {}
+  }
+
+  function syncStem() {
+    if (!enabled || !ctx || !voiceUrl || document.hidden) return;
+    const wantId = MODE_STEM[mode] || null;
+    if (!wantId) {
+      if (activeStem) { stopStemNode(activeStem, 0.45); activeStem = null; }
+      return;
+    }
+    if (activeStem?.id === wantId) return;
+    const startBuf = (buf) => {
+      if (!buf || !enabled || !ctx || MODE_STEM[mode] !== wantId || activeStem?.id === wantId) return;
+      if (activeStem) stopStemNode(activeStem, 0.7);
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.92, t + 0.75);
+      src.connect(g).connect(musicBus);
+      src.start(t);
+      activeStem = { id: wantId, src, gain: g };
+    };
+    const cached = voiceCache.get(wantId);
+    if (cached) startBuf(cached);
+    else loadVoiceBuffer(wantId).then(startBuf);
+
+    // Ensure vertical Co-op Synergy celesta/harp layer is ready
+    if (!synergyStem && !voicePending.has('music_synergy')) {
+      loadVoiceBuffer('music_synergy').then((buf) => {
+        if (!buf || !ctx || synergyStem) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const g = ctx.createGain();
+        g.gain.value = synergyWanted && mode !== 'boss' && mode !== 'victory' ? 0.36 : 0.0001;
+        src.connect(g).connect(musicBus);
+        src.start();
+        synergyStem = { src, gain: g };
+      });
+    }
   }
 
   // Studio acoustic instrument voices (scheduled with sample-accurate lookahead `delay`)
@@ -402,6 +464,8 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
   function scheduleStep(idx, when) {
     const d = Math.max(0, when - ctx.currentTime);
     if (idx % 32 === 14) ambientFlourish(d);
+    // Once the recorded 44.1 kHz studio MP3 stem is playing, skip procedural synth notes!
+    if (activeStem && activeStem.id === MODE_STEM[mode]) return;
 
     if (mode === 'boss') {
       const mel = BOSS_MEL[idx % BOSS_MEL.length];
@@ -482,7 +546,8 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       if (!ensure()) return false;
       enabled = true;
       if (master) master.gain.setTargetAtTime(0.82, ctx.currentTime, 0.05);
-      preloadVoices(['ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch']);
+      preloadVoices(['music_ch1', 'music_synergy', 'ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch']);
+      syncStem();
       scheduleMusic();
       return true;
     },
@@ -490,9 +555,11 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
       enabled = !!v;
       if (!enabled) {
         if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+        if (activeStem) { stopStemNode(activeStem, 0.15); activeStem = null; }
         if (master && ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
       } else if (ensure()) {
         if (master) master.gain.setTargetAtTime(0.82, ctx.currentTime, 0.05);
+        syncStem();
         scheduleMusic();
       }
     },
@@ -500,13 +567,39 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
     setMode(next) {
       if (mode === next) return;
       mode = next;
-      if (next === 'boss') preloadVoices(['ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory']);
-      if (enabled) scheduleMusic();
+      if (next === 'boss') preloadVoices(['music_ch3', 'ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory']);
+      else if (next === 'mystic') preloadVoices(['music_ch2']);
+      if (synergyStem && ctx) {
+        const on = synergyWanted && mode !== 'boss' && mode !== 'victory';
+        synergyStem.gain.gain.setTargetAtTime(on ? 0.36 : 0.0001, ctx.currentTime, 0.35);
+      }
+      if (enabled) { syncStem(); scheduleMusic(); }
+    },
+    setSynergy(on) {
+      const next = !!on;
+      if (synergyWanted === next) return;
+      synergyWanted = next;
+      if (synergyStem && ctx) {
+        const audible = next && mode !== 'boss' && mode !== 'victory';
+        synergyStem.gain.gain.setTargetAtTime(audible ? 0.36 : 0.0001, ctx.currentTime, 0.35);
+      }
+    },
+    getVoiceState() {
+      if (!enabled || !activeVoice || !voiceAnalyser || !voicePcm) return { speaker: null, mouth: 0 };
+      voiceAnalyser.getByteTimeDomainData(voicePcm);
+      let sum = 0;
+      for (let i = 0; i < voicePcm.length; i++) {
+        const v = (voicePcm[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / voicePcm.length);
+      return { speaker: activeVoice.speaker || 'lumen', mouth: Math.min(1, rms * 5.2) };
     },
     preloadChapter(ch) {
-      if (ch === 1) preloadVoices(['ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch', 'ch1_walkway', 'ch1_lock_charged', 'ch1_gate_open']);
-      else if (ch === 2) preloadVoices(['ch2_intro', 'ch2_prism', 'ch2_ice', 'ch2_clear']);
-      else if (ch === 3) preloadVoices(['ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory']);
+      if (ch === 1) preloadVoices(['music_ch1', 'music_synergy', 'ch1_intro', 'ch1_bridge', 'ch1_salt', 'ch1_launch', 'ch1_walkway', 'ch1_lock_charged', 'ch1_gate_open']);
+      else if (ch === 2) preloadVoices(['music_ch2', 'ch2_intro', 'ch2_prism', 'ch2_ice', 'ch2_clear']);
+      else if (ch === 3) preloadVoices(['music_ch3', 'ch3_intro', 'ch3_blind', 'ch3_hit1', 'ch3_hit2', 'ch3_victory']);
+      if (enabled) syncStem();
     },
     speak(voiceId, speaker = 'lumen') {
       if (!enabled || !ctx) return;

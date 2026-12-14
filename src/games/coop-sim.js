@@ -1031,13 +1031,16 @@ export function step(s, dt = 1 / 60) {
     // Snappy Air-Dash / Wave-Surf (dedicated dash key OR pressing ALT while moving/airborne!)
     const wantDash = !p.lantern && ((inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded)));
     if (wantDash && p.dashCd <= 0) {
-      p.dashCd = 0.52;
+      p.dashCd = s.synergy ? 0.38 : 0.52;
       p.dashTimer = 0.17;
       p.dashAnim = 0.26;
       p.dashDx = Math.cos(p.facing);
       p.dashDz = Math.sin(p.facing);
       p.vy = Math.max(p.vy, 1.5);
       s.fx.dash++;
+      if (s.synergy) {
+        s.sparks.push({ x: p.x, y: p.y + 0.5, z: p.z, color: '#68ffcf', ttl: 0.45 });
+      }
       // Neon magnetic partner slingshot boost!
       if (s.variant === 'neon' && s.synergy) {
         p.vy = 7.5;

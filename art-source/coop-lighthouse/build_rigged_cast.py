@@ -115,15 +115,18 @@ def torus_bm(major_r, minor_r, cx, cy, cz, rot_euler=(0, 0, 0), maj_seg=20, min_
 
 def add_eyes_and_cheeks(parts, head_z, fwd_y, spread_x, cheek_hex, scale=1.0):
     # Blender coords: +Z is up, -Y is forward (glTF +Z forward!)
+    # Eyes -> "Eyes" bone (for natural blinking!), Mouth -> "Mouth" bone (for voice lip-sync!)
     m_white = make_mat("EyeWhite", "#ffffff", rough=0.2, emit_hex="#ffffff", emit_str=0.35)
     m_pupil = make_mat("EyePupil", "#1d1530", rough=0.15)
     m_cheek = make_mat("Cheek", cheek_hex, rough=0.6, emit_hex=cheek_hex, emit_str=0.2)
+    m_mouth = make_mat("MouthMat", "#5e2038", rough=0.5)
     for s in (-1, 1):
         ex = s * spread_x
-        add_part(parts, sphere_bm(0.095 * scale, 0.055 * scale, 0.125 * scale, ex, fwd_y, head_z + 0.03 * scale, 14, 10), m_white, "Head", f"EyeW_{s}")
-        add_part(parts, sphere_bm(0.062 * scale, 0.042 * scale, 0.085 * scale, ex, fwd_y - 0.032 * scale, head_z + 0.02 * scale, 12, 8), m_pupil, "Head", f"EyeP_{s}")
-        add_part(parts, sphere_bm(0.024 * scale, 0.02 * scale, 0.026 * scale, ex + 0.024 * scale, fwd_y - 0.06 * scale, head_z + 0.065 * scale, 8, 6), m_white, "Head", f"EyeH_{s}")
+        add_part(parts, sphere_bm(0.095 * scale, 0.055 * scale, 0.125 * scale, ex, fwd_y, head_z + 0.03 * scale, 14, 10), m_white, "Eyes", f"EyeW_{s}")
+        add_part(parts, sphere_bm(0.062 * scale, 0.042 * scale, 0.085 * scale, ex, fwd_y - 0.032 * scale, head_z + 0.02 * scale, 12, 8), m_pupil, "Eyes", f"EyeP_{s}")
+        add_part(parts, sphere_bm(0.024 * scale, 0.02 * scale, 0.026 * scale, ex + 0.024 * scale, fwd_y - 0.06 * scale, head_z + 0.065 * scale, 8, 6), m_white, "Eyes", f"EyeH_{s}")
         add_part(parts, sphere_bm(0.065 * scale, 0.025 * scale, 0.048 * scale, s * (spread_x + 0.11 * scale), fwd_y + 0.02 * scale, head_z - 0.10 * scale, 10, 8), m_cheek, "Head", f"Cheek_{s}")
+    add_part(parts, sphere_bm(0.058 * scale, 0.030 * scale, 0.034 * scale, 0, fwd_y + 0.012 * scale, head_z - 0.115 * scale, 12, 8), m_mouth, "Mouth", "MouthMesh")
 
 
 def bind_parts_to_armature(parts, arm_obj, joined_name):
@@ -210,6 +213,8 @@ def build_lumen():
     b_root = eb.new("Root"); b_root.head = (0, 0, 0); b_root.tail = (0, 0, 0.25)
     b_hips = eb.new("Hips"); b_hips.head = (0, 0, 0.22); b_hips.tail = (0, 0, 0.85); b_hips.parent = b_root
     b_head = eb.new("Head"); b_head.head = (0, 0, 0.90); b_head.tail = (0, 0, 1.55); b_head.parent = b_hips
+    b_eyes = eb.new("Eyes"); b_eyes.head = (0, -0.38, 1.25); b_eyes.tail = (0, -0.38, 1.38); b_eyes.parent = b_head
+    b_mouth = eb.new("Mouth"); b_mouth.head = (0, -0.368, 1.105); b_mouth.tail = (0, -0.368, 1.205); b_mouth.parent = b_head
     b_crown = eb.new("Crown"); b_crown.head = (0, 0, 1.55); b_crown.tail = (0, 0, 1.85); b_crown.parent = b_head
     b_scarf = eb.new("Scarf"); b_scarf.head = (0.12, 0.26, 0.86); b_scarf.tail = (0.22, 0.56, 0.52); b_scarf.parent = b_hips
     b_arml = eb.new("ArmL"); b_arml.head = (-0.34, 0, 0.74); b_arml.tail = (-0.56, -0.05, 0.45); b_arml.parent = b_hips
@@ -341,6 +346,8 @@ def build_tide():
     b_root = eb.new("Root"); b_root.head = (0, 0, 0); b_root.tail = (0, 0, 0.25)
     b_hips = eb.new("Hips"); b_hips.head = (0, 0, 0.18); b_hips.tail = (0, 0, 0.88); b_hips.parent = b_root
     b_head = eb.new("Head"); b_head.head = (0, 0, 0.92); b_head.tail = (0, 0, 1.55); b_head.parent = b_hips
+    b_eyes = eb.new("Eyes"); b_eyes.head = (0, -0.35, 1.209); b_eyes.tail = (0, -0.35, 1.339); b_eyes.parent = b_head
+    b_mouth = eb.new("Mouth"); b_mouth.head = (0, -0.338, 1.070); b_mouth.tail = (0, -0.338, 1.170); b_mouth.parent = b_head
     b_curl = eb.new("Curl"); b_curl.head = (0, 0.08, 1.58); b_curl.tail = (0, 0.18, 1.92); b_curl.parent = b_head
     b_arml = eb.new("ArmL"); b_arml.head = (-0.34, 0, 0.72); b_arml.tail = (-0.60, -0.16, 0.46); b_arml.parent = b_hips
     b_armr = eb.new("ArmR"); b_armr.head = (0.34, 0, 0.72); b_armr.tail = (0.56, -0.06, 0.46); b_armr.parent = b_hips
