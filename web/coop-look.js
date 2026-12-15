@@ -1126,3 +1126,160 @@ export function buildBigStrike() {
   g.visible = false;
   return g;
 }
+
+// ---------- Maelstrom Wave-Rider Co-op Set-Piece 3D Props ----------
+
+// Curling Turquoise Tidal Wave-Sled ridden together by Tide (bow) & Lumie (stern turret)
+export function buildWaveSled() {
+  const g = new THREE.Group();
+  const bodyMat = rimToon('#1fb4dc');
+  const deepMat = rimToon('#147ea6');
+  const foamMat = new THREE.MeshBasicMaterial({ color: '#effdff' });
+
+  // Broad sculpted wave swell base
+  const swell = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.05, 0.42, 24), deepMat);
+  swell.scale.set(1.38, 1, 0.92);
+  swell.position.set(-0.15, 0.14, 0);
+  g.add(swell);
+
+  // Sweeping curling wave crest deck
+  const deck = new THREE.Mesh(new THREE.SphereGeometry(1.45, 24, 16), bodyMat);
+  deck.scale.set(1.55, 0.34, 0.98);
+  deck.position.set(0.05, 0.30, 0);
+  g.add(deck);
+
+  // Sculpted barrel curl lip rising behind Lumie at the stern!
+  const curl = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.24, 10, 22, Math.PI * 0.85), bodyMat);
+  curl.rotation.set(0, 0, Math.PI * 0.58);
+  curl.scale.set(1, 1, 1.35);
+  curl.position.set(-0.95, 0.55, 0);
+  g.add(curl);
+
+  // Crisp sea-foam bow curl & twin trailing V-wake ribbons
+  const bowFoam = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.13, 8, 22, Math.PI * 1.05), foamMat);
+  bowFoam.rotation.set(Math.PI / 2, 0, -Math.PI / 2);
+  bowFoam.scale.set(1.05, 1.45, 1);
+  bowFoam.position.set(0.55, 0.22, 0);
+  g.add(bowFoam);
+
+  const wakeFinL = new THREE.Mesh(new THREE.ConeGeometry(0.24, 2.6, 8), foamMat);
+  wakeFinL.rotation.set(0, 0.26, Math.PI / 2);
+  wakeFinL.position.set(-1.65, 0.12, -1.05);
+  const wakeFinR = wakeFinL.clone();
+  wakeFinR.rotation.set(0, -0.26, Math.PI / 2);
+  wakeFinR.position.set(-1.65, 0.12, 1.05);
+  g.add(wakeFinL, wakeFinR);
+
+  // Lumie's 360-degree Golden Sun-Sight Aiming Laser & Reticle!
+  const aimPivot = new THREE.Group();
+  aimPivot.position.set(-0.86, 0.62, -0.34);
+  const sightMat = new THREE.MeshBasicMaterial({ color: '#ffd84d', transparent: true, opacity: 0.52, depthWrite: false });
+  const ray = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.035, 0.08), sightMat);
+  ray.position.set(4.5, 0, 0);
+  const reticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 24),
+    new THREE.MeshBasicMaterial({ color: '#ffe875', transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false })
+  );
+  reticle.rotation.x = -Math.PI / 2;
+  reticle.position.set(8.8, -0.35, 0);
+  aimPivot.add(ray, reticle);
+  g.add(aimPivot);
+
+  // Bell Boost aura ring
+  const boostRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.8, 2.25, 28),
+    new THREE.MeshBasicMaterial({ color: '#7ef6ff', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })
+  );
+  boostRing.rotation.x = -Math.PI / 2;
+  boostRing.position.y = 0.08;
+  boostRing.visible = false;
+  g.add(boostRing);
+
+  g.userData = { aimPivot, reticle, boostRing, bowFoam, wakeFinL, wakeFinR };
+  g.visible = false;
+  return g;
+}
+
+// Jagged Basalt Storm-Reef Spire OR Grand Stone & Brass Solar Sea-Archway!
+export function buildWaveObstacle(obs) {
+  const g = new THREE.Group();
+  g.position.set(obs.x, 0, obs.z);
+  if (obs.kind === 'reef') {
+    const rockMat = stoneStd('#46425a', 0.85);
+    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.05, 7), rockMat);
+    s1.position.set(0, 0.55, 0); s1.rotation.z = -0.14;
+    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.45, 6), rockMat);
+    s2.position.set(0.55, 0.35, 0.42); s2.rotation.set(0.2, 0.4, 0.18);
+    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.58, 1.30, 6), rockMat);
+    s3.position.set(-0.48, 0.28, -0.38); s3.rotation.z = 0.22;
+    const foam = new THREE.Mesh(
+      new THREE.RingGeometry(1.05, 1.52, 22),
+      new THREE.MeshBasicMaterial({ color: '#e6fcff', transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+    );
+    foam.rotation.x = -Math.PI / 2; foam.position.y = 0.04;
+    const mine = new THREE.Mesh(new THREE.OctahedronGeometry(0.30, 0), glow('#ff4da6', 2.6));
+    mine.position.set(0.08, 1.52, 0);
+    g.add(s1, s2, s3, foam, mine);
+    g.userData = { kind: 'reef', foam, mine };
+    return shadowed(g);
+  }
+
+  // Grand Stone & Brass Solar Sea-Archway spanning the Maelstrom Strait!
+  const stMat = stoneStd('#b8aba0', 0.82);
+  const brMat = brassStd('#e2b04a', 0.30, 0.65);
+  for (const s of [-1, 1]) {
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, 5.4, 10), stMat);
+    pil.position.set(0, 2.1, s * 4.9);
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.11, 8, 18), brMat);
+    trim.rotation.x = Math.PI / 2; trim.position.set(0, 4.3, s * 4.9);
+    g.add(pil, trim);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.65, 10.8), stMat);
+  lintel.position.set(0, 4.75, 0);
+  const gimbal = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.10, 8, 22), brMat);
+  gimbal.rotation.y = Math.PI / 2; gimbal.position.set(0, 4.1, 0);
+  const buoyMat = glow('#ffcf3a', 2.4);
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), buoyMat);
+  crystal.scale.y = 1.35; crystal.position.set(0, 4.1, 0);
+
+  // Crackling Storm-Lightning Barrier across the channel until Lumie BEAMs the Solar Buoy!
+  const barrier = new THREE.Mesh(
+    new THREE.PlaneGeometry(9.2, 3.8),
+    new THREE.MeshBasicMaterial({ color: '#ff4da6', transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false })
+  );
+  barrier.rotation.y = Math.PI / 2;
+  barrier.position.set(0, 1.9, 0);
+
+  g.add(lintel, gimbal, crystal, barrier);
+  g.userData = { kind: 'buoy', crystal, gimbal, buoyMat, barrier };
+  return shadowed(g);
+}
+
+// Swooping Aerial Clockwork Storm-Skimmer Interceptor Drone
+export function buildStormSkimmer() {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 12), std('#4b5c88', 0.36, { metalness: 0.48 }));
+  hull.scale.set(1.45, 0.72, 0.95);
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.065, 6, 18), brassStd('#e2b04a', 0.28, 0.65));
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.38, 0.92, 1);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.45, 8), brassStd('#e2b04a', 0.28, 0.65));
+  mast.position.y = 0.42;
+  const rotor = new THREE.Group();
+  rotor.position.y = 0.64;
+  const bladeMat = glow('#9ef4ff', 2.6);
+  for (let i = 0; i < 2; i++) {
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.035, 0.16), bladeMat);
+    bl.rotation.y = (i * Math.PI) / 2;
+    rotor.add(bl);
+  }
+  const eyeMat = glow('#ff4da6', 3.4);
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), eyeMat);
+    eye.position.set(-0.62, 0.04, s * 0.20);
+    g.add(eye);
+  }
+  g.add(hull, belt, mast, rotor);
+  g.userData = { rotor };
+  return shadowed(g);
+}

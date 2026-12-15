@@ -448,7 +448,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function renderCoopSetup(s){
     show('coopSetup');
     var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
-    var names={1:'Awakening at the Pier',2:'Crystal Spiral',3:'Storm Crown'};
+    var names={1:'Awakening at the Pier',2:'Crystal Spiral',3:'Storm Crown',4:'Maelstrom Wave-Run'};
     $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+ch+' · '+(names[ch]||'')+'</b></div><div><small>SPIRITS</small><b>Lumen &amp; Tide</b></div><div><small>POWERS</small><b>Sun-Beam &amp; Bell</b></div>';
     $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined · First 2 play · AI partner fills empty slot';
   }

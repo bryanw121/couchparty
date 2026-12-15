@@ -312,7 +312,7 @@ $('rebuyApprovals').onclick=e=>{const b=e.target.closest('[data-rebuy-action]');
 $('cashBtn').onclick = () => { if (confirm('Cash out and watch the rest of the game?')) send({ t: 'cashout' }); };
 const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys',rebuyLimit:'Rebuys per player',bots:'Computer players', laps: 'Laps', items: 'Items',points:'First to (win by 2)',chapter:'Starting chapter' };
 const pokerSetupMarkup=$('tableSetupIntro').innerHTML;
-const optText = (k, v) => k === 'chapter' ? 'Ch. ' + v : k === 'bots' ? v?String(v)+' bots':'No bots' : k==='rebuyLimit'?String(v):k === 'laps'||k==='points' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
+const optText = (k, v) => k === 'chapter' ? (v === 4 ? '🌊 Wave-Run' : 'Ch. ' + v) : k === 'bots' ? v?String(v)+' bots':'No bots' : k==='rebuyLimit'?String(v):k === 'laps'||k==='points' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
 const settingsLine = (g) => { const st = S.settings && S.settings[g.id]; return st ? Object.keys(g.options).map((k) => `${OPT_LABEL[k]} ${optText(k, st[k])}`).join(' · ') : ''; };
 
 

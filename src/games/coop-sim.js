@@ -47,6 +47,12 @@ export const CHAPTER_INFO = {
     speaker: 'boss',
     voiceId: 'ch3_intro',
   },
+  4: {
+    title: 'Wave-Run · The Maelstrom Crossing',
+    intro: "Hop aboard my Tidal Crest, Lumie! I'll carve the storm-swells — you beam any attackers off our wave!",
+    speaker: 'tide',
+    voiceId: 'ch1_gate_open',
+  },
 };
 
 function makeChapter(chapter) {
@@ -76,6 +82,8 @@ function makeChapter(chapter) {
         // Split Pier: two lanes split by a tall railing. North lane (z < 0) is Lumen's, south lane is Tide's.
         { id: 'laneDeck', x: 56.0, y: -0.5, z: 0, w: 17.5, h: 1.0, d: 7.6, kind: 'wood' },
         { id: 'exitDeck', x: 69.4, y: -0.5, z: 0, w: 9.3, h: 1.0, d: 7.6, kind: 'wood' },
+        // Lighthouse Island Landing Shore across the Maelstrom Wave-Run Strait!
+        { id: 'lighthouseShore', x: 185.5, y: -0.5, z: 0, w: 11.5, h: 1.0, d: 8.8, kind: 'stone' },
       ],
       pool: { x: 36.25, z: 0, w: 14.0, d: 7.6, y: -0.6 },
       liftTimer: 0,
@@ -127,6 +135,11 @@ function makeChapter(chapter) {
         { id: 'm2', x: -2.4, y: 1.1, z: 0, taken: false },
         { id: 'm3', x: 8.8, y: 3.8, z: -1.4, taken: false },
         { id: 'm4', x: 14.0, y: 1.3, z: 0, taken: false },
+        // Ocean Wave-Run slalom Star-Motes!
+        { id: 'mw1', x: 95.0, y: 1.1, z: -2.2, taken: false },
+        { id: 'mw2', x: 112.0, y: 1.1, z: 2.2, taken: false },
+        { id: 'mw3', x: 142.0, y: 1.1, z: -1.8, taken: false },
+        { id: 'mw4', x: 168.0, y: 1.2, z: 1.6, taken: false },
       ],
       enemies: [
         { id: 'crab1', x: 3.6, y: 0.0, z: 2.2, minX: 2.3, maxX: 5.0, vx: 1.65, facing: 0, state: 'patrol', timer: 0, shield: 'lumen' },
@@ -134,7 +147,35 @@ function makeChapter(chapter) {
       ],
       pegSockets: [],
       pegWall: null,
-      goal: { x: 71.0, y: 0.2, z: 0, r: 1.8, unlocked: false },
+      goal: { x: 187.5, y: 0.2, z: 0, r: 1.8, unlocked: false },
+      waveRun: {
+        active: false,
+        done: false,
+        startX: 76.2,
+        endX: 180.0,
+        x: 76.2,
+        y: 0.15,
+        z: 0.0,
+        vz: 0.0,
+        vy: 0.0,
+        boost: 0,
+        knock: 0,
+        hp: 100,
+        aimAngle: 0,
+        spawnTimer: 0.55,
+        nextId: 1,
+        kos: 0,
+        obstacles: [
+          { id: 'r1', kind: 'reef', x: 89.0, z: 0.2, r: 1.4, hit: false },
+          { id: 'r2', kind: 'reef', x: 104.0, z: -2.3, r: 1.4, hit: false },
+          { id: 'r3', kind: 'reef', x: 105.0, z: 2.3, r: 1.4, hit: false },
+          { id: 'r4', kind: 'reef', x: 120.0, z: 1.2, r: 1.45, hit: false },
+          { id: 'buoyGate', kind: 'buoy', x: 135.0, z: 0.0, r: 2.1, open: false },
+          { id: 'r5', kind: 'reef', x: 151.0, z: -1.6, r: 1.45, hit: false },
+          { id: 'r6', kind: 'reef', x: 165.0, z: 0.8, r: 1.45, hit: false },
+        ],
+        attackers: [],
+      },
       boss: null,
     };
   }
@@ -267,9 +308,27 @@ function makeChapter(chapter) {
 }
 
 export function createAdventure(humans = [], startChapter = 1, startVariant = 'coastal') {
-  const ch = [1, 2, 3].includes(Number(startChapter)) ? Number(startChapter) : 1;
+  const rawCh = Number(startChapter);
+  const directWave = rawCh === 4;
+  const ch = directWave ? 1 : ([1, 2, 3].includes(rawCh) ? rawCh : 1);
   const variant = VARIANTS[startVariant] ? startVariant : 'coastal';
   const level = makeChapter(ch);
+  if (directWave && level.waveRun) {
+    // Fast-forward Chapter 1 straight to the Maelstrom Wave-Rider Strait!
+    for (const cr of level.crystals) cr.charged = true;
+    for (const c of level.crates) c.broken = true;
+    for (const sw of level.switches) sw.triggered = true;
+    for (const l of level.latches) { l.pinned = true; l.locked = true; }
+    for (const w of level.walls) if (w.kind === 'gate' || w.breakBy) w.open = true;
+    for (const pl of level.platforms) if (pl.kind === 'light') pl.active = true;
+    level.goal.unlocked = true;
+    level.waveRun.active = true;
+    level.spawn = [
+      { x: level.waveRun.x - 0.85, y: level.waveRun.y + 0.44, z: -0.36 },
+      { x: level.waveRun.x + 0.72, y: level.waveRun.y + 0.36, z: 0.24 },
+    ];
+    level.checkpoint = { x: 70.5, y: 0.6, z: 0 };
+  }
   const players = [0, 1].map((i) => ({
     id: humans[i]?.id || (i === 0 ? 'bot-lumen' : 'bot-tide'),
     name: humans[i]?.name || (i === 0 ? 'Lumen' : 'Tide'),
@@ -279,14 +338,14 @@ export function createAdventure(humans = [], startChapter = 1, startVariant = 'c
     x: level.spawn[i].x, y: level.spawn[i].y, z: level.spawn[i].z,
     vx: 0, vy: 0, vz: 0,
     facing: 0,
-    grounded: false, coyote: 0, jumpBuf: 0, canDoubleJump: true,
+    grounded: directWave, coyote: 0, jumpBuf: 0, canDoubleJump: true,
     powerCd: 0, powerAnim: 0,
     dashCd: 0, dashTimer: 0, dashAnim: 0, dashDx: 1, dashDz: 0, recallHold: 0,
     stun: 0, bubble: 0, lantern: false, lanternHold: 0,
     input: cleanInput(), prev: cleanInput(), lastInput: -100,
     stats: { nails: 0, smashes: 0, combos: 0, falls: 0 },
   }));
-  const info = CHAPTER_INFO[ch];
+  const info = CHAPTER_INFO[directWave ? 4 : ch];
   return {
     kind: 'coop',
     variant,
@@ -391,6 +450,19 @@ export function currentObjective(s) {
     }
     const next = l.walls.find((w) => w.breakBy && !w.open);
     if (next) return { x: next.x, y: 2.2, z: next.z, who: next.breakBy === 'patch' ? 'tide' : 'lumen', action: next.breakBy === 'patch' ? 'WAVE' : 'BEAM', label: next.breakBy === 'patch' ? "TIDE: SMASH LUMEN'S ICE" : "LUMEN: BURN TIDE'S DARK DOOR" };
+    const wr = l.waveRun;
+    if (wr && !wr.done) {
+      if (!wr.active) return { x: 72.2, y: 1.5, z: 0, who: 'both', action: 'WAVE', label: 'BOTH: RIDE TIDE\'S WAVE ACROSS THE STRAIT!' };
+      const buoy = wr.obstacles.find((o) => o.kind === 'buoy' && !o.open);
+      if (buoy && buoy.x - wr.x < 24 && buoy.x - wr.x > -4) {
+        return { x: buoy.x, y: 4.1, z: 0, who: 'lumen', action: 'BEAM', label: 'LUMEN: BEAM THE SOLAR SEA-ARCH BUOY!' };
+      }
+      const stunnedAtt = wr.attackers.find((a) => a.stunned && Math.hypot(a.x - wr.x, a.z - wr.z) < 6.5);
+      if (stunnedAtt) return { x: stunnedAtt.x, y: stunnedAtt.y + 1.1, z: stunnedAtt.z, who: 'tide', action: 'WAVE', label: 'TIDE: RING WAVE TO WAKE-SLAM!' };
+      const threat = wr.attackers[0];
+      if (threat) return { x: threat.x, y: threat.y + 1.0, z: threat.z, who: 'lumen', action: 'BEAM', label: 'TIDE: STEER WAVE · LUMIE: BEAM ATTACKERS!' };
+      return { x: Math.min(wr.endX, wr.x + 12), y: 1.8, z: 0, who: 'tide', action: 'GO', label: 'TIDE: CARVE THE SWELLS TO LIGHTHOUSE SHORE!' };
+    }
     return { x: l.goal.x, y: l.goal.y + 2.2, z: l.goal.z, who: 'both', action: 'GO', label: 'BOTH: ENTER PORTAL' };
   }
   if (s.chapter === 2) {
@@ -748,7 +820,53 @@ function ringTidalWave(s, tide) {
   }
 }
 
+function botWaveAI(s, p) {
+  const wr = s.level.waveRun;
+  if (p.role === 'patch') {
+    // AI Tide: carves around jagged storm-reefs, collects ocean Star-Motes, vaults close reefs & Wake-Slams stunned boarders!
+    let targetZ = Math.sin(s.time * 0.9) * 1.1;
+    let wantJump = false;
+    for (const m of s.level.motes || []) {
+      if (!m.taken && m.x > wr.x + 1.0 && m.x < wr.x + 15.0) { targetZ = clamp(m.z, -3.8, 3.8); break; }
+    }
+    for (const o of wr.obstacles) {
+      if (o.kind === 'reef' && !o.hit && o.x > wr.x - 0.6 && o.x < wr.x + 13.5) {
+        if (Math.abs(o.z - wr.z) < 2.25) {
+          targetZ = o.z >= 0 ? clamp(o.z - 2.9, -4.0, 4.0) : clamp(o.z + 2.9, -4.0, 4.0);
+          if (o.x - wr.x < 4.2 && Math.abs(o.z - wr.z) < 1.65 && wr.y <= 0.24) wantJump = true;
+        }
+        break;
+      }
+    }
+    const closeAtt = wr.attackers.some((a) => Math.hypot(a.x - wr.x, a.z - wr.z) < 4.1 && (a.stunned || Math.hypot(a.x - wr.x, a.z - wr.z) < 2.7));
+    const dz = targetZ - wr.z;
+    return {
+      x: 0.65,
+      z: Math.abs(dz) > 0.18 ? clamp(dz * 0.85, -1, 1) : 0,
+      jump: wantJump && !p.prev.jump,
+      power: closeAtt && p.powerCd <= 0 && !p.prev.power,
+      alt: false,
+      dash: false,
+    };
+  }
+  // AI Lumie: aims 360° Sun-Lantern at Solar Sea-Arch Buoy first, then swooping Storm-Skimmers & Torpedo-Crabs!
+  const buoy = wr.obstacles.find((o) => o.kind === 'buoy' && !o.open && o.x - wr.x < 21.5 && o.x - wr.x > -2);
+  let target = buoy ? { x: buoy.x, z: buoy.z } : null;
+  if (!target && wr.attackers.length) {
+    const sorted = [...wr.attackers].sort((a, b) => ((a.stunned ? 6 : 0) + Math.hypot(a.x - wr.x, a.z - wr.z)) - ((b.stunned ? 6 : 0) + Math.hypot(b.x - wr.x, b.z - wr.z)));
+    target = sorted[0];
+  }
+  let ix = 1, iz = 0, fire = false;
+  if (target) {
+    const ang = Math.atan2(target.z - p.z, target.x - p.x);
+    ix = Math.cos(ang); iz = Math.sin(ang);
+    fire = p.powerCd <= 0 && !p.prev.power;
+  }
+  return { x: ix, z: iz, jump: false, power: fire, alt: false, dash: false };
+}
+
 function botAI(s, p) {
+  if (s.level.waveRun?.active) return botWaveAI(s, p);
   const other = s.players.find((q) => q !== p);
   const level = s.level;
   let gx = other.x + (p.role === 'stitch' ? -1.4 : 1.4);
@@ -806,6 +924,8 @@ function botAI(s, p) {
       if (help) { gx = help.x; if (Math.abs(p.x - help.x) < 1.0 && Math.abs(p.z - gz) < 0.5) wantPower = true; }
       else gx = myBlock - 0.9;
       if (p.x < 47.0 && Math.abs(p.z - gz) > 0.4) gx = 46.4; // line up with your own lane first
+    } else if (level.waveRun && !level.waveRun.done && !level.waveRun.active) {
+      gx = 71.8; gz = p.role === 'stitch' ? -0.5 : 0.5;
     } else {
       gx = level.goal.x; gz = level.goal.z;
     }
@@ -930,6 +1050,282 @@ function botClimb(p, steps, goal) {
   return { gx: next.x, jump };
 }
 
+function angleDiff(a, b) {
+  return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+}
+
+function stepWaveRun(s, dt, rules) {
+  const level = s.level;
+  const wr = level.waveRun;
+  const lumen = s.players[0], tide = s.players[1];
+  s.synergy = true; // Riding Tide's living wave together activates full co-op synergy!
+
+  const lInp = lumen.bot ? botWaveAI(s, lumen) : (s.time - lumen.lastInput > 0.7 ? cleanInput() : lumen.input);
+  const tInp = tide.bot ? botWaveAI(s, tide) : (s.time - tide.lastInput > 0.7 ? cleanInput() : tide.input);
+
+  for (const p of s.players) {
+    p.powerCd = Math.max(0, p.powerCd - dt);
+    p.powerAnim = Math.max(0, p.powerAnim - dt);
+    p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
+    p.dashAnim = Math.max(0, (p.dashAnim || 0) - dt);
+    p.jumpBuf = Math.max(0, p.jumpBuf - dt);
+    p.stun = 0; p.lantern = false;
+  }
+  if (tide.bot && tInp.jump && !tide.prev.jump) tide.jumpBuf = 0.14;
+
+  wr.boost = Math.max(0, wr.boost - dt);
+  wr.knock = Math.max(0, wr.knock - dt);
+  if (wr.hp < 100) wr.hp = Math.min(100, wr.hp + dt * 4.5);
+
+  // Tide carves left/right across the swells, throttles forward, vaults reefs, and rings WAVE to Wake-Slam!
+  const steerRate = 1 - Math.exp(-10 * dt);
+  wr.vz += (tInp.z * 8.4 * rules.speedMul - wr.vz) * steerRate;
+  wr.z = clamp(wr.z + wr.vz * dt, -4.3, 4.3);
+
+  const throttle = clamp(tInp.x, -0.35, 1) * 1.45;
+  const baseSpd = (7.1 + throttle) * rules.speedMul;
+  const curSpd = wr.knock > 0 ? 3.2 : (wr.boost > 0 ? baseSpd + 3.1 : baseSpd);
+  wr.x += curSpd * dt;
+
+  // Wave-Crest Jump over storm reefs!
+  if (tide.jumpBuf > 0 && wr.y <= 0.24) {
+    wr.vy = 10.6 * rules.springMul;
+    tide.jumpBuf = 0;
+    s.fx.spring++;
+    s.sparks.push({ x: wr.x, y: wr.y + 0.3, z: wr.z, color: '#9cf6ff', ttl: 0.45 });
+  }
+  const wantSurge = (tInp.dash && !tide.prev.dash) || (tInp.alt && !tide.prev.alt);
+  if (wantSurge && tide.dashCd <= 0) {
+    tide.dashCd = 0.85;
+    tide.dashAnim = 0.28;
+    wr.boost = Math.max(wr.boost, 0.72);
+    s.fx.dash++;
+  }
+
+  // Tide Bell WAVE: 360° Tidal Wake-Slam + Speed Surge!
+  if (tInp.power && !tide.prev.power && tide.powerCd <= 0) {
+    tide.powerCd = 0.40;
+    tide.powerAnim = 0.36;
+    tide.stats.smashes++;
+    wr.boost = Math.max(wr.boost, 0.65);
+    if (wr.y <= 0.24) wr.vy = Math.max(wr.vy, 6.8);
+    s.fx.wave++;
+    s.waves.push({ x: wr.x, y: wr.y + 0.35, z: wr.z, r: 0.5, maxR: 4.3, ttl: 0.42 });
+    s.sparks.push({ x: wr.x, y: wr.y + 0.4, z: wr.z, color: '#5ce8ff', ttl: 0.45 });
+    for (let i = wr.attackers.length - 1; i >= 0; i--) {
+      const a = wr.attackers[i];
+      if (Math.hypot(a.x - wr.x, a.z - wr.z) < 4.5) {
+        if (!a.armored || a.stunned) {
+          wr.attackers.splice(i, 1);
+          wr.kos++; s.fx.ko++;
+          tide.stats.combos += 2; lumen.stats.combos++;
+          s.sparks.push({ x: a.x, y: a.y + 0.5, z: a.z, color: '#5ce8ff', ttl: 0.65 });
+          say(s, 'Tidal Wake-Slam!', "Splashdown! Smashed right off our wave!", 'tide', null);
+        } else {
+          a.x += 3.6; a.stunned = true; a.stunTimer = 3.5;
+        }
+      }
+    }
+  }
+
+  wr.vy -= 23.0 * rules.gravMul * dt;
+  wr.y += wr.vy * dt;
+  const swellFloor = 0.15 + Math.sin(s.time * 4.5 + wr.x * 0.2) * 0.05;
+  if (wr.y <= swellFloor) { wr.y = swellFloor; wr.vy = 0; }
+
+  // Anchor both heroes onto Tide's Curling Tidal Wave-Sled!
+  lumen.x = wr.x - 0.86; lumen.y = wr.y + 0.42; lumen.z = wr.z - 0.34;
+  lumen.vx = curSpd * 0.35; lumen.vy = wr.vy; lumen.vz = wr.vz; lumen.grounded = wr.y <= swellFloor + 0.08;
+  tide.x = wr.x + 0.72; tide.y = wr.y + 0.34; tide.z = wr.z + 0.24;
+  tide.vx = curSpd * 0.35; tide.vy = wr.vy; tide.vz = wr.vz; tide.grounded = wr.y <= swellFloor + 0.08;
+  tide.facing = Math.atan2(wr.vz * 0.14, 1);
+
+  if (Math.random() < 0.45) {
+    s.trails.push({ x: wr.x - 1.5, y: wr.y + 0.18, z: wr.z + (Math.random() - 0.5) * 1.1, color: '#7ef3ff', ttl: 0.26 });
+  }
+
+  // Lumie 360° Sun-Lantern Turret Aiming & Rapid-Fire Defense!
+  const aimMag = Math.hypot(lInp.x, lInp.z);
+  if (aimMag > 0.16) {
+    wr.aimAngle = Math.atan2(lInp.z, lInp.x);
+  } else {
+    const autoTgt = wr.obstacles.find((o) => o.kind === 'buoy' && !o.open && o.x - wr.x < 19 && o.x > wr.x)
+      || wr.attackers[0];
+    const wantA = autoTgt ? Math.atan2(autoTgt.z - lumen.z, autoTgt.x - lumen.x) : 0;
+    const da = Math.atan2(Math.sin(wantA - wr.aimAngle), Math.cos(wantA - wr.aimAngle));
+    wr.aimAngle += da * (1 - Math.exp(-8 * dt));
+  }
+  lumen.facing = wr.aimAngle;
+
+  // Lumie Solar Flare Overdrive (DASH / ALT) — emergency 360° stun flash!
+  const wantFlare = (lInp.dash && !lumen.prev.dash) || (lInp.alt && !lumen.prev.alt);
+  if (wantFlare && lumen.dashCd <= 0) {
+    lumen.dashCd = 1.35;
+    lumen.dashAnim = 0.28;
+    s.fx.dash++;
+    s.sparks.push({ x: lumen.x, y: lumen.y + 0.9, z: lumen.z, color: '#ffe875', ttl: 0.55 });
+    for (const a of wr.attackers) {
+      if (Math.hypot(a.x - wr.x, a.z - wr.z) < 5.8) { a.stunned = true; a.stunTimer = 3.8; a.x += 2.6; }
+    }
+  }
+
+  if (lInp.power && !lumen.prev.power && lumen.powerCd <= 0) {
+    lumen.powerCd = 0.23;
+    lumen.powerAnim = 0.30;
+    lumen.stats.nails++;
+    s.fx.beam++;
+    let tx = lumen.x + Math.cos(wr.aimAngle) * 11.5;
+    let ty = lumen.y + 0.85;
+    let tz = lumen.z + Math.sin(wr.aimAngle) * 11.5;
+    let hit = false;
+
+    // Priority 1: Overhead Solar Sea-Arch Buoy Crystal!
+    const buoy = wr.obstacles.find((o) => o.kind === 'buoy' && !o.open);
+    if (buoy && buoy.x - wr.x < 22.5 && buoy.x - wr.x > -3.0) {
+      const bAng = Math.atan2(buoy.z - lumen.z, buoy.x - lumen.x);
+      if (angleDiff(bAng, wr.aimAngle) < 0.98) {
+        buoy.open = true;
+        tx = buoy.x; ty = 4.1; tz = buoy.z; hit = true;
+        lumen.stats.combos += 2;
+        s.sparks.push({ x: tx, y: ty, z: tz, color: '#ffe875', ttl: 0.75 });
+        say(s, 'Solar Sea-Arch open!', "Bullseye! Storm barrier's down — carve right through the arch, Tide!", 'lumen', null);
+      }
+    }
+
+    // Priority 2: Swooping Clockwork Storm-Skimmers & Leaping Torpedo Nautilus-Crabs!
+    if (!hit) {
+      let bestIdx = -1, bestScore = 1e9;
+      for (let i = 0; i < wr.attackers.length; i++) {
+        const a = wr.attackers[i];
+        const dist = Math.hypot(a.x - lumen.x, a.z - lumen.z);
+        const ang = Math.atan2(a.z - lumen.z, a.x - lumen.x);
+        const diff = angleDiff(ang, wr.aimAngle);
+        if (dist < 19.5 && diff < 0.98) {
+          const score = dist + diff * 4.5 + (a.stunned ? 4.0 : 0);
+          if (score < bestScore) { bestScore = score; bestIdx = i; }
+        }
+      }
+      if (bestIdx >= 0) {
+        const a = wr.attackers[bestIdx];
+        tx = a.x; ty = a.y + 0.45; tz = a.z;
+        if (a.armored && !a.stunned) {
+          a.stunned = true; a.stunTimer = 4.5;
+          lumen.stats.combos++;
+          s.sparks.push({ x: tx, y: ty, z: tz, color: '#ffe875', ttl: 0.55 });
+          if (wr.kos < 2) say(s, 'Armored Crab superheated!', "Flipped its brass shell! Ring WAVE to wake-slam it, Tide!", 'lumen', null);
+        } else {
+          wr.attackers.splice(bestIdx, 1);
+          wr.kos++; s.fx.ko++;
+          lumen.stats.combos += 2;
+          s.sparks.push({ x: tx, y: ty, z: tz, color: '#ffe875', ttl: 0.65 });
+          if (wr.kos === 1 || wr.kos % 4 === 0) {
+            say(s, `Attacker downed! (${wr.kos})`, "Got 'em! Keep carving toward the lighthouse, Tide!", 'lumen', null);
+          }
+        }
+      }
+    }
+    s.beams.push({ x0: lumen.x, y0: lumen.y + 0.78, z0: lumen.z, x1: tx, y1: ty, z1: tz, ttl: 0.34 });
+    s.sparks.push({ x: tx, y: ty, z: tz, color: '#ffe875', ttl: 0.35 });
+  }
+
+  // Spawn deterministic waves of swooping Storm-Skimmers & leaping Torpedo-Crabs!
+  if (wr.x < wr.endX - 15.0) {
+    wr.spawnTimer -= dt;
+    if (wr.spawnTimer <= 0 && wr.attackers.length < 4) {
+      wr.spawnTimer = 1.25;
+      const id = wr.nextId++;
+      const isSkimmer = id % 2 === 1;
+      const lane = ((id * 1.618) % 1 - 0.5) * 6.8;
+      wr.attackers.push({
+        id,
+        kind: isSkimmer ? 'skimmer' : 'torpedo',
+        armored: !isSkimmer && (id % 4 === 0),
+        x: wr.x + 17.5,
+        y: isSkimmer ? 2.45 : 0.25,
+        z: clamp(lane, -3.9, 3.9),
+        phase: id * 1.3,
+        stunned: false,
+        stunTimer: 0,
+      });
+    }
+  }
+
+  // Update incoming attackers
+  for (let i = wr.attackers.length - 1; i >= 0; i--) {
+    const a = wr.attackers[i];
+    if (a.stunned) {
+      a.stunTimer -= dt;
+      a.x += curSpd * 0.45 * dt;
+      a.y = Math.max(0.22, a.y - 3.5 * dt);
+      if (a.stunTimer <= 0) a.stunned = false;
+    } else if (a.kind === 'skimmer') {
+      a.x -= 2.4 * dt;
+      a.z += clamp(wr.z - a.z, -2.5, 2.5) * 0.85 * dt;
+      const d = Math.max(0, a.x - wr.x);
+      a.y = 1.05 + Math.min(1.6, d * 0.11) + Math.sin(s.time * 5.5 + a.phase) * 0.22;
+    } else {
+      a.x -= 1.8 * dt;
+      a.z += clamp(wr.z - a.z, -2.2, 2.2) * 0.95 * dt;
+      a.y = 0.24 + Math.abs(Math.sin(s.time * 6.2 + a.phase)) * 0.65;
+    }
+    if (a.x < wr.x - 7.5) { wr.attackers.splice(i, 1); continue; }
+    if (!a.stunned && Math.hypot(a.x - wr.x, a.z - wr.z) < 1.55 && Math.abs(a.y - (wr.y + 0.5)) < 1.15) {
+      wr.attackers.splice(i, 1);
+      wr.knock = 0.50;
+      wr.hp = Math.max(25, wr.hp - 16);
+      s.sparks.push({ x: wr.x, y: wr.y + 0.7, z: wr.z, color: '#ff4da6', ttl: 0.6 });
+      say(s, 'Wave splashed!', "Whoa, close hit! Beam those attackers before they dive on us, Lumie!", 'tide', null);
+    }
+  }
+
+  // Check Ocean Obstacles (Jagged Storm-Reefs & Solar Buoy Sea-Archway)
+  for (const o of wr.obstacles) {
+    if (o.kind === 'reef' && !o.hit) {
+      if (Math.hypot(o.x - wr.x, o.z - wr.z) < o.r + 0.55 && wr.y < 1.05) {
+        o.hit = true;
+        wr.knock = 0.55;
+        wr.vy = 5.5;
+        wr.hp = Math.max(25, wr.hp - 15);
+        s.sparks.push({ x: o.x, y: 0.7, z: o.z, color: '#ff5c8a', ttl: 0.6 });
+        say(s, 'Reef bump!', "Watch the jagged reef! Carve around or tap JUMP to vault the crest!", 'tide', null);
+      }
+    } else if (o.kind === 'buoy' && !o.open) {
+      if (wr.x >= o.x - 1.3) {
+        wr.x = o.x - 6.8;
+        wr.knock = 0.60;
+        s.sparks.push({ x: o.x - 1.0, y: 1.5, z: wr.z, color: '#68e8ff', ttl: 0.65 });
+        say(s, 'Storm-Arch locked!', "Lumie! Shoot the golden Solar Buoy above the stone arch to drop the barrier!", 'tide', null);
+      }
+    }
+  }
+
+  // Collect ocean Star-Motes along the surf run!
+  for (const m of level.motes || []) {
+    if (!m.taken && Math.hypot(wr.x - m.x, wr.z - m.z) < 2.45 && Math.abs(wr.y + 0.6 - m.y) < 1.9) {
+      m.taken = true;
+      tide.stats.combos++; lumen.stats.combos++;
+      s.fx.mote++;
+      s.sparks.push({ x: m.x, y: m.y, z: m.z, color: '#ffe875', ttl: 0.45 });
+    }
+  }
+
+  lumen.prev = { ...lInp };
+  tide.prev = { ...tInp };
+
+  // Crest onto the Lighthouse Island Landing Shore!
+  if (wr.x >= wr.endX) {
+    wr.active = false;
+    wr.done = true;
+    wr.attackers = [];
+    level.checkpoint = { x: 183.0, y: 0.6, z: 0 };
+    lumen.x = 182.6; lumen.y = 0.55; lumen.z = -1.0; lumen.vx = 2.8; lumen.vy = 3.2; lumen.vz = 0;
+    tide.x = 182.8; tide.y = 0.55; tide.z = 1.0; tide.vx = 2.8; tide.vy = 3.2; tide.vz = 0;
+    s.waves.push({ x: 181.5, y: 0.3, z: wr.z, r: 0.8, maxR: 4.6, ttl: 0.42 });
+    s.fx.wave++;
+    say(s, 'Lighthouse Shore reached!', "What a wave-run! We made it across the strait — into the Star-Shard Portal!", 'tide', null);
+  }
+}
+
 function activeColliders(s) {
   const boxes = [];
   for (const pl of s.level.platforms) {
@@ -987,6 +1383,20 @@ export function step(s, dt = 1 / 60) {
 
   // Co-op Synergy Tether when Lumen & Tide stay close together!
   const p0 = s.players[0], p1 = s.players[1];
+  const wr = level.waveRun;
+  if (wr && !wr.done && !wr.active && level.goal.unlocked && Math.max(p0.x, p1.x) >= 71.0 && Math.min(p0.x, p1.x) >= 65.0) {
+    wr.active = true;
+    wr.x = wr.startX;
+    wr.y = 0.16;
+    wr.z = 0;
+    s.waves.push({ x: wr.x, y: 0.25, z: 0, r: 0.6, maxR: 4.2, ttl: 0.42 });
+    s.fx.wave++;
+    say(s, 'Ride the Tidal Wave!', "Hop aboard my Tidal Crest, Lumie! I'll steer the swells — beam any storm attackers off our wave!", 'tide', null);
+  }
+  if (wr?.active) {
+    stepWaveRun(s, dt, rules);
+    return;
+  }
   s.synergy = Math.hypot(p0.x - p1.x, p0.z - p1.z) < 4.2 && Math.abs(p0.y - p1.y) < 2.5;
   const moveSpd = MOVE_SPEED * rules.speedMul * (s.synergy ? 1.12 : 1.0);
 
@@ -1354,6 +1764,11 @@ export function snapshot(s) {
       } : null,
       bells: (s.level.bells || []).map((b) => ({ ...b, lights: [...b.lights] })),
       lanternRadius: s.level.lanternRadius || 0,
+      waveRun: s.level.waveRun ? {
+        ...s.level.waveRun,
+        obstacles: s.level.waveRun.obstacles.map((o) => ({ ...o })),
+        attackers: s.level.waveRun.attackers.map((a) => ({ ...a })),
+      } : null,
       boss: s.level.boss ? { ...s.level.boss, big: s.level.boss.big ? { ...s.level.boss.big } : null, hazards: s.level.boss.hazards.map((h) => ({ ...h })) } : null,
     },
     nails: s.nails.map((n) => ({ ...n })),
@@ -1404,6 +1819,20 @@ export function compactFrame(s) {
     motes: (s.level.motes || []).map((m) => m.taken),
     enemies: (s.level.enemies || []).map((e) => [r(e.x), r(e.y), r(e.z), r(e.facing), e.state]),
     goalOpen: s.level.goal.unlocked,
+    waveRun: s.level.waveRun ? [
+      s.level.waveRun.active ? 1 : 0,
+      s.level.waveRun.done ? 1 : 0,
+      r(s.level.waveRun.x),
+      r(s.level.waveRun.y),
+      r(s.level.waveRun.z),
+      r(s.level.waveRun.vz),
+      r(s.level.waveRun.boost),
+      r(s.level.waveRun.aimAngle),
+      Math.round(s.level.waveRun.hp),
+      s.level.waveRun.kos,
+      s.level.waveRun.obstacles.map((o) => (o.open || o.hit) ? 1 : 0),
+      s.level.waveRun.attackers.map((a) => [a.id, a.kind === 'skimmer' ? 0 : (a.armored ? 2 : 1), r(a.x), r(a.y), r(a.z), a.stunned ? 1 : 0]),
+    ] : null,
     boss: s.level.boss ? {
       hp: s.level.boss.hp, maxHp: s.level.boss.maxHp, angle: r(s.level.boss.angle),
       state: s.level.boss.state, suctionActive: s.level.boss.suctionActive,

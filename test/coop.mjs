@@ -203,4 +203,35 @@ for (const stem of ['music_ch1', 'music_ch2', 'music_ch3', 'music_synergy']) {
   assert.ok(fs.statSync(p).size > 150000, `${p} must be a valid stereo studio MP3 stem`);
 }
 
-console.log(`PASS Lumen & Tide: 4-beat onboarding, dash, gears, tag-team enemies, rigged GLB skins/clips, 20 human voice MP3s, compactFrame (${compactBytes}B vs ${fullBytes}B)`);
+// 10. Verify Maelstrom Wave-Rider Co-op Set-Piece (Tide wave-carving/jumping + Lumie 360° Sun-Beam defense + Solar Sea-Archway)
+{
+  const cw = createAdventure([{ id: 'p1', name: 'Lumie' }, { id: 'p2', name: 'Tide' }], 4);
+  const wr = cw.level.waveRun;
+  assert.equal(wr.active, true, 'Wave-Run shortcut launches directly onto Tide\'s Tidal Crest');
+
+  // Tide carves left/right and vaults reefs
+  setInput(cw, 'p2', { z: 1, jump: true }); advance(cw, 8); setInput(cw, 'p2', {});
+  assert.ok(wr.z > 0.25 && wr.y > 0.45, 'Tide carves the Tidal Crest sideways and vaults into a wave-jump');
+
+  // Lumie fends off swooping Storm-Skimmer + superheats Armored Torpedo-Crab for Tide's Wake-Slam!
+  wr.attackers.push({ id: 91, kind: 'skimmer', armored: false, x: wr.x + 6.0, y: 1.8, z: wr.z, phase: 0, stunned: false, stunTimer: 0 });
+  cw.players[0].powerCd = 0;
+  setInput(cw, 'p1', { x: 1, z: 0, power: true }); step(cw); setInput(cw, 'p1', {}); step(cw);
+  assert.equal(wr.kos, 1, 'Lumie Sun-Beam fends off swooping Storm-Skimmer attacker');
+
+  wr.attackers = [{ id: 92, kind: 'torpedo', armored: true, x: wr.x + 2.8, y: 0.3, z: wr.z, phase: 0, stunned: false, stunTimer: 0 }];
+  cw.players[0].powerCd = 0;
+  setInput(cw, 'p1', { x: 1, z: 0, power: true }); step(cw); setInput(cw, 'p1', {}); step(cw);
+  assert.equal(wr.attackers.find((a) => a.id === 92)?.stunned, true, 'Lumie Sun-Beam superheats Armored Torpedo-Crab');
+  cw.players[1].powerCd = 0;
+  setInput(cw, 'p2', { power: true }); step(cw); setInput(cw, 'p2', {}); step(cw);
+  assert.equal(wr.kos, 2, 'Tide Bell WAVE wake-slams superheated Armored Torpedo-Crab');
+
+  // Lumie beams the overhead Solar Sea-Archway Buoy to open the storm barrier
+  const buoy = wr.obstacles.find((o) => o.kind === 'buoy');
+  wr.x = buoy.x - 10; wr.z = 0; cw.players[0].powerCd = 0;
+  setInput(cw, 'p1', { x: 1, z: 0, power: true }); step(cw); setInput(cw, 'p1', {});
+  assert.equal(buoy.open, true, 'Lumie Sun-Beam opens the Solar Sea-Archway storm barrier');
+}
+
+console.log(`PASS Lumen & Tide: 4-beat onboarding, Wave-Rider co-op set-piece, dash, gears, tag-team enemies, V2 GLBs, 20 voices, compactFrame (${compactBytes}B vs ${fullBytes}B)`);

@@ -192,11 +192,14 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
       if (pause) pause.disabled = !playing;
       $('controls').classList.toggle('spectator', !playing);
       const isLumen = role === 'stitch';
+      const surfing = !!g.level?.waveRun?.active;
       $('identity').textContent = p ? (isLumen ? `${p.name} · LUMEN (SUN-BEAM)` : `${p.name} · TIDE (TIDAL BELL)`) : 'SPECTATING · 2 PLAYERS MAX';
-      $('roleHint').textContent = isLumen ? 'BEAM CRYSTALS/ENEMIES · MOVE+DASH' : 'WAVE ICE/ENEMIES · MOVE+DASH';
+      $('roleHint').textContent = surfing
+        ? (isLumen ? 'AIM 360° TURRET · BEAM ATTACKERS!' : 'STEER WAVE · JUMP REEFS · WAVE SLAM!')
+        : (isLumen ? 'BEAM CRYSTALS/ENEMIES · MOVE+DASH' : 'WAVE ICE/ENEMIES · MOVE+DASH');
       $('power').textContent = isLumen ? 'BEAM' : 'WAVE';
       $('power').classList.toggle('patch', !isLumen);
-      $('alt').textContent = isLumen ? 'DASH / RECALL' : 'DASH / PING';
+      $('alt').textContent = surfing ? (isLumen ? 'SOLAR FLARE' : 'SURGE BOOST') : (isLumen ? 'DASH / RECALL' : 'DASH / PING');
     },
     stop() {
       if (stopped) return;

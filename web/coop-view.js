@@ -9,7 +9,8 @@ import { createAdventure, cleanInput, clamp, setInput, setVariant, step, snapsho
 import { installControls, sampleGamepad, rumbleGamepads } from './coop-controls.js';
 import { createCoopAudio } from './coop-audio.js';
 import { buildBackdrop, buildPlatform, buildGear, buildEnemy, makeLumen, makeTide, heroRing, createLook, makeBoss, buildBlockWall,
-  buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike, stylizeRiggedGlb } from './coop-look.js';
+  buildWall, buildPump, buildBellPost, buildMirror, mirrorYaw, buildTargetCrystal, buildSunPad, buildBigStrike, stylizeRiggedGlb,
+  buildWaveSled, buildWaveObstacle, buildStormSkimmer } from './coop-look.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -18,8 +19,8 @@ document.body.className = embedded ? 'tv' : 'solo';
 
 // One polished look ("golden hour coast"). The sim still carries a variant field; we always draw coastal.
 const selectedVariant = 'coastal';
-const urlCh = Number(params.get('ch'));
-let selectedChapter = [1, 2, 3].includes(urlCh) ? urlCh : 1;
+const urlCh = params.get('wave') === '1' ? 4 : Number(params.get('ch'));
+let selectedChapter = [1, 2, 3, 4].includes(urlCh) ? urlCh : 1;
 
 const ref = (window.__COOP_REF__ || '').trim();
 const refQ = /^[0-9a-f]{7,40}$/.test(ref) ? `?ref=${ref}` : '';
@@ -452,12 +453,49 @@ function attachRiggedCrab(g, en) {
   g.userData.rig = { mixer, actions, cur: initClip };
   g.userData.spinPart = null;
 }
+const waveSled = buildWaveSled();
+scene.add(waveSled);
+
+// Pooled 3D Wave-Run Attackers (Storm-Skimmer Drones + Leaping V2 Rigged Torpedo Nautilus-Crabs!)
+const waveAttackerPool = Array.from({ length: 6 }, () => {
+  const slot = new THREE.Group();
+  slot.visible = false;
+  const skimmer = buildStormSkimmer();
+  const crabStd = new THREE.Group();
+  const crabArm = new THREE.Group();
+  crabStd.add(buildEnemy({ shield: 'lumen' }));
+  crabArm.add(buildEnemy({ shield: 'tide' }));
+  slot.add(skimmer, crabStd, crabArm);
+  slot.userData = { skimmer, crabStd, crabArm, rigStd: null, rigArm: null };
+  scene.add(slot);
+  return slot;
+});
+function hydrateWaveCrabs() {
+  if (!crabTemplate) return;
+  for (const slot of waveAttackerPool) {
+    for (const [key, rigKey, col] of [['crabStd', 'rigStd', '#f0a030'], ['crabArm', 'rigArm', '#2fb6d6']]) {
+      const holder = slot.userData[key];
+      const cloned = cloneSkinned(crabTemplate.scene);
+      stylizeRiggedGlb(cloned, { shellColor: col });
+      cloned.scale.setScalar(1.12);
+      holder.clear();
+      holder.add(cloned);
+      const mixer = new THREE.AnimationMixer(cloned);
+      const actions = {};
+      for (const clip of crabTemplate.animations || []) actions[clip.name] = mixer.clipAction(clip);
+      if (actions.Run) actions.Run.play();
+      slot.userData[rigKey] = { mixer, actions, cur: 'Run' };
+    }
+  }
+}
+
 loadGlb('crab-rigged.glb', (root, gltf) => {
   crabTemplate = { scene: root, animations: gltf.animations || [] };
   const ens = state?.level?.enemies || [];
   for (let i = 0; i < refs.enemies.length; i++) {
     if (ens[i]) attachRiggedCrab(refs.enemies[i], ens[i]);
   }
+  hydrateWaveCrabs();
 });
 
 let bossRig = null;
@@ -484,6 +522,7 @@ const refs = {
   switches: new Map(), latches: new Map(), crates: new Map(),
   gears: [], motes: [], enemies: [], sockets: [], goal: null,
   walls: [], pumps: [], bells: [], mirrors: [], lock: null, storm: null, glyphs: [],
+  waveObstacles: [], waveLaunch: null,
 };
 
 function rebuildLevel(level, chapter, variant) {
@@ -499,6 +538,7 @@ function rebuildLevel(level, chapter, variant) {
   refs.gears.length = 0; refs.motes.length = 0; refs.enemies.length = 0; refs.sockets.length = 0;
   refs.walls.length = 0; refs.pumps.length = 0; refs.bells.length = 0; refs.mirrors.length = 0;
   refs.lock = refs.storm = null; refs.glyphs.length = 0;
+  refs.waveObstacles.length = 0; refs.waveLaunch = null;
 
   for (const pl of level.platforms) {
     const g = buildPlatform(pl, level.platforms);
@@ -657,6 +697,26 @@ function rebuildLevel(level, chapter, variant) {
   (level.crystals || []).forEach((c, i) => glyph('sun', c.x, c.y + 1.3, c.z, (L) => L.crystals[i].charged));
   (level.crates || []).forEach((c, i) => glyph('wave', c.x, c.y + 1.6, c.z, (L) => L.crates[i].broken));
 
+  if (level.waveRun) {
+    const launch = new THREE.Mesh(
+      new THREE.RingGeometry(1.15, 1.55, 28),
+      new THREE.MeshBasicMaterial({ color: '#5ce8ff', transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+    );
+    launch.rotation.x = -Math.PI / 2;
+    launch.position.set(72.6, 0.06, 0);
+    levelGroup.add(launch);
+    refs.waveLaunch = launch;
+    glyph('wave', 72.6, 1.8, 0, (L) => L.waveRun?.active || L.waveRun?.done);
+    (level.waveRun.obstacles || []).forEach((obs, idx) => {
+      const g = buildWaveObstacle(obs);
+      levelGroup.add(g);
+      refs.waveObstacles.push(g);
+      if (obs.kind === 'buoy') {
+        glyph('sun', obs.x, 5.25, 0, (L) => L.waveRun?.obstacles?.[idx]?.open);
+      }
+    });
+  }
+
   if (level.goal) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.16, 10, 22), mats.goalLock);
     ring.position.set(level.goal.x, level.goal.y + 1.25, level.goal.z);
@@ -731,6 +791,23 @@ function mergeFrame(prev, inc) {
   const bls = prev.level.bells || [];
   if (inc.bells) for (let i = 0; i < bls.length; i++) bls[i].rung = !!inc.bells[i];
   if (prev.level.goal) prev.level.goal.unlocked = !!inc.goalOpen;
+  if (inc.waveRun && prev.level.waveRun) {
+    const w = prev.level.waveRun, t = inc.waveRun;
+    w.active = !!t[0]; w.done = !!t[1];
+    w.x = t[2]; w.y = t[3]; w.z = t[4]; w.vz = t[5]; w.boost = t[6]; w.aimAngle = t[7]; w.hp = t[8]; w.kos = t[9];
+    const obsFlags = t[10] || [];
+    for (let i = 0; i < w.obstacles.length; i++) {
+      if (w.obstacles[i].kind === 'buoy') w.obstacles[i].open = !!obsFlags[i];
+      else w.obstacles[i].hit = !!obsFlags[i];
+    }
+    w.attackers = (t[11] || []).map((a) => ({
+      id: a[0],
+      kind: a[1] === 0 ? 'skimmer' : 'torpedo',
+      armored: a[1] === 2,
+      x: a[2], y: a[3], z: a[4],
+      stunned: !!a[5],
+    }));
+  }
   if (inc.boss && prev.level.boss) Object.assign(prev.level.boss, inc.boss);
   return prev;
 }
@@ -789,6 +866,7 @@ if (!embedded) {
     activeRole = 0;
     adventure.players[0].bot = false; adventure.players[1].bot = true;
     state = snapshot(adventure);
+    builtChapter = -1;
     lastSpokenEvent = -1;
     lastEvent = -1;
     unlockAudio();
@@ -866,7 +944,14 @@ function seedPuzzleState(level) {
   cutaway.ttl = 0;
   // Start a smooth 1.8s cinematic establishing fly-in framing both heroes & the island vista ahead!
   const b = level.boss;
-  const startX = state?.players?.[0]?.x ?? -11.5;
+  const p0 = state?.players?.[0], p1 = state?.players?.[1];
+  const startX = p0?.x ?? -11.5;
+  if (p0 && p1) {
+    dispPos[0].set(p0.x, p0.y, p0.z);
+    dispPos[1].set(p1.x, p1.y, p1.z);
+    camPos.set(startX - 2.0, 8.2, (p0.z || 0) + 15.0);
+    camLook.set(startX + 4.0, (p0.y || 0.6) + 1.3, p0.z || 0);
+  }
   introFly.x = b ? b.x : startX + 5.5;
   introFly.y = b ? (b.y || 1.5) + 1.6 : 2.2;
   introFly.z = b ? b.z : -1.2;
@@ -1298,14 +1383,16 @@ function tick(now) {
   }
 
   // Sync Lumen & Tide with smooth interpolation, skeletal AnimationMixer, footsteps & squash-and-stretch!
-  const interpAlpha = embedded ? (1 - Math.exp(-18 * dt)) : 1;
+  const wr = state.level?.waveRun || null;
+  const wrActive = !!wr?.active;
+  const interpAlpha = wrActive ? 1 : (embedded ? (1 - Math.exp(-18 * dt)) : 1);
   for (let i = 0; i < 2; i++) {
     const p = state.players[i], g = playerGroups[i], vis = playerVisuals[i], sh = playerShadows[i];
     if (!p) continue;
     const hPan = panOf(dispPos[i].x);
     if (p.vy > 7.5 && !lastJump[i]) audio.play('jump', hPan);
     lastJump[i] = p.vy > 7.5;
-    if (p.grounded && !lastGrounded[i]) { audio.play('land', hPan); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); stepTimers[i] = 0.22; }
+    if (p.grounded && !lastGrounded[i] && !wrActive) { audio.play('land', hPan); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); stepTimers[i] = 0.22; }
     lastGrounded[i] = !!p.grounded;
     landSquash[i] = Math.max(0, landSquash[i] - dt);
 
@@ -1314,11 +1401,11 @@ function tick(now) {
     else { dispPos[i].x += dx * interpAlpha; dispPos[i].y += dy * interpAlpha; dispPos[i].z += dz * interpAlpha; }
 
     const targetYaw = -p.facing + Math.PI / 2;
-    dispRot[i] = shortestAngleLerp(dispRot[i], targetYaw, interpAlpha);
+    dispRot[i] = shortestAngleLerp(dispRot[i], targetYaw, wrActive ? (1 - Math.exp(-20 * dt)) : interpAlpha);
 
     const spd = Math.hypot(p.vx, p.vz);
     const rig = heroRigs[i];
-    const bob = !rig && p.grounded && spd > 0.4 ? Math.abs(Math.sin(now * 0.017)) * 0.09 : 0;
+    const bob = !rig && p.grounded && spd > 0.4 && !wrActive ? Math.abs(Math.sin(now * 0.017)) * 0.09 : 0;
     g.position.set(dispPos[i].x, dispPos[i].y + bob, dispPos[i].z);
     g.rotation.y = dispRot[i];
 
@@ -1341,7 +1428,7 @@ function tick(now) {
       g.rotation.x = clamp(spd * 0.03, 0, 0.22);
     } else {
       vis.scale.set(1, 1, 1);
-      g.rotation.x = (!rig && p.powerAnim > 0) ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.024, 0, 0.16);
+      g.rotation.x = wrActive ? (i === 1 ? 0.14 : 0.06) : ((!rig && p.powerAnim > 0) ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.024, 0, 0.16));
     }
 
     if (rig) {
@@ -1350,7 +1437,7 @@ function tick(now) {
       else if ((p.dashAnim || 0) > 0.02 && rig.actions.Dash) clip = 'Dash';
       else if ((p.powerAnim || 0) > 0.04) clip = 'Cast';
       else if (!p.grounded) clip = 'Jump';
-      else if (spd > 0.45) clip = 'Run';
+      else if (spd > 0.45 && !wrActive) clip = 'Run';
       const fadeDur = (clip === 'Cast' || clip === 'Dash') ? 0.05 : 0.12;
       const act = fadeRigAnim(rig, clip, fadeDur);
       if (act) act.timeScale = clip === 'Run' ? clamp(spd / 5.2, 0.82, 1.48) : (clip === 'Dash' ? 1.25 : 1.0);
@@ -1388,8 +1475,8 @@ function tick(now) {
     }
 
     const fl = floorInfoAt(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
-    const floorY = fl.y;
-    if (p.grounded && spd > 1.15 && (p.stun || 0) <= 0 && !inHitStop) {
+    const floorY = wrActive ? (dispPos[i].y - 0.02) : fl.y;
+    if (!wrActive && p.grounded && spd > 1.15 && (p.stun || 0) <= 0 && !inHitStop) {
       stepTimers[i] -= dt * clamp(spd / 4.8, 0.78, 1.35);
       if (stepTimers[i] <= 0) {
         audio.step(fl.surface, hPan);
@@ -1513,7 +1600,68 @@ function tick(now) {
     }
   }
 
-  // Hazelight-style directed co-op camera: contextual zones + 1.3s puzzle-reveal cutaways
+  // Sync 3D Maelstrom Wave-Rider Sled, Sea-Archway, Reef Spires & Swooping Attackers!
+  waveSled.visible = wrActive;
+  if (refs.waveLaunch) {
+    refs.waveLaunch.visible = !!(wr && !wr.active && !wr.done && state.level.goal?.unlocked);
+    if (refs.waveLaunch.visible) refs.waveLaunch.scale.setScalar(1 + Math.sin(now * 0.008) * 0.12);
+  }
+  if (wr) {
+    for (let i = 0; i < refs.waveObstacles.length; i++) {
+      const obj = refs.waveObstacles[i], o = wr.obstacles[i];
+      if (!obj || !o) continue;
+      const u = obj.userData;
+      if (u.kind === 'reef') {
+        u.foam.scale.setScalar(1 + Math.sin(now * 0.006 + i) * 0.08);
+        u.mine.visible = !o.hit;
+        u.mine.rotation.y = now * 0.004;
+      } else if (u.kind === 'buoy') {
+        u.crystal.rotation.y = now * 0.003;
+        u.gimbal.rotation.z = now * 0.002;
+        u.barrier.visible = !o.open;
+        u.barrier.material.opacity = 0.28 + Math.sin(now * 0.015) * 0.12;
+        u.buoyMat.emissiveIntensity = o.open ? 4.8 : 1.8 + Math.sin(now * 0.006) * 0.5;
+      }
+    }
+  }
+  if (wrActive) {
+    waveSled.position.set(wr.x, wr.y, wr.z);
+    waveSled.rotation.x = clamp(-(wr.vz || 0) * 0.055, -0.32, 0.32);
+    waveSled.rotation.z = clamp((state.players[1]?.vy || 0) * 0.025, -0.18, 0.24);
+    const su = waveSled.userData;
+    su.aimPivot.rotation.y = -(wr.aimAngle || 0);
+    su.reticle.rotation.z = now * 0.004;
+    su.boostRing.visible = (wr.boost || 0) > 0.05;
+    if (su.boostRing.visible) su.boostRing.scale.setScalar(1 + Math.sin(now * 0.02) * 0.1);
+    const pulse = 1 + Math.sin(now * 0.014) * 0.06;
+    su.bowFoam.scale.set(1.05 * pulse, 1.45, 1);
+  }
+  const atts = wrActive ? (wr.attackers || []) : [];
+  for (let i = 0; i < waveAttackerPool.length; i++) {
+    const slot = waveAttackerPool[i], a = atts[i];
+    slot.visible = !!a;
+    if (!a) continue;
+    slot.position.set(a.x, a.y, a.z);
+    const u = slot.userData;
+    const isSkimmer = a.kind === 'skimmer';
+    u.skimmer.visible = isSkimmer;
+    u.crabStd.visible = !isSkimmer && !a.armored;
+    u.crabArm.visible = !isSkimmer && !!a.armored;
+    if (isSkimmer) {
+      u.skimmer.userData.rotor.rotation.y = now * 0.035;
+      slot.rotation.set(0, 0, a.stunned ? 0.45 : 0.14);
+    } else {
+      // Face -X toward the incoming wave sled!
+      slot.rotation.set(0, Math.PI, 0);
+      const rig = a.armored ? u.rigArm : u.rigStd;
+      if (rig) {
+        fadeRigAnim(rig, a.stunned ? 'Stun' : 'Run', 0.08);
+        rig.mixer.update(animDt);
+      }
+    }
+  }
+
+  // Hazelight-style directed co-op camera: contextual zones + Wave-Rider chase camera + 1.3s puzzle-reveal cutaways
   const p0 = state.players[0], p1 = state.players[1];
   if (p0 && p1) {
     const mx = (dispPos[0].x + dispPos[1].x) / 2;
@@ -1522,21 +1670,26 @@ function tick(now) {
     const spread = Math.hypot(dispPos[0].x - dispPos[1].x, dispPos[0].z - dispPos[1].z);
     const dist = Math.max(14, Math.min(25, 12 + spread * 0.85)) + (state.chapter === 3 ? 4 : 0);
 
-    // Contextual camera zone biases so multi-lane puzzles & boss arena read effortlessly
+    // Contextual camera zone biases so multi-lane puzzles, Wave-Rider Strait & boss arena read effortlessly
     let xBias = 0, yBias = 0, zBias = 0;
-    if (state.chapter === 1 && mx > 24) {
-      // Split Pier: elevate slightly so both front & back co-op lanes frame clearly
-      yBias = 1.7; zBias = 1.1;
-    } else if (state.chapter === 2 && mx > 23 && mx < 37) {
-      // Mirror Turn chamber: crisp overhead puzzle angle for reflected sun-beams
-      yBias = 2.5; zBias = 0.8;
-    } else if (state.chapter === 2 && mx >= 37) {
-      // Lantern Stairs: slight side yaw to showcase the vertical bell-stair climb
-      xBias = -1.8; yBias = 1.4;
-    }
+    if (wrActive) {
+      _wantPos.set(wr.x - 2.6, 8.2, wr.z * 0.55 + 15.2);
+      _wantLook.set(wr.x + 5.2, wr.y + 1.35, wr.z * 0.42);
+    } else {
+      if (state.chapter === 1 && mx > 24 && mx < 74) {
+        // Split Pier: elevate slightly so both front & back co-op lanes frame clearly
+        yBias = 1.7; zBias = 1.1;
+      } else if (state.chapter === 2 && mx > 23 && mx < 37) {
+        // Mirror Turn chamber: crisp overhead puzzle angle for reflected sun-beams
+        yBias = 2.5; zBias = 0.8;
+      } else if (state.chapter === 2 && mx >= 37) {
+        // Lantern Stairs: slight side yaw to showcase the vertical bell-stair climb
+        xBias = -1.8; yBias = 1.4;
+      }
 
-    _wantPos.set(mx + dist * 0.12 + xBias, my + dist * 0.45 + yBias, mz + dist * 0.92 + zBias);
-    _wantLook.set(mx + 0.6, my + 0.3, mz - 0.8);
+      _wantPos.set(mx + dist * 0.12 + xBias, my + dist * 0.45 + yBias, mz + dist * 0.92 + zBias);
+      _wantLook.set(mx + 0.6, my + 0.3, mz - 0.8);
+    }
 
     // Ch. 3 Arena: keep Tempest-9 framed alongside both heroes
     const boss = state.level?.boss;
@@ -1576,7 +1729,7 @@ function tick(now) {
       camera.updateProjectionMatrix();
     }
 
-    const a = 1 - Math.exp(-4.5 * dt);
+    const a = 1 - Math.exp((wrActive ? -9.5 : -4.5) * dt);
     camPos.lerp(_wantPos, a); camLook.lerp(_wantLook, a);
     camera.position.copy(camPos);
     if (shake > 0) {
