@@ -420,15 +420,21 @@ function loadRiggedHero(idx, file) {
     for (const clip of gltf.animations || []) actions[clip.name] = mixer.clipAction(clip);
     if (actions.Idle) actions.Idle.play();
     const browsBone = root.getObjectByName('Brows') || null;
+    const headBone = root.getObjectByName('Head') || null;
+    const propBone = root.getObjectByName(idx === 0 ? 'Lantern' : 'BellSwing') || null;
     heroRigs[idx] = {
       root, mixer, actions, cur: 'Idle',
       orbMat: root.userData.orbMat,
       eyesBone: root.getObjectByName('Eyes') || null,
       browsBone,
       browsRestY: browsBone ? browsBone.position.y : 0,
+      headBone,
+      propBone,
       mouthBone: root.getObjectByName('Mouth') || null,
       blinkWait: 1.8 + idx * 1.1,
       blinkDur: 0,
+      lastRunPh: 0,
+      lastCastPh: 0,
     };
   });
 }
@@ -1113,8 +1119,24 @@ function tick(now) {
     objBeacon.visible = false;
   }
 
-  audio.setMode(state.phase === 'victory' ? 'victory' : state.chapter === 3 ? 'boss' : state.chapter === 2 ? 'mystic' : 'explore');
+  const aReact = audio.getAudioReactive ? audio.getAudioReactive() : { musicPulse: 0, bassBeat: 0, sfxEnergy: 0 };
+  const wrNow = state.level?.waveRun;
+  const musicMode = state.phase === 'victory' ? 'victory'
+    : state.chapter === 3 ? 'boss'
+    : state.chapter === 2 ? 'mystic'
+    : wrNow?.active ? 'surf' : 'explore';
+  audio.setMode(musicMode);
   const lumenPan = panOf(dispPos[0].x), tidePan = panOf(dispPos[1].x);
+  audio.updateFluid?.({
+    surfing: !!wrNow?.active,
+    surfSpeed: wrNow?.active ? ((wrNow.boost || 0) > 0 ? 10.4 : 7.5) : 0,
+    surfCarve: wrNow?.vz || 0,
+    surfAirborne: !!(wrNow?.active && wrNow.y > 0.34),
+    lanternOn: !!state.players?.[0]?.lantern,
+    bossGale: (state.level?.boss?.suctionActive && state.level?.boss?.state === 'sweep') ? (1 + (3 - state.level.boss.hp) * 0.35) : 0,
+    paused: !!state.paused,
+    pan: panOf(wrNow?.x ?? dispPos[0].x),
+  });
   if (state.fx) {
     if (state.fx.beam > lastFx.beam) audio.play('beam', lumenPan);
     if (state.fx.wave > lastFx.wave) audio.play('wave', tidePan);
@@ -1127,9 +1149,10 @@ function tick(now) {
   }
   if (state.event !== lastEvent) {
     lastEvent = state.event;
+    const spkPan = state.speaker === 'tide' ? tidePan : state.speaker === 'lumen' ? lumenPan : 0;
     if (audio.isEnabled() && lastSpokenEvent !== state.event) {
       lastSpokenEvent = state.event;
-      audio.speak(state.voiceId, state.speaker);
+      audio.speak(state.voiceId || state.call || '', state.speaker, spkPan);
     }
     const c = state.call || '';
     if (/restored|victory/i.test(c)) { audio.play('victory'); look.pulseBloom?.(0.6); }
@@ -1207,7 +1230,15 @@ function tick(now) {
     }
     const gears = state.level.gears || [];
     for (let i = 0; i < refs.gears.length; i++) {
-      if (gears[i]) refs.gears[i].rotation.y = -gears[i].angle;
+      const gr = gears[i], gm = refs.gears[i];
+      if (!gr || !gm) continue;
+      gm.rotation.y = -gr.angle;
+      const tooth = Math.floor((gr.angle / (Math.PI * 2)) * 10);
+      if (gm.userData.lastTooth !== undefined && gm.userData.lastTooth !== tooth && !inHitStop) {
+        const near = Math.min(Math.hypot(dispPos[0].x - gr.x, dispPos[0].z - gr.z), Math.hypot(dispPos[1].x - gr.x, dispPos[1].z - gr.z));
+        if (near < 7.8) audio.play('gearTick', panOf(gr.x));
+      }
+      gm.userData.lastTooth = tooth;
     }
     const motes = state.level.motes || [];
     for (let i = 0; i < refs.motes.length; i++) {
@@ -1216,6 +1247,7 @@ function tick(now) {
         m.visible = !mt.taken;
         m.rotation.y = now * 0.003 + i;
         m.position.y = mt.y + Math.sin(now * 0.004 + i) * 0.16;
+        m.scale.setScalar(1 + aReact.musicPulse * 0.16);
       }
     }
     const enemies = state.level.enemies || [];
@@ -1229,8 +1261,16 @@ function tick(now) {
           g.position.set(en.x, en.y, en.z);
           g.rotation.y = -en.facing;
           g.rotation.z = 0;
-          fadeRigAnim(rig, en.state === 'stunned' ? 'Stun' : 'Run', 0.1);
+          const eAct = fadeRigAnim(rig, en.state === 'stunned' ? 'Stun' : 'Run', 0.1);
           rig.mixer.update(animDt);
+          // Frame-synced clockwork crab scuttle ticks when nearby!
+          if (en.state === 'patrol' && eAct && Math.abs(en.x - camLook.x) < 9.5 && !inHitStop) {
+            const cDur = eAct.getClip()?.duration || 0.5;
+            const ph = (eAct.time % cDur) / cDur;
+            const prev = rig.lastPh ?? ph;
+            if ((prev < 0.35 && ph >= 0.35) || (prev > ph && ph >= 0.35)) audio.play('crabStep', panOf(en.x));
+            rig.lastPh = ph;
+          }
         } else {
           const waddle = en.state === 'patrol' ? Math.abs(Math.sin(now * 0.014 + i)) * 0.09 : 0;
           g.position.set(en.x, en.y + waddle, en.z);
@@ -1310,7 +1350,9 @@ function tick(now) {
     const rg = state.level.mirrorRig;
     if (rg) {
       for (let i = 0; i < refs.mirrors.length; i++) {
-        const turn = refs.mirrors[i].userData.turn, want = mirrorYaw(rg.mirrors[i].o);
+        const u = refs.mirrors[i].userData, turn = u.turn, want = mirrorYaw(rg.mirrors[i].o);
+        if (u.lastO !== undefined && u.lastO !== rg.mirrors[i].o) audio.play('creak', panOf(rg.mirrors[i].x));
+        u.lastO = rg.mirrors[i].o;
         turn.rotation.y += (want - turn.rotation.y) * (1 - Math.exp(-10 * dt));
       }
       const lg = refs.lock.userData.gem, sg = refs.storm.userData.gem;
@@ -1433,6 +1475,9 @@ function tick(now) {
       g.rotation.x = wrActive ? (i === 1 ? 0.14 : 0.06) : ((!rig && p.powerAnim > 0) ? Math.sin(p.powerAnim * 18) * 0.35 : clamp(spd * 0.024, 0, 0.16));
     }
 
+    const fl = floorInfoAt(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
+    const floorY = wrActive ? (dispPos[i].y - 0.02) : fl.y;
+
     if (rig) {
       let clip = 'Idle';
       if ((p.stun || 0) > 0) clip = 'Stun';
@@ -1445,7 +1490,34 @@ function tick(now) {
       if (act) act.timeScale = clip === 'Run' ? clamp(spd / 5.2, 0.82, 1.48) : (clip === 'Dash' ? 1.25 : 1.0);
       if (rig.browsBone) rig.browsBone.position.y = rig.browsRestY;
       rig.mixer.update(animDt);
-      if (rig.orbMat) rig.orbMat.emissiveIntensity = p.powerAnim > 0 ? 6.0 : 2.6 + Math.sin(now * 0.006) * 0.5;
+
+      // Frame-accurate skeletal keyframe -> foley audio synchronization!
+      if (act && !inHitStop) {
+        const cDur = act.getClip()?.duration || 0.667;
+        const ph = (act.time % cDur) / cDur;
+        if (clip === 'Run' && !wrActive && p.grounded && (p.stun || 0) <= 0) {
+          const prev = rig.lastRunPh;
+          const crossed = (t) => (prev < t && ph >= t) || (prev > ph && (prev < t || ph >= t));
+          if (crossed(0.22)) { audio.step(fl.surface, hPan, false); }
+          else if (crossed(0.72)) { audio.step(fl.surface, hPan, true); }
+          rig.lastRunPh = ph;
+        } else if (clip === 'Cast') {
+          const prev = rig.lastCastPh;
+          if (prev < 0.10 && ph >= 0.10) audio.play(i === 0 ? 'staffSwing' : 'bellSwing', hPan);
+          rig.lastCastPh = ph;
+        } else {
+          rig.lastCastPh = 0;
+        }
+      }
+
+      // Audio-reactive idle musical groove & lantern/bell shimmer!
+      if (clip === 'Idle' && (aReact.bassBeat > 0.04 || aReact.musicPulse > 0.04)) {
+        if (rig.headBone) rig.headBone.rotation.x += aReact.bassBeat * 0.055;
+        if (rig.propBone) rig.propBone.rotation.z += Math.sin(now * 0.008 + i) * aReact.musicPulse * 0.14;
+      }
+      if (rig.orbMat) {
+        rig.orbMat.emissiveIntensity = p.powerAnim > 0 ? 6.2 : 2.5 + aReact.musicPulse * 1.4 + aReact.sfxEnergy * 1.6 + Math.sin(now * 0.006) * 0.35;
+      }
       // Natural eyelid blinking & dazed eye-squeeze
       if (rig.eyesBone) {
         rig.blinkWait -= dt;
@@ -1457,9 +1529,9 @@ function tick(now) {
         const shut = (p.stun || 0) > 0 || rig.blinkDur > 0;
         rig.eyesBone.scale.set(1, shut ? 0.10 : 1, 1);
       }
-      // Real-time syllable lip-sync & eyebrow raise driven by neural human voice acting waveform!
+      // Real-time formant-vocal syllable lip-sync & eyebrow raise!
       const who = i === 0 ? 'lumen' : 'tide';
-      const mOpen = vState.speaker === who ? vState.mouth : (p.powerAnim > 0.05 ? 0.45 : 0);
+      const mOpen = vState.speaker === who ? vState.mouth : (p.powerAnim > 0.05 ? 0.42 : 0);
       if (rig.mouthBone) {
         rig.mouthBone.scale.set(1 + mOpen * 0.35, 0.55 + mOpen * 2.3, 1);
       }
@@ -1474,15 +1546,12 @@ function tick(now) {
       if (hu.orb) hu.orb.material.emissiveIntensity = p.powerAnim > 0 ? 6 : 2.5 + Math.sin(now * 0.006) * 0.5;
       if (hu.crown) hu.crown.rotation.z = Math.sin(now * 0.002) * 0.06;
       if (hu.bell) hu.bell.rotation.z = p.powerAnim > 0 ? Math.sin(now * 0.05) * 0.6 : Math.sin(now * 0.003) * 0.1;
-    }
-
-    const fl = floorInfoAt(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
-    const floorY = wrActive ? (dispPos[i].y - 0.02) : fl.y;
-    if (!wrActive && p.grounded && spd > 1.15 && (p.stun || 0) <= 0 && !inHitStop) {
-      stepTimers[i] -= dt * clamp(spd / 4.8, 0.78, 1.35);
-      if (stepTimers[i] <= 0) {
-        audio.step(fl.surface, hPan);
-        stepTimers[i] = 0.27;
+      if (!wrActive && p.grounded && spd > 1.15 && (p.stun || 0) <= 0 && !inHitStop) {
+        stepTimers[i] -= dt * clamp(spd / 4.8, 0.78, 1.35);
+        if (stepTimers[i] <= 0) {
+          audio.step(fl.surface, hPan);
+          stepTimers[i] = 0.27;
+        }
       }
     }
     sh.visible = floorY > -2.0 && look.level === 0;

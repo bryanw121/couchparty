@@ -196,12 +196,17 @@ for (const [file, minClips, needFace] of [
   }
 }
 
-// 9. Verify 44.1 kHz stereo MP3 music stems (Ch. 1, Ch. 2, Ch. 3, and vertical Co-op Synergy stem)
-for (const stem of ['music_ch1', 'music_ch2', 'music_ch3', 'music_synergy']) {
+// 9. Verify 5 humanized 44.1 kHz stereo MP3 music stems (Ch. 1, Ch. 2, Ch. 3, Surf, and 1:1 phase-locked Synergy stem)
+for (const stem of ['music_ch1', 'music_ch2', 'music_ch3', 'music_synergy', 'music_surf']) {
   const p = `public/coop-audio/${stem}.mp3`;
   assert.equal(assetType(p), 'audio/mpeg', `${p} must be allowed by assetType()`);
   assert.ok(fs.statSync(p).size > 150000, `${p} must be a valid stereo studio MP3 stem`);
 }
+assert.equal(
+  fs.statSync('public/coop-audio/music_ch1.mp3').size,
+  fs.statSync('public/coop-audio/music_synergy.mp3').size,
+  'music_synergy.mp3 must be 1:1 phase-locked in exact frame length to music_ch1.mp3'
+);
 
 // 10. Verify Maelstrom Wave-Rider Co-op Set-Piece (Tide wave-carving/jumping + Lumie 360° Sun-Beam defense + Solar Sea-Archway)
 {
