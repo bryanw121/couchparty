@@ -187,19 +187,15 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
       curVariant = g.variant || 'coastal';
       const vNames = { coastal: 'Coastal', neon: 'Neon', crafted: 'Crafted' };
       styleBtn.textContent = `Style: ${vNames[curVariant] || 'Coastal'}`;
-      styleBtn.hidden = !you?.isHost;
+      styleBtn.hidden = true;
       end.hidden = !you?.isHost;
       if (pause) pause.disabled = !playing;
       $('controls').classList.toggle('spectator', !playing);
       const isLumen = role === 'stitch';
-      const surfing = !!g.level?.waveRun?.active;
-      $('identity').textContent = p ? (isLumen ? `${p.name} · LUMEN (SUN-BEAM)` : `${p.name} · TIDE (TIDAL BELL)`) : 'SPECTATING · 2 PLAYERS MAX';
-      $('roleHint').textContent = surfing
-        ? (isLumen ? 'AIM 360° TURRET · BEAM ATTACKERS!' : 'STEER WAVE · JUMP REEFS · WAVE SLAM!')
-        : (isLumen ? 'BEAM CRYSTALS/ENEMIES · MOVE+DASH' : 'WAVE ICE/ENEMIES · MOVE+DASH');
-      $('power').textContent = isLumen ? 'BEAM' : 'WAVE';
+      $('identity').textContent = p ? (isLumen ? '☀️ LUMEN' : '🔔 TIDE') : '👁';
+      $('power').textContent = isLumen ? '☀️ BEAM' : '🔔 WAVE';
       $('power').classList.toggle('patch', !isLumen);
-      $('alt').textContent = surfing ? (isLumen ? 'SOLAR FLARE' : 'SURGE BOOST') : (isLumen ? 'DASH / RECALL' : 'DASH / PING');
+      $('alt').textContent = '⚡ DASH';
     },
     stop() {
       if (stopped) return;

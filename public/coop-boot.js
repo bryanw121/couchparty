@@ -4,8 +4,8 @@
   document.body.className=role==='controller'?'controller':role==='tv'?'tv':'solo';
   var begin=document.getElementById('begin');
   if(begin&&role!=='controller'&&role!=='tv'){
-    begin.textContent='Loading 3D Lighthouse…';
-    begin.onclick=function(){window.__COOP_AUTOSTART__=true;begin.textContent='Starting…';};
+    begin.textContent='…';
+    begin.onclick=function(){window.__COOP_AUTOSTART__=true;begin.textContent='…';};
   }
   var script=document.createElement('script');
   script.src='/game-assets/web-dist/coop-'+(role==='controller'?'controller':'view')+'.js?ref=__KART_REF__';

@@ -872,9 +872,10 @@ if (!embedded) {
     unlockAudio();
     started = true;
     victoryShown = false;
+    const ws = $('winSummary'); if (ws) ws.hidden = true;
     $('help').style.display = 'none';
   };
-  $('begin').textContent = 'Start Adventure';
+  $('begin').textContent = 'Play';
   $('begin').onclick = startAdventure;
   if (window.__COOP_AUTOSTART__ || params.get('autostart') === '1') {
     window.__COOP_AUTOSTART__ = false;
@@ -1033,9 +1034,10 @@ function tick(now) {
       refreshChapterBadges();
       const h = $('help');
       if (h) {
-        h.querySelector('strong').textContent = 'Starlight Beacon Restored! 👑';
+        h.querySelector('strong').textContent = '👑 Victory!';
         const combos = state.players.reduce((s, p) => s + (p.stats?.combos || 0), 0);
-        h.querySelector('span').innerHTML = `You calmed <b>Tempest-9</b> in <b>${tSec}s</b> with <b>${combos}</b> co-op combos &amp; unlocked the <b>Starlight Crown</b>!`;
+        const ws = $('winSummary');
+        if (ws) { ws.textContent = `${tSec}s · ${combos} ✦`; ws.hidden = false; }
         $('begin').textContent = 'Play Again';
         h.style.display = 'flex';
       }
@@ -1062,7 +1064,7 @@ function tick(now) {
   // Sync HUD (cached)
   const chTitle = state.chapterTitle || 'Lumen & Tide';
   if (hudCache.chapter !== chTitle) { hudCache.chapter = chTitle; $('chapterLabel').textContent = chTitle; hudCache.chapterAt = now; }
-  $('hud').classList.toggle('quiet', now - (hudCache.chapterAt || 0) > 3500);
+  $('hud').classList.toggle('quiet', now - (hudCache.chapterAt || 0) > 1600);
   const callTxt = state.call || '';
   if (hudCache.call !== callTxt) { hudCache.call = callTxt; $('call').textContent = callTxt; }
   const storyTxt = state.story || '';
@@ -1093,7 +1095,7 @@ function tick(now) {
   if (takenMotes >= 3 && !saveData.crown) {
     saveData.crown = true; crownEnabled = true; persistSave(); syncCrownUi();
   }
-  const moteTxt = `${takenMotes} / ${allMotes.length}`;
+  const moteTxt = `${takenMotes}/${allMotes.length}`;
   if ($('moteCount') && hudCache.motes !== moteTxt) { hudCache.motes = moteTxt; $('moteCount').querySelector('b').textContent = moteTxt; }
   if (obj && state.phase !== 'victory') {
     objBeacon.visible = true;

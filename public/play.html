@@ -310,9 +310,9 @@ $('rebuyBtn').onclick = () => send({ t: 'rebuy' });
 $('rebuyRequestBtn').onclick = () => send({t:'rebuy:request'});
 $('rebuyApprovals').onclick=e=>{const b=e.target.closest('[data-rebuy-action]');if(b)send({t:'rebuy:'+b.dataset.rebuyAction,pid:b.dataset.pid});};
 $('cashBtn').onclick = () => { if (confirm('Cash out and watch the rest of the game?')) send({ t: 'cashout' }); };
-const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys',rebuyLimit:'Rebuys per player',bots:'Computer players', laps: 'Laps', items: 'Items',points:'First to (win by 2)',chapter:'Starting chapter' };
+const OPT_LABEL = { buyIn: 'Buy-in', blinds: 'Blinds', rebuys: 'Rebuys',rebuyLimit:'Rebuys per player',bots:'Computer players', laps: 'Laps', items: 'Items',points:'First to (win by 2)',chapter:'Chapter' };
 const pokerSetupMarkup=$('tableSetupIntro').innerHTML;
-const optText = (k, v) => k === 'chapter' ? (v === 4 ? '🌊 Wave-Run' : 'Ch. ' + v) : k === 'bots' ? v?String(v)+' bots':'No bots' : k==='rebuyLimit'?String(v):k === 'laps'||k==='points' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
+const optText = (k, v) => k === 'chapter' ? (v === 4 ? '🌊 Surf' : 'Ch. ' + v) : k === 'bots' ? v?String(v)+' bots':'No bots' : k==='rebuyLimit'?String(v):k === 'laps'||k==='points' ? String(v) : k === 'buyIn' ? '$' + v : k === 'blinds' ? v.split('/').map((x) => '$' + x).join('/') : v ? 'On' : 'Off';
 const settingsLine = (g) => { const st = S.settings && S.settings[g.id]; return st ? Object.keys(g.options).map((k) => `${OPT_LABEL[k]} ${optText(k, st[k])}`).join(' · ') : ''; };
 
 
@@ -777,7 +777,7 @@ function renderLobby() {
   const setup = S.phase === 'setup';
   $('gameOpts').hidden = setup;
   $('tableSetupIntro').hidden = !setup;
-  if(setup){const v=S.selected==='volley',c=S.selected==='coop';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike.</p>':c?'<img src="__COOP_ART__" alt="Lumen and Tide" style="width:100%;border-radius:18px"><div class="party-eyebrow">Lumen &amp; Tide · The Clockwork Lighthouse</div><h1 class="party-title">Sun-Beam &amp; Tidal Bell.</h1><p class="party-copy">2-player co-op across 3 lighthouse chapters + Tempest-9 Storm Boss. AI partner fills slot 2 when playing solo.</p>':pokerSetupMarkup;}
+  if(setup){const v=S.selected==='volley',c=S.selected==='coop';$('tableSetupIntro').innerHTML=v?'<img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:18px"><div class="party-eyebrow">Bolleyvall · Prototype</div><h1 class="party-title">Meet you at the net.</h1><p class="party-copy">2v2 · bots fill empty spots. Move left, aim right. Jump + hit to spike.</p>':c?'<img src="__COOP_ART__" alt="Lumen and Tide" style="width:100%;border-radius:18px"><h1 class="party-title">Lumen &amp; Tide</h1><p class="party-copy">1–2 players · Co-op</p>':pokerSetupMarkup;}
   $('setupBack').hidden = !setup;
   $('hostPick').style.display = YOU.isHost ? 'flex' : 'none';
   $('guestWait').style.display = YOU.isHost ? 'none' : 'flex';
@@ -792,7 +792,7 @@ function renderLobby() {
     $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>
       `<label>${OPT_LABEL[k]}</label><div class="opts">${vals.filter(v=>k!=='bots'||v<=12-n).map((v) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${(k==='bots'?bots:st[k]) === v}">${optText(k, v)}</button>`).join('')}</div>`).join('') +
       (game.id === 'poker' ? '<div class="muted" role="status">'+n+' joined + '+bots+' computer = '+(n+bots)+' at the table.<br>12 seats total · 30-second turns · Play money.</div>' : '') : '';
-    $('startBtn').textContent = setup ? (game.id==='volley'?'Take the court':game.id==='coop'?'Start Adventure':'Deal the first hand') : `Start ${game.name}`;
+    $('startBtn').textContent = setup ? (game.id==='volley'?'Take the court':game.id==='coop'?'Play':'Deal the first hand') : `Start ${game.name}`;
     const opponents=game.id==='poker'?(st?.bots||0):0;
     const needsPlayers = n+opponents < game.min && (setup || game.id !== 'poker');
     $('startBtn').disabled = needsPlayers;

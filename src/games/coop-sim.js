@@ -30,26 +30,26 @@ export function cleanInput(m = {}) {
 
 export const CHAPTER_INFO = {
   1: {
-    title: 'Ch. 1 · Awakening at the Pier',
-    intro: "The Starlight Beacon shattered! Let's test our powers — I'll aim my Sun-Beam at that golden crystal!",
+    title: '1 · Pier',
+    intro: "Let's test our powers!",
     speaker: 'lumen',
     voiceId: 'ch1_intro',
   },
   2: {
-    title: 'Ch. 2 · The Crystal Spiral',
-    intro: "Tempest-9 froze the spiral stairs! Plant Light-Prisms in those glowing wall sockets, Lumen!",
+    title: '2 · Spiral',
+    intro: 'Plant Light-Prisms!',
     speaker: 'tide',
     voiceId: 'ch2_intro',
   },
   3: {
-    title: 'Ch. 3 · The Storm Crown (Tempest-9)',
-    intro: "THE SKY BELONGS TO THE STORM! You tiny sparks will never relight this tower!",
+    title: '3 · Boss',
+    intro: 'THE SKY BELONGS TO THE STORM!',
     speaker: 'boss',
     voiceId: 'ch3_intro',
   },
   4: {
-    title: 'Wave-Run · The Maelstrom Crossing',
-    intro: "Hop aboard my Tidal Crest, Lumie! I'll carve the storm-swells — you beam any attackers off our wave!",
+    title: '🌊 Surf',
+    intro: 'Ride the wave!',
     speaker: 'tide',
     voiceId: 'ch1_gate_open',
   },

@@ -183,7 +183,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 </div>
 <div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Bolleyvall · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
-<div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Lumen &amp; Tide · The Clockwork Lighthouse</div></div><div class="tv-table-setup"><img src="__COOP_ART__" alt="Lumen, Tide, and Tempest-9 on the Clockwork Lighthouse pier" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">The Starlight Beacon has shattered.</div><h1>Sun-Beam &amp; Tidal Bell.<br>Restore the light.</h1><p class="party-copy">Lumen plants Light-Prisms and blinds Tempest-9's storm-shield. Tide rings wave geysers, shatters storm-ice, and douses the Thunder Core. 1–2 players (AI partner fills slot 2).</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
+<div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Lumen &amp; Tide</div></div><div class="tv-table-setup"><img src="__COOP_ART__" alt="Lumen and Tide" style="width:100%;border-radius:24px"><div><h1>Lumen &amp; Tide</h1><p class="party-copy">☀️ + 🔔 · 1–2 players</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
 <div id="coop" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="poker" class="screen">
   <div class="row between">
@@ -448,9 +448,9 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function renderCoopSetup(s){
     show('coopSetup');
     var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
-    var names={1:'Awakening at the Pier',2:'Crystal Spiral',3:'Storm Crown',4:'Maelstrom Wave-Run'};
-    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+ch+' · '+(names[ch]||'')+'</b></div><div><small>SPIRITS</small><b>Lumen &amp; Tide</b></div><div><small>POWERS</small><b>Sun-Beam &amp; Bell</b></div>';
-    $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined · First 2 play · AI partner fills empty slot';
+    var names={1:'1 · Pier',2:'2 · Spiral',3:'3 · Boss',4:'🌊 Surf'};
+    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+(names[ch]||ch)+'</b></div>';
+    $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined';
   }
   function renderCoop(g){
     show('coop');

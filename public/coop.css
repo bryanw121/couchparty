@@ -26,16 +26,17 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 #speakerTag{padding:3px 9px;border-radius:8px;font-size:11px;font-weight:950;letter-spacing:.8px;background:#f5b841;color:#1b1a10;flex-shrink:0}
 #speakerTag.tide{background:#3cd6ea;color:#0e222b}
 #speakerTag.boss{background:#ff466e;color:#fff}
-#help{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);width:min(480px,92%);background:#162535f5;border:1px solid #ffd88a44;border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:12px;z-index:6;box-shadow:0 20px 60px #0008}
-#help strong{font-size:24px;color:#ffe6a8}
-#help span{font-size:14px;line-height:1.5;color:#d6e4ee}
-#help .chapters{display:flex;gap:8px;flex-wrap:wrap}
-#help .chapters button{flex:1;min-width:95px;background:#243a50;font-size:13px;padding:8px 10px}
+#help{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);width:min(390px,90%);background:#162535ee;backdrop-filter:blur(8px);border:1px solid #ffd88a44;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;z-index:6;box-shadow:0 20px 60px #0008;text-align:center}
+#help strong{font-size:22px;color:#ffe6a8}
+#help span{font-size:14px;font-weight:800;color:#d6e4ee}
+#help span[hidden]{display:none}
+#help .chapters{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+#help .chapters button{background:#243a50;font-size:13px;padding:8px 6px;min-width:0}
 #help .chapters button.on{background:#ffd36b;color:#1b2430;border-color:#fff}
 #begin{background:#52d6c8;color:#10252b;border:0;font-size:16px}
 #controls{display:none;position:relative;flex-shrink:0;background:radial-gradient(ellipse at top,#24384e,#131e2c);padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));touch-action:none;user-select:none}
-.control-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;letter-spacing:.8px;color:#a5e6e8;flex-wrap:wrap}
-.control-head #roleHint{margin-left:auto;color:#ffd88a;font-size:11px}
+.control-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;letter-spacing:.8px;color:#a5e6e8}
+.control-head #roleHint,.stick-area>span{display:none!important}
 .control-body{display:grid;grid-template-columns:1fr 1fr;gap:0;flex:1;min-height:180px}
 .stick-area{position:relative;min-height:180px;background:radial-gradient(circle,#44788838 0 28%,#74b0b012 29% 49%,transparent 50%);touch-action:none;overflow:hidden}
 .stick-base{position:absolute;width:112px;height:112px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#152e3a8a;border:2px solid #8bcec544;display:grid;place-items:center}

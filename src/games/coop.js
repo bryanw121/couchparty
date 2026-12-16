@@ -1,8 +1,8 @@
 import { createAdventure, cleanInput, setInput, setVariant, step, snapshot, compactFrame, adventureResults } from './coop-sim.js';
 
-export const meta = { id: 'coop', name: 'Lumen & Tide', min: 1, max: 2, blurb: '2-player co-op adventure · Sun-Beam & Tidal Bell' };
-export const OPTIONS = { chapter: [1, 4, 2, 3], style: ['coastal', 'neon', 'crafted'] };
-export const DEFAULTS = { chapter: 1, style: 'coastal' };
+export const meta = { id: 'coop', name: 'Lumen & Tide', min: 1, max: 2, blurb: 'Co-op adventure' };
+export const OPTIONS = { chapter: [1, 4, 2, 3] };
+export const DEFAULTS = { chapter: 1 };
 
 export function start(ctx) {
   const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1, ctx.settings?.style || 'coastal');
