@@ -981,6 +981,9 @@ function triggerImpact(shakeAmt = 0.22, bloomAmt = 0.38, freezeSec = 0.046) {
 }
 
 const panOf = (x) => clamp((x - camLook.x) / 10.5, -0.75, 0.75);
+const distOf = (x, z = 0) => clamp((Math.hypot(x - camLook.x, z - camLook.z) - 2.2) / 14.0, 0, 1);
+const prevHeroVy = [0, 0];
+let lastWaveCarveSign = 0;
 const _floorInfo = { y: -2.47, surface: 'wood' };
 function floorInfoAt(level, x, y, z) {
   let best = -2.5, surf = 'wood';
@@ -1201,6 +1204,8 @@ function tick(now) {
       const on = pl.active !== false;
       if (pl.kind === 'float') {
         // crates bob just under the surface, then rise when the pump fires
+        if (m.userData.wasOn === false && on && !inHitStop) audio.play('buoyancy', panOf(pl.x), distOf(pl.x, pl.z));
+        m.userData.wasOn = on;
         const k = m.userData.rise = (m.userData.rise ?? 0) + ((on ? 1 : 0) - (m.userData.rise ?? 0)) * (1 - Math.exp(-6 * dt));
         m.position.y = (1 - k) * -0.85 + Math.sin(now * 0.003 + pl.x) * 0.05;
         m.rotation.z = Math.sin(now * 0.002 + pl.x) * 0.03 * (1 - k * 0.5);
@@ -1236,7 +1241,7 @@ function tick(now) {
       const tooth = Math.floor((gr.angle / (Math.PI * 2)) * 10);
       if (gm.userData.lastTooth !== undefined && gm.userData.lastTooth !== tooth && !inHitStop) {
         const near = Math.min(Math.hypot(dispPos[0].x - gr.x, dispPos[0].z - gr.z), Math.hypot(dispPos[1].x - gr.x, dispPos[1].z - gr.z));
-        if (near < 7.8) audio.play('gearTick', panOf(gr.x));
+        if (near < 8.5) audio.play('gearTick', panOf(gr.x), clamp((near - 1.5) / 7.5, 0, 1));
       }
       gm.userData.lastTooth = tooth;
     }
@@ -1263,12 +1268,12 @@ function tick(now) {
           g.rotation.z = 0;
           const eAct = fadeRigAnim(rig, en.state === 'stunned' ? 'Stun' : 'Run', 0.1);
           rig.mixer.update(animDt);
-          // Frame-synced clockwork crab scuttle ticks when nearby!
-          if (en.state === 'patrol' && eAct && Math.abs(en.x - camLook.x) < 9.5 && !inHitStop) {
+          // Frame-synced 3D spatialized clockwork crab scuttle ticks when nearby!
+          if (en.state === 'patrol' && eAct && Math.abs(en.x - camLook.x) < 11.5 && !inHitStop) {
             const cDur = eAct.getClip()?.duration || 0.5;
             const ph = (eAct.time % cDur) / cDur;
             const prev = rig.lastPh ?? ph;
-            if ((prev < 0.35 && ph >= 0.35) || (prev > ph && ph >= 0.35)) audio.play('crabStep', panOf(en.x));
+            if ((prev < 0.35 && ph >= 0.35) || (prev > ph && ph >= 0.35)) audio.play('crabStep', panOf(en.x), distOf(en.x, en.z));
             rig.lastPh = ph;
           }
         } else {
@@ -1303,6 +1308,11 @@ function tick(now) {
     for (const l of state.level.latches || []) {
       const m = refs.latches.get(l.id);
       if (m) {
+        const latchState = l.locked ? 2 : l.pinned ? 1 : 0;
+        if (m.userData.lastLatch !== undefined && latchState > m.userData.lastLatch) {
+          audio.play('latch', panOf(l.x), distOf(l.x, l.z));
+        }
+        m.userData.lastLatch = latchState;
         m.position.y = l.y + (l.pinned || l.locked ? 0 : Math.sin(l.phase) * 0.45);
         m.material = l.locked ? mats.latchDone : l.pinned ? mats.latchPin : mats.latch;
       }
@@ -1323,6 +1333,8 @@ function tick(now) {
     for (let i = 0; i < refs.walls.length; i++) {
       const g = refs.walls[i], w = walls[i], u = g.userData;
       if (!w) continue;
+      if (u.wasOpen === false && w.open && u.slide) audio.play('doorOpen', panOf(w.x), distOf(w.x, w.z));
+      u.wasOpen = !!w.open;
       if (u.slide) { u.slide.position.y += ((w.open ? -2.7 : 0) - u.slide.position.y) * (1 - Math.exp(-5 * dt)); u.slide.visible = u.slide.position.y > -2.6; }
       else if (w.kind === 'ice' || w.kind === 'dark') {
         u.gone = (u.gone ?? 0) + ((w.open ? 1 : 0) - (u.gone ?? 0)) * (1 - Math.exp(-7 * dt));
@@ -1341,7 +1353,10 @@ function tick(now) {
     for (let i = 0; i < refs.bells.length; i++) {
       const u = refs.bells[i].userData, b = bells[i];
       if (!b) continue;
-      if (b.rung && !u.rungAt) u.rungAt = now;
+      if (b.rung && !u.rungAt) {
+        u.rungAt = now;
+        audio.play('bellPost', panOf(b.x), distOf(b.x, b.z));
+      }
       if (!b.rung) u.rungAt = 0;
       const t = u.rungAt ? (now - u.rungAt) / 1000 : 99;
       u.pivot.rotation.z = Math.sin(t * 14) * 0.5 * Math.exp(-t * 1.4) + Math.sin(now * 0.0015 + i) * 0.04;
@@ -1381,6 +1396,13 @@ function tick(now) {
       bossDispAngle = shortestAngleLerp(bossDispAngle, b.angle, 1 - Math.exp(-14 * dt));
       bossRoot.position.set(b.x, b.y + (b.state === 'hurt' ? Math.sin(now * 0.04) * 0.18 : 0), b.z);
       bossRoot.rotation.y = bossDispAngle;
+      if (b.state === 'sweep' && !inHitStop) {
+        const sweepHalf = Math.floor(b.angle / Math.PI);
+        if (bossRoot.userData.lastSweepHalf !== undefined && bossRoot.userData.lastSweepHalf !== sweepHalf) {
+          audio.play('bossSweep', panOf(b.x), 0.25);
+        }
+        bossRoot.userData.lastSweepHalf = sweepHalf;
+      }
       if (bossRig) {
         const bClip = b.state === 'hurt' ? 'Hurt' : b.state === 'jammed' ? 'Jammed' : 'Sweep';
         fadeRigAnim(bossRig, bClip, 0.15);
@@ -1434,9 +1456,20 @@ function tick(now) {
     const p = state.players[i], g = playerGroups[i], vis = playerVisuals[i], sh = playerShadows[i];
     if (!p) continue;
     const hPan = panOf(dispPos[i].x);
-    if (p.vy > 7.5 && !lastJump[i]) audio.play('jump', hPan);
-    lastJump[i] = p.vy > 7.5;
-    if (p.grounded && !lastGrounded[i] && !wrActive) { audio.play('land', hPan); landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); stepTimers[i] = 0.22; }
+    const flNow = floorInfoAt(state.level, dispPos[i].x, dispPos[i].y, dispPos[i].z);
+    if (p.vy > 7.2 && !lastJump[i]) {
+      audio.play(lastGrounded[i] ? 'jump' : 'doubleJump', hPan);
+    } else if (!p.grounded && p.vy > 7.2 && prevHeroVy[i] < 2.5) {
+      audio.play('doubleJump', hPan);
+    }
+    lastJump[i] = p.vy > 7.2;
+    if (p.grounded && !lastGrounded[i] && !wrActive) {
+      const fallImpact = clamp(Math.max(3.5, -prevHeroVy[i]) / 13.5, 0.38, 1.25);
+      if (audio.land) audio.land(flNow.surface, hPan, fallImpact);
+      else audio.play('land', hPan);
+      landSquash[i] = 0.18; puffDust(p.x, p.y, p.z); stepTimers[i] = 0.22;
+    }
+    prevHeroVy[i] = p.vy || 0;
     lastGrounded[i] = !!p.grounded;
     landSquash[i] = Math.max(0, landSquash[i] - dt);
 
@@ -1497,9 +1530,10 @@ function tick(now) {
         const ph = (act.time % cDur) / cDur;
         if (clip === 'Run' && !wrActive && p.grounded && (p.stun || 0) <= 0) {
           const prev = rig.lastRunPh;
+          const velNorm = clamp(spd / 5.8, 0.38, 1.15);
           const crossed = (t) => (prev < t && ph >= t) || (prev > ph && (prev < t || ph >= t));
-          if (crossed(0.22)) { audio.step(fl.surface, hPan, false); }
-          else if (crossed(0.72)) { audio.step(fl.surface, hPan, true); }
+          if (crossed(0.22)) { audio.step(fl.surface, hPan, false, velNorm); }
+          else if (crossed(0.72)) { audio.step(fl.surface, hPan, true, velNorm); }
           rig.lastRunPh = ph;
         } else if (clip === 'Cast') {
           const prev = rig.lastCastPh;
@@ -1699,6 +1733,17 @@ function tick(now) {
     waveSled.position.set(wr.x, wr.y, wr.z);
     waveSled.rotation.x = clamp(-(wr.vz || 0) * 0.055, -0.32, 0.32);
     waveSled.rotation.z = clamp((state.players[1]?.vy || 0) * 0.025, -0.18, 0.24);
+    const carveSign = Math.abs(wr.vz || 0) > 4.4 ? Math.sign(wr.vz) : 0;
+    if (carveSign !== 0 && carveSign !== lastWaveCarveSign && wr.y < 0.25) {
+      audio.play('wakeSkim', panOf(wr.x));
+    }
+    if (carveSign !== 0) lastWaveCarveSign = carveSign;
+    for (const o of wr.obstacles || []) {
+      if (o.kind === 'reef' && !o.passedSfx && wr.x > o.x && Math.abs(wr.z - o.z) < 4.4) {
+        o.passedSfx = true;
+        audio.play('reefPass', panOf(o.x), 0.22);
+      }
+    }
     const su = waveSled.userData;
     su.aimPivot.rotation.y = -(wr.aimAngle || 0);
     su.reticle.rotation.z = now * 0.004;

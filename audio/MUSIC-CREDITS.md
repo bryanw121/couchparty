@@ -58,3 +58,6 @@ slightly from live Web Audio playback.
 - lobby.mp3 — "Upbeat Chiptune Theme" by nihilocrat (https://opengameart.org/content/upbeat-chiptune-theme)
 - airport-lounge.mp3 — "Airport Lounge" by Kevin MacLeod (incompetech.com), CC BY 4.0
 - card*.mp3 — Kenney.nl Casino Audio (CC0)
+
+## Lumen & Tide recorded score, field ambiences & multi-sample foley
+See [Lumen & Tide audio sources and CC0 / CC BY 3.0 terms](COOP-AUDIO-CREDITS.md) for full provenance of `public/coop-audio/music_*.mp3`, `public/coop-audio/amb_*.mp3`, and the 75-clip `public/coop-audio/sfx_bank.mp3` physical foley & vocal sprite.
