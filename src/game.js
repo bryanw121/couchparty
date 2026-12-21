@@ -272,6 +272,8 @@ export function handleSocket(ws) {
       }
       return;
     }
+    // The TV's own pause screen can end a race, in case every phone is gone.
+    if (role === 'tv' && m.t === 'quit') { if(room.paused&&room.phase==='game'&&room.selected==='kart'&&room.game)room.game.quit(); return; }
     if (role === 'tv' && m.t === 'tv:key') { if(!room.paused)tvKey(room, String(m.k)); return; }
     if(role==='tv'&&m.t==='tv:setting'){
       // The room TV already controls game selection/start. Setup fields use
