@@ -213,7 +213,7 @@ $('room').value = (params.get('room') || store.get('cp_room') || '').toUpperCase
 $('name').value = store.get('cp_name') || (testing ? 'You' : '');
 if ($('room').value && !$('name').value) setTimeout(() => $('name').focus(), 50);
 
-function show(id) { if(!$(id).classList.contains('on'))CPMenuPreviews.stop();if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
+function show(id) { if(!$(id).classList.contains('on'))CPMenuPreviews.stop();if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}if(id!=='poker')document.body.classList.remove('poker-turn');document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
 const networkHealth=window.CPNetworkHealth?window.CPNetworkHealth():null;
 window.CPKartDirectPhone=window.CPDirectKart?window.CPDirectKart.phone({signal:send,status:value=>networkHealth?.control(value)}):null;
 window.addEventListener('pagehide',()=>window.CPKartDirectPhone?.stop());
@@ -912,6 +912,7 @@ function renderPoker() {
   }
   const c = $('pkControls');
   c.style.display = me.myTurn ? 'flex' : 'none';
+  document.body.classList.toggle('poker-turn', !!me.myTurn);
   if (me.myTurn) {
     if (!wasMyTurn) { raiseTo = me.minTo; }
     raiseTo = Math.min(Math.max(raiseTo, me.minTo), me.maxTo);

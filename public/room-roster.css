@@ -11,3 +11,5 @@
 .roster-floating #rosterToggle{width:auto;min-width:130px;padding-inline:14px;font-size:12px}
 .roster-floating #rosterPanel{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(360px,calc(100vw - 28px));max-height:calc(100dvh - 84px);overflow:auto;padding:14px;background:#1a1d33;border:1px solid #ffffff30;border-radius:18px;box-shadow:0 8px 30px #0009}
 .roster-floating #rosterList{max-height:min(300px,calc(100dvh - 145px))}
+/* Hold'em is a scrolling page with buttons at the bottom, so Players sits at its end instead of floating over them. */
+#roomRoster.roster-docked{order:99}
