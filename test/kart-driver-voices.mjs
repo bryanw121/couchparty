@@ -16,7 +16,7 @@ for(const driver of DRIVERS){
  console.log('PASS',driver.name,'eight recorded event calls and delivery variation');
 }
 assert.equal(humanVoiceClip('cap','win'),'male-you_win');assert.equal(humanVoiceClip('bow','finish'),'female-congratulations');assert.equal(humanVoiceClip('cap','hit',0),'hurt-01');assert.equal(humanVoiceClip('cap','hit',1),'hurt-03');
-assert.equal(signatures.size,8,'all drivers have distinct PCM');
+assert.equal(signatures.size,DRIVERS.length,'all drivers have distinct PCM');
 const nodes=[],param=()=>({value:0}),node=()=>({gain:param(),connect(dest){return dest;},disconnect(){this.disconnected=true;},start(){},stop(){this.stopped=true;}});
 const ctx={state:'running',currentTime:0,sampleRate:22050,createBuffer:(channels,length)=>({length,copyToChannel(){}}),createGain:node,createBufferSource(){const s=node();nodes.push(s);return s;}};
 const original=soundEngine.output;soundEngine.output=()=>({ctx,out:node()});

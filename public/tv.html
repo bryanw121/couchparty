@@ -186,6 +186,8 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 </div>
 <div id="volleySetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Bolleyvall · Prototype</div></div><div class="tv-table-setup"><img src="__VOLLEY_ART__" alt="Beach volleyball" style="width:100%;border-radius:24px"><div><div class="party-eyebrow">Sun. Sand. One more rally.</div><h1>Your court.<br>Your crew.</h1><p class="party-copy">2v2 volleyball. Move and aim on your phone. Jump + hit to spike. Bots fill the empty spots.</p><div class="table-stakes" id="volleyRules"></div><p class="muted" id="volleyReady"></p></div></div></div>
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
+<div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Lumen &amp; Tide</div></div><div class="tv-table-setup"><img src="__COOP_ART__" alt="Lumen and Tide" style="width:100%;border-radius:24px"><div><h1>Lumen &amp; Tide</h1><p class="party-copy">☀️ + 🔔 · 1–2 players</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
+<div id="coop" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="poker" class="screen">
   <div class="row between">
     <div class="logo">Card Club · <span id="pkStreet">Preflop</span></div>
@@ -236,7 +238,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   var ws = null, code = null, S = null, retry = 500, tick = null, lastPhase = '';
   var embeddedTest = /[?&]test=1(?:&|$)/.test(location.search) && window.parent !== window;
   function testMessage(message) { if (embeddedTest) window.parent.postMessage(message, location.origin); }
-  if (embeddedTest) window.CPTestSound = function () { ac(); loadSamples(); music(true); volleySound(); soundHint(); };
+  if (embeddedTest) window.CPTestSound = function () { ac(); loadSamples(); music(true); volleySound(); coopSound(); soundHint(); };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -320,6 +322,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function musicFor(s) {
     if(s.paused){for(var name in musicTracks)musicTracks[name].pause();return;}
     var g = s && s.phase !== 'lobby' && s.g;
+    if (g && g.kind === 'coop') { for (var cn in musicTracks) musicTracks[cn].pause(); $('menuMusicCredit').style.display = 'none'; return; }
     var volley=g && g.kind==='volley', volleyResults=s && s.phase==='final' && s.selected==='volley';
     if (!g || g.kind !== 'kart' || g.phase === 'menu' || (g.phase === 'race' && g.raceId !== victoryRaceId)) kartCelebrating = false;
     var kartResults = s && s.phase === 'final' && s.selected === 'kart' && s.results && s.results.length;
@@ -402,6 +405,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
       else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
+      else if(m.t==='coop:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='coop'){if(!m.g.compact)S.g=m.g;renderCoop(m.g);}
       else if (m.t === 'fx' && FX[m.n]) FX[m.n]();
       else if (m.t === 'kin' && KART.engine) {if(kartDirect)kartDirect.server(m);else KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });}
     };
@@ -423,13 +427,15 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
-    else if (s.phase === 'setup') {if(s.selected==='volley')renderVolleySetup(s);else renderPokerSetup(s);}
+    else if (s.phase === 'setup') {if(s.selected==='volley')renderVolleySetup(s);else if(s.selected==='coop')renderCoopSetup(s);else renderPokerSetup(s);}
     else if (s.phase === 'final') renderFinal(s);
     else if (s.g && s.g.kind === 'poker') renderPoker(s.g);
     else if (s.g && s.g.kind === 'kart') renderKart(s.g);
     else if (s.g && s.g.kind === 'volley') renderVolley(s.g);
+    else if (s.g && s.g.kind === 'coop') renderCoop(s.g);
     if (!(s.g && s.g.kind === 'kart')) stopKart();
     if (!(s.g && s.g.kind === 'volley')) stopVolley();
+    if (!(s.g && s.g.kind === 'coop')) stopCoop();
     if(KART.engine)KART.engine.setPaused(!!s.paused);
     if(!s.paused&&musicOn)music(true);
   }
@@ -446,6 +452,22 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     volleyFrame.contentWindow.postMessage({t:'volley:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
+  var coopFrame=null;
+  function renderCoopSetup(s){
+    show('coopSetup');
+    var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
+    var names={1:'1 · Pier',2:'2 · Spiral',3:'3 · Boss',4:'🌊 Surf'};
+    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+(names[ch]||ch)+'</b></div>';
+    $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined';
+  }
+  function renderCoop(g){
+    show('coop');
+    if(!coopFrame){coopFrame=document.createElement('iframe');coopFrame.title='Lumen and Tide 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
+    coopFrame.contentWindow.postMessage({t:'coop:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
+  }
+  function stopCoop(){if(coopFrame){coopFrame.remove();coopFrame=null;}}
+  function coopSound(){try{if(coopFrame&&coopFrame.contentWindow.CPCoopSound)coopFrame.contentWindow.CPCoopSound();}catch(e){}}
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&coopFrame&&e.source===coopFrame.contentWindow&&e.data&&e.data.t==='coop:ready'&&S&&S.g&&S.g.kind==='coop'){renderCoop(S.g);if(AC&&AC.state==='running')coopSound();}});
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data?.t==='volley:audio')music(e.data.enabled===true);});
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);if(AC&&AC.state==='running')volleySound();gameMsg({t:'tv:game',a:'volley:ready'});}});
@@ -701,7 +723,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : "Hexas Toldem";
+    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : s.selected==='coop' ? 'Lumen & Tide · Clockwork Lighthouse' : "Hexas Toldem";
   }
 
   /* ---------- Poker ---------- */
@@ -839,14 +861,14 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     // Otherwise choosing a setting accidentally sends the global start command.
     if(e.target&&/^(SELECT|OPTION|INPUT|BUTTON)$/.test(e.target.tagName))return;
     var k = e.keyCode, key = null;
-    ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100);
+    ac(); loadSamples(); music(true); volleySound(); coopSound(); setTimeout(soundHint, 100);
     if (k === 13 || k === 32) autoFullscreen(e);
     if (k === 13 || k === 32 || k === 179 || k === 415 || k === 10252) key = 'ok';
     else if (k === 37) key = 'left';
     else if (k === 39) key = 'right';
     if (key) { sendKey(key); if (e.preventDefault) e.preventDefault(); }
   });
-  document.addEventListener('click', function (e) { ac(); loadSamples(); music(true); volleySound(); setTimeout(soundHint, 100); autoFullscreen(e); });
+  document.addEventListener('click', function (e) { ac(); loadSamples(); music(true); volleySound(); coopSound(); setTimeout(soundHint, 100); autoFullscreen(e); });
   // The same first click (or OK press) that turns sound on also hides the browser bar, once per visit.
   // Esc leaves fullscreen and it is never forced again; the Fullscreen button still works.
   var autoFullscreenDone = !!embeddedTest;

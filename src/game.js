@@ -3,10 +3,11 @@
 import * as poker from './games/poker.js';
 import * as kart from './games/kart.js';
 import * as volley from './games/volley.js';
+import * as coop from './games/coop.js';
 import {wireFrame,controllerFrame,volatileSend} from './realtime.js';
 
-const GAMES = { poker, kart, volley };
-const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }];
+const GAMES = { poker, kart, volley, coop };
+const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }, { ...coop.meta, options: coop.OPTIONS }];
 const ROOM_IDLE_MS = 30 * 60 * 1000;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const COLORS = ['#FFC83D', '#5EE6C8', '#8FB4FF', '#FF9F6B', '#FF7AB6', '#B79CFF', '#9BE36B', '#F4F5FA'];
@@ -35,7 +36,7 @@ function createRoom(code) {
     players: new Map(),
     phase: 'lobby', // lobby | setup | game | final
     selected: 'poker',
-    settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS }, volley:{...volley.DEFAULTS} }, // game setup options
+    settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS }, volley:{...volley.DEFAULTS}, coop:{...coop.DEFAULTS} }, // game setup options
     game: null,
     paused:false,pausedBy:null,
     results: null,
@@ -124,7 +125,7 @@ function stream(room,frame){
 function startGame(room, id) {
   const mod = GAMES[id || room.selected];
   if (!mod || room.phase === 'game') return;
-  if ((mod.meta.id === 'poker'||mod.meta.id==='volley') && room.phase === 'lobby') {
+  if ((mod.meta.id === 'poker'||mod.meta.id==='volley'||mod.meta.id==='coop') && room.phase === 'lobby') {
     room.selected = mod.meta.id;
     room.phase = 'setup';
     room.results = null;

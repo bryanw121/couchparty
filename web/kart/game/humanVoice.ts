@@ -48,6 +48,7 @@ const PROFILES: Record<string, CharacterVoiceProfile> = {
   horns: { f0: 540, f1: 980, f2: 2450, vibHz: 9.5, vibDepth: 0.04, grit: 0.0, chirp: 0.55, tempo: 1.18 },    // Yoshi: bouncy two-tone chirpy dino
   antenna: { f0: 610, f1: 1050, f2: 2650, vibHz: 10.5, vibDepth: 0.035, grit: 0.02, chirp: 0.45, tempo: 1.24 }, // Toad: high excitable falsetto
   bear: { f0: 132, f1: 520, f2: 1080, vibHz: 18.0, vibDepth: 0.055, grit: 0.38, chirp: 0.05, tempo: 0.9 },   // Donkey Kong: booming chesty jungle whoop
+  block: { f0: 215, f1: 640, f2: 1320, vibHz: 5.4, vibDepth: 0.018, grit: 0.14, chirp: 0.08, tempo: 0.98 }, // Steve: steady warm blocky adventurer baritone-tenor
 };
 
 interface Syllable {
