@@ -122,7 +122,7 @@ function stream(room,frame){
   if(!room.lastLegacyAt||now-room.lastLegacyAt>=1000/15){room.lastLegacyAt=now;if([...room.tvs].some(ws=>!ws.cpFrames)||[...room.players.values()].some(p=>p.ws&&!p.ws.cpFrames))broadcast(room,ws=>!ws.cpFrames);}
 }
 
-function startGame(room, id) {
+function startGame(room, id, again = null) {
   const mod = GAMES[id || room.selected];
   if (!mod || room.phase === 'game') return;
   if ((mod.meta.id === 'poker'||mod.meta.id==='volley'||mod.meta.id==='coop') && room.phase === 'lobby') {
@@ -143,7 +143,8 @@ function startGame(room, id) {
   room.phase = 'game';
   room.paused=false;room.pausedBy=null;
   room.results = null;
-  room.game = mod.start({ ...makeCtx(room), settings: room.settings[mod.meta.id] });
+  room.game = mod.start({ ...makeCtx(room), settings: room.settings[mod.meta.id], again });
+  if (room.game.begin) room.game.begin();
   broadcast(room);
 }
 
@@ -153,6 +154,7 @@ function endGame(room, results) {
     backToLobby(room);
     return;
   }
+  room.again = room.game && room.game.again ? room.game.again() : null;
   if (room.game) room.game.stop();
   room.game = null;
   room.phase = 'final';
@@ -160,6 +162,9 @@ function endGame(room, results) {
   room.results = results;
   broadcast(room);
 }
+
+// Same game, same settings, straight from the results.
+function playAgain(room) { if (room.phase === 'final') startGame(room, room.selected, room.again); }
 
 function backToLobby(room) {
   if (room.game) room.game.stop();
@@ -190,7 +195,9 @@ function tvKey(room, key) {
     } else if (key === 'ok') startGame(room);
   } else if (room.phase === 'setup' && key === 'ok') startGame(room);
   else if (room.phase === 'setup' && key === 'back') backToLobby(room);
-  else if (room.phase === 'final' && key === 'ok') backToLobby(room);
+  // The Roku app still sends OK here to mean the menu, so the TV page asks for another round by name.
+  else if (room.phase === 'final' && key === 'again') playAgain(room);
+  else if (room.phase === 'final' && (key === 'ok' || key === 'back')) backToLobby(room);
   else if (room.phase === 'game' && room.game && room.game.tvKey) room.game.tvKey(key);
   // The Roku app can't show 3D games; its OK sends 'menu' to leave them.
   else if (room.phase === 'game' && room.game && key === 'menu') room.game.quit ? room.game.quit() : backToLobby(room);
@@ -298,6 +305,7 @@ export function handleSocket(ws) {
       return;
     }
     if (m.t === 'start' && isHost) { if (room.phase === 'lobby') startGame(room, m.game); else if (room.phase === 'final') backToLobby(room); return; }
+    if (m.t === 'again' && isHost) { playAgain(room); return; }
     if (m.t === 'deal' && isHost && room.phase === 'setup') { startGame(room, room.selected); return; }
     if (m.t === 'quit' && isHost && room.phase === 'game' && room.game) { room.game.quit ? room.game.quit() : backToLobby(room); return; }
     if (m.t === 'menu' && isHost && room.phase !== 'game') { backToLobby(room); return; }

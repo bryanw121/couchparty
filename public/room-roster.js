@@ -8,7 +8,7 @@
   document.addEventListener('click',function(e){if(!lobby&&open&&!root.contains(e.target))expand(false);});
   window.CPRoomRoster={
     update:function(state,you){
-      root.hidden=false;var nextLobby=state.phase==='lobby'||state.phase==='setup';
+      root.hidden=state.phase==='final';var nextLobby=state.phase==='lobby'||state.phase==='setup';
       if(nextLobby!==lobby){lobby=nextLobby;expand(lobby);}
       var docked=!lobby&&!!state.g&&state.g.kind==='poker';root.classList.toggle('roster-floating',!lobby&&!docked);root.classList.toggle('roster-docked',docked);status.textContent='Room '+state.code; 
       var players=state.players||[],key=JSON.stringify([players.map(function(p){return[p.id,p.name,p.color,p.connected,p.isHost];}),you.id]);

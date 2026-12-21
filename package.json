@@ -33,6 +33,7 @@
     "test:kart-driver-voices": "node test/kart-driver-voices.mjs",
     "build:driver-voice-preview": "node scripts/render-driver-voice-preview.mjs",
     "test:party-flow": "node test/party-flow.mjs",
+    "test:play-again": "node test/play-again.mjs",
     "test:pause": "node test/game-pause.mjs && node test/volley-controls.mjs && node test/kart-controller.mjs && node test/kart-solo.mjs",
     "test:touch-controls": "node test/touch-controls.mjs && node test/controller-selection.mjs && node test/kart-controller.mjs && node test/kart-solo.mjs && node test/volley-controls.mjs",
     "test:poker-table": "node test/poker-table.mjs",
