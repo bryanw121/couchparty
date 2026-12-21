@@ -41,6 +41,10 @@ body { margin: 0; background: #0E1020; color: #F4F5FA; font-family: "Segoe UI", 
 /* During a race the TV's own buttons and credits sit over the players' HUD: fade them out 3 s after the mouse stops. */
 body.kart-race .tv-fullscreen, body.kart-race .cp-tv-pause, body.kart-race #musicCredit, body.kart-race #menuMusicCredit { transition: opacity .35s; }
 body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart-idle .cp-tv-pause:not(:focus-visible), body.kart-race.kart-idle #musicCredit, body.kart-race.kart-idle #menuMusicCredit { opacity: 0; pointer-events: none; }
+/* Games and results: no credits or sound hint over the picture (the lobby shows them); Fullscreen returns when the mouse moves. */
+body.playing #credits, body.playing #menuMusicCredit, body.playing #soundHint { display: none !important; }
+body.playing .tv-fullscreen { transition: opacity .35s; }
+body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointer-events: none; }
 
 /*POKER_CELEBRATION_CSS*/
 
@@ -144,6 +148,12 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 .lb .rank { width: 2.4rem; font-size: 1.4rem; font-weight: 800; color: #A9AEC8; }
 .lb .name { flex: 1; font-size: 1.4rem; font-weight: 700; margin-left: 1rem; }
 .lb .pts { font-size: 1.4rem; font-weight: 800; }
+.tv-surface .okkey.menukey { background: #34406b; color: #fff; margin-left: 2rem; }
+/* Six or more rows: tighter, so everyone fits above the buttons. */
+#final.many #winner { margin-top: .5rem !important; }
+#final.many #board { margin-top: .6rem !important; }
+#final.many .lb { padding: .24rem 1rem; margin-bottom: .28rem; }
+#final.many .finalkeys { padding: .5rem 1rem; bottom: 2rem !important; }
 .klogo,.ktitle,.kcard .n{font-family:"Arial Black","Space Grotesk",Arial,sans-serif}.ktitle{letter-spacing:.035em;text-transform:uppercase;-webkit-text-stroke:.06rem #122345;paint-order:stroke fill;text-shadow:.06rem .15rem 0 #244675,0 .3rem .6rem #0005}.ksteps span.on{box-shadow:inset 0 .12rem 0 #fff6b1,0 .18rem 0 #976110}@media(prefers-reduced-motion:reduce){#kmenu:before,.kcard,.kvotes i{animation:none!important;transition:none!important}}
 /*PARTY_THEME_CSS*/
 /*MENU_PREVIEWS_CSS*/
@@ -215,9 +225,9 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   </div>
   <div style="font-size:2.6rem; font-weight:800; margin-top:1.4rem" id="winner"></div>
   <div style="margin-top:1.2rem" id="board"></div>
-  <div class="card row" style="position:absolute; left:3.4rem; right:3.4rem; bottom:2.4rem">
-    <span class="okkey">OK</span>
-    <span style="font-size:1.05rem">Press OK, or the host taps <b>Back to menu</b></span>
+  <div class="card row finalkeys" style="position:absolute; left:3.4rem; right:3.4rem; bottom:2.4rem">
+    <span class="okkey">OK</span><b style="font-size:1.25rem">Play again</b>
+    <span class="okkey menukey">◀</span><span style="font-size:1.05rem">Menu</span>
   </div>
 </div>
 
@@ -420,10 +430,16 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function sendKey(k) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'tv:key', k: k })); }
 
   /* ---------- Screens ---------- */
+  var mouseTimer=null;
+  function mousePoke(){document.body.classList.add('mouse');clearTimeout(mouseTimer);mouseTimer=setTimeout(function(){document.body.classList.remove('mouse');},3000);}
+  document.addEventListener('mousemove',mousePoke);
+  // Bolleyvall and Lumen & Tide play inside a frame, which keeps mouse moves to itself.
+  function watchFrameMouse(f){f.addEventListener('load',function(){try{f.contentWindow.addEventListener('mousemove',mousePoke);}catch(e){}});}
   var gamePause=window.CPGamePause?window.CPGamePause({tv:true,send:gameMsg,reset:function(){if(KART.engine&&S&&S.g&&S.g.racers)S.g.racers.forEach(function(p){KART.engine.setInput(p.id,{steer:0,gas:false,brake:false,drift:false,item:false});});}}):null;
   function render(s) {
     S = s;
     if(gamePause)gamePause.update(s);
+    document.body.classList.toggle('playing', s.phase === 'final' || s.phase === 'game');
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
@@ -448,7 +464,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   }
   function renderVolley(g){
     show('volley');
-    if(!volleyFrame){volleyFrame=document.createElement('iframe');volleyFrame.title='Bolleyvall 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
+    if(!volleyFrame){volleyFrame=document.createElement('iframe');watchFrameMouse(volleyFrame);volleyFrame.title='Bolleyvall 3D court';volleyFrame.src='/volley?role=tv';volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
     volleyFrame.contentWindow.postMessage({t:'volley:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}
@@ -462,7 +478,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   }
   function renderCoop(g){
     show('coop');
-    if(!coopFrame){coopFrame=document.createElement('iframe');coopFrame.title='Lumen and Tide 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
+    if(!coopFrame){coopFrame=document.createElement('iframe');watchFrameMouse(coopFrame);coopFrame.title='Lumen and Tide 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
     coopFrame.contentWindow.postMessage({t:'coop:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopCoop(){if(coopFrame){coopFrame.remove();coopFrame=null;}}
@@ -688,6 +704,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
   function renderFinal(s) {
     show('final');
     $('final').classList.toggle('volley-final',s.selected==='volley');
+    $('final').classList.toggle('many',s.selected!=='volley'&&(s.results||[]).length>5);
     var r = s.results || [], html = '', i;
     if(s.selected==='volley'){
       var mint=0,coral=0;
@@ -866,6 +883,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
     if (k === 13 || k === 32 || k === 179 || k === 415 || k === 10252) key = 'ok';
     else if (k === 37) key = 'left';
     else if (k === 39) key = 'right';
+    if (S && S.phase === 'final') key = key === 'ok' ? 'again' : key === 'left' ? 'back' : null;
     if (key) { sendKey(key); if (e.preventDefault) e.preventDefault(); }
   });
   document.addEventListener('click', function (e) { ac(); loadSamples(); music(true); volleySound(); coopSound(); setTimeout(soundHint, 100); autoFullscreen(e); });

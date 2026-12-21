@@ -82,8 +82,10 @@ export function start(ctx) {
   const listFor = (step) => (step === 'mode' ? MODES : step === 'speed' ? SPEEDS : step === 'course' ? COURSES : []);
   const cupCourses = () => COURSES.map((c) => c.id);
 
-  // Default drivers: everyone starts on a different one
-  seated.forEach((id, i) => pick.set(id, { driver: DRIVERS[i % DRIVERS.length].id, ready: false }));
+  // Default drivers: everyone starts on a different one. After Play again, people keep the driver they had.
+  const kept = ctx.again && ctx.again.drivers || {};
+  const free = DRIVERS.map((d) => d.id).filter((d) => !seated.some((id) => kept[id] === d));
+  seated.forEach((id) => pick.set(id, { driver: kept[id] || free.shift(), ready: false }));
 
   function racers() {
     const ps = new Map(ctx.allPlayers().map((p) => [p.id, p]));
@@ -148,7 +150,16 @@ export function start(ctx) {
     else endAll(cupTable().map((r, i) => ({ id: r.id, name: r.name, color: r.color, human: r.human, score: r.pts, unit: 'pts', place: true, rank: i + 1 })));
   }
 
+  if (ctx.again) { const { mode, speed, course, laps, items } = ctx.again; Object.assign(st, { mode, speed, course, laps, items }); }
+
   return {
+    // Play again skips the menus and starts a new race (or cup) with the same choices.
+    begin() { if (ctx.again) startRace(); },
+    again() {
+      if (!st.raceId) return null;
+      const { mode, speed, course, laps, items } = st;
+      return { mode, speed, course, laps, items, drivers: Object.fromEntries([...pick].map(([id, p]) => [id, p.driver])) };
+    },
     pub() {
       const cap = captain();
       const capP = ctx.allPlayers().find((p) => p.id === cap);
