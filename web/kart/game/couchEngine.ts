@@ -80,7 +80,7 @@ interface Racer {
   state: RacerState;
   handles: KartMeshHandles;
   ai?: AIController;
-  human?: PadEdges & { lastInputAt?:number; disconnected?:boolean; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; edge?: HTMLElement; lastWall?: number; whooshAt?: number; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
+  human?: PadEdges & { lastInputAt?:number; disconnected?:boolean; awayFor?:number; wrongWayTime?:number; rescueAt?:number; idx: number; cam: CameraController; pad: PadInput; itemWas: boolean; gasAt: number; hud: HTMLElement; map: HTMLCanvasElement; banner: HTMLElement; ink: HTMLElement; edge?: HTMLElement; lastWall?: number; whooshAt?: number; finishedShown: boolean; skipWas?: boolean; lastRank?: number; lastBump?: number; driftLvl?: number; wasDrifting?: boolean; onDirt?: boolean; rankCalm?: number };
 }
 
 export class CouchEngine {
@@ -261,6 +261,8 @@ export class CouchEngine {
   }
 
   // ---------- controls from phones ----------
+  // Seconds a phone must stay silent before an unfinished racer stops holding up the results.
+  private static readonly AWAY_SECONDS = 10;
   public setInput(id: string, pad: Partial<PadInput>) {
     if(this.paused)return;
     const r = this.humans.find((h) => h.state.config.id === id);
@@ -497,12 +499,13 @@ export class CouchEngine {
     this.drawHud();
     this.drawMaps();
 
-    // Every human gets to cross the line. Winning must not start a cutoff
-    // that takes control away from the remaining racers; the host can still
-    // explicitly end an abandoned race through the existing room controls.
+    // Every human who is still here gets to cross the line. Winning must not start
+    // a cutoff that takes control away from the remaining racers. Someone whose phone
+    // is gone doesn't hold up the others, and is placed by how far they got.
     if (this.phase === 'racing') {
-      const allDone = this.humans.every((h) => h.state.isFinished);
-      if (allDone) this.finish(sorted);
+      for (const r of this.humans) r.human!.awayFor = r.human!.disconnected ? (r.human!.awayFor || 0) + delta : 0;
+      const waiting = this.humans.some((r) => !r.state.isFinished && (r.human!.awayFor || 0) < CouchEngine.AWAY_SECONDS);
+      if (!waiting && this.humans.some((r) => r.state.isFinished)) this.finish(sorted);
     }
   }
 

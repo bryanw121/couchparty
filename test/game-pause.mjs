@@ -26,6 +26,8 @@ try{
  for(let i=0;i<10&&tv.state.s.g.phase==='menu';i++){const g=tv.state.s.g;if(g.step==='rules')host.input({t:'kmenu',a:'go'});else if(g.step==='driver')host.input({t:'kmenu',a:'start'});else tv.input({t:'tv:key',k:'ok'});}
  assert.equal(tv.state.s.g.phase,'race');const generation=host.state.you.controlSession;host.input({t:'game:pause',paused:true});assert.notEqual(host.state.you.controlSession,generation,'pause invalidates stale direct-channel generation');const count=tv.messages.filter(m=>m.t==='kin').length;
  other.input({t:'kin',s:1,g:true});assert.equal(tv.messages.filter(m=>m.t==='kin').length,count,'paused kart inputs never relay');tv.input({t:'game:pause',paused:false});assert.equal(room.paused,false,'TV can resume');
+ tv.input({t:'quit'});assert.equal(room.phase,'game','TV cannot end a race that is not paused');host.input({t:'game:pause',paused:true});other.input({t:'quit'});assert.equal(room.phase,'game','guests cannot end the race');
+ tv.input({t:'quit'});assert.notEqual(room.phase,'game','TV can end a paused race');assert.equal(room.paused,false);
 }finally{host.input({t:'quit'});for(const p of ps)if(p.readyState===1)p.close();tv.close();}
 for(const surface of ['play','tv']){
  const fixture=page(surface);try{

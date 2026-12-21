@@ -20,6 +20,14 @@ try{for(const count of [2,3,4]){
  for(const elapsed of [26,60,180,600]){engine.elapsed=elapsed;engine.update(1/60);assert.equal(engine.phase,'racing',count+' players: trailing driver can continue long after first finish');assert.equal(finishes,0);}
  assert.ok(calls.some(c=>c.id===last.state.config.id&&c.throttle),'remaining player retains gas input');assert.ok(last.state.totalRaceTime>60,'remaining player timing keeps advancing');assert.equal(racers[0].state.totalRaceTime,winnerTime,'finished times stay frozen');
  last.state.currentLap=4;engine.update(1/60);assert.equal(last.state.isFinished,true);assert.equal(last.state.finishRank,count);assert.equal(finishes,1,'only final human finish starts results');assert.equal(order.at(-1),last);assert.equal(order[0],racers[0]);engine.update(1/60);assert.equal(finishes,1,'results cannot fire twice');
+ // A phone that leaves mid-race holds the others up for 10 seconds, then the race ends without it.
+ finishes=0;engine.phase='racing';Object.assign(last.state,{isFinished:false,finishRank:0,currentLap:1});last.human.disconnected=true;last.human.awayFor=0;
+ for(let i=0;i<9*60;i++)engine.update(1/60);assert.equal(engine.phase,'racing','a short dropout does not end the race');
+ last.human.disconnected=false;engine.update(1/60);last.human.disconnected=true;for(let i=0;i<9*60;i++)engine.update(1/60);assert.equal(engine.phase,'racing','coming back restarts the wait');
+ Object.assign(racers[0].state,{isFinished:false,currentLap:1});
+ for(let i=0;i<5*60;i++)engine.update(1/60);assert.equal(engine.phase,'racing','a racer who is still here is never cut off');
+ racers[0].state.isFinished=true;engine.update(1/60);assert.equal(finishes,1,'race ends once everyone still here has finished');assert.equal(order.at(-1),last,'the absent racer is placed last');
+ finishes=0;engine.phase='racing';for(const r of racers){Object.assign(r.state,{isFinished:false,currentLap:1});r.human.disconnected=true;}for(let i=0;i<60*60;i++)engine.update(1/60);assert.equal(finishes,0,'nobody finished: wait for someone to come back');
 }}
 finally{globalThis.document=priorDocument;soundEngine.playFinishFanfare=priorFanfare;}
-console.log('PASS actual race update for 2/3/4 humans: no post-winner cutoff, trailing input/time continue, finishing times/order stay stable, results only after last finish');
+console.log('PASS actual race update for 2/3/4 humans: no post-winner cutoff, trailing input/time continue, finishing times/order stay stable, results only after last finish; an absent phone stops holding up the race after 10 s');
