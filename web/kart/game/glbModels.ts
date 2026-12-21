@@ -12,6 +12,7 @@ export const DRIVER_GLBS = new Set<string>([
 const TOPPER_TO_DRIVER: Record<string, string> = {
   cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy',
   horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong',
+  block: 'steve',
 };
 export const KART_GLBS = new Set<string>([]);
 export const ITEM_GLBS = new Set<string>([

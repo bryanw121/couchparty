@@ -19,6 +19,7 @@ const pages = () => ({ tv: inc(read('tv.html')), play: inc(read('play.html')) })
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if(['/volley','/volley-solo'].includes(url.pathname.replace(/\/+$/,''))){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('volley.html')));return;}
+  if(['/coop','/coop-solo'].includes(url.pathname.replace(/\/+$/,''))){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('coop.html')));return;}
   if(url.pathname.replace(/\/+$/,'')==='/test'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('phone-test.html')));return;}
   if(url.pathname.startsWith('/game-assets/')){
     const path=url.pathname.slice('/game-assets/'.length),type=assetType(path);

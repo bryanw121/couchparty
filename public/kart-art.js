@@ -14,11 +14,12 @@ var KA = (function () {
       case 'antenna': return '<path d="M50 22 L50 6" stroke="' + INK + '" stroke-width="3"/><circle cx="50" cy="6" r="6" fill="#fff15a" stroke="' + INK + '" stroke-width="3"/>';
       case 'cap': return '<path d="M24 36 C24 14 76 14 76 36 Z" fill="#3b5bdb" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/><path d="M50 36 L88 36 C88 42 70 44 50 40 Z" fill="#3b5bdb" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/><circle cx="50" cy="20" r="3" fill="#fff"/>';
       case 'bear': return '<circle cx="26" cy="24" r="12" fill="' + c + '" stroke="' + INK + '" stroke-width="3"/><circle cx="74" cy="24" r="12" fill="' + c + '" stroke="' + INK + '" stroke-width="3"/><circle cx="26" cy="24" r="6" fill="#ffc9d6"/><circle cx="74" cy="24" r="6" fill="#ffc9d6"/>';
+      case 'block': return '<rect x="18" y="14" width="64" height="22" fill="#422814" stroke="' + INK + '" stroke-width="3"/>';
     }
     return '';
   }
   // Pre-rendered from the same 3D models used in the race (scripts/render-kart-portraits.mjs); SVG fallback.
-  var PORTRAIT_IDS = { cap: 'ace', cat: 'tabby', bow: 'lulu', bunny: 'bunbun', horns: 'rex', antenna: 'zippy', crown: 'duke', bear: 'grizz' };
+  var PORTRAIT_IDS = { cap: 'ace', cat: 'tabby', bow: 'lulu', bunny: 'bunbun', horns: 'rex', antenna: 'zippy', crown: 'duke', bear: 'grizz', block: 'steve' };
   function portraitSource(d) {
     var id = d.id || PORTRAIT_IDS[d.topper] || 'ace';
     return typeof KART_PORTRAITS !== 'undefined' ? KART_PORTRAITS[id] || KART_PORTRAITS[PORTRAIT_IDS[d.topper]] || '' : '';
@@ -72,11 +73,12 @@ var KA = (function () {
   }
   // Lobby pictures for each game (original art)
   function game(id) {
-    var cover=id==='volley'?'__VOLLEY_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
-    var alt=id==='volley'?'Beach volleyball court and players':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
-    var kind=id==='volley'?'volley':id==='poker'?'poker':'kart';
-    return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref=__MENU_REF__"></video></span>';
+    var cover=id==='volley'?'__VOLLEY_ART__':id==='coop'?'__COOP_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
+    var alt=id==='volley'?'Beach volleyball court and players':id==='coop'?'Lumen, Tide, and Tempest-9 on the Clockwork Lighthouse pier':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
+    var kind=id==='volley'?'volley':id==='coop'?'coop':id==='poker'?'poker':'kart';
+    var ref=id==='coop'?'__KART_REF__':'__MENU_REF__';
+    return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref='+ref+'"></video></span>';
   }
-  var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'} };
+  var GAMEINFO = { poker: { tag: 'Bluff your friends', players: '1–12 players · optional bots' }, kart: { tag: '3D kart racing', players: '1–4 players' },volley:{tag:'2v2 beach volleyball · prototype',players:'1–4 players + bots'},coop:{tag:'2-player co-op · Sun-Beam & Tidal Bell',players:'1–2 players + AI partner'} };
   return { item: item, driver: driver, mode: mode, speed: speed, course: course, bars: bars, game: game, info: function (id) { return GAMEINFO[id] || { tag: '', players: '' }; } };
 })();

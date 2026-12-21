@@ -6,7 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {hasHeroAsset,createHeroDriver} from './heroAssets';
 import {attachDriverGlb} from './glbModels';
 
-export const CHARACTER_FOR_TOPPER: Record<string, string> = { cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy', horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong' };
+export const CHARACTER_FOR_TOPPER: Record<string, string> = { cap: 'mario', cat: 'luigi', bow: 'peach', bunny: 'daisy', horns: 'yoshi', antenna: 'toad', crown: 'bowser', bear: 'donkeykong', block: 'steve' };
 
 // Shared by the race and offline portrait renderer. Stable toppers preserve existing rooms.
 export function createDriver(body: THREE.Group, config: RacerConfig, quality: 'race' | 'portrait' = 'race', sculpted=true): THREE.Group {
@@ -172,6 +172,50 @@ export function createDriver(body: THREE.Group, config: RacerConfig, quality: 'r
       add(body,ink,s*.32,.58,.13,.138,.078,.125);for(let i=0;i<3;i++)add(body,white,s*.32+Math.sin(i*2)*.09,.61+Math.cos(i*2)*.06,.225,.026,.028,.032);
     }
     for(let i=0;i<5;i++)cone(head,orange,(i-2)*.068,.45-Math.abs(i-2)*.035,-.07,.076,.26,-(i-2)*.15).rotation.x=-.3;
+  }else if(who==='steve'){
+    // Blocky Minecraft adventurer with classic cyan tunic, blue jeans, pixel face, and diamond pickaxe on back.
+    const box=(p:THREE.Group,m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number)=>{
+      const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o;
+    };
+    const steveSkin=mat(0xc8966e,.56,0,.04),steveHair=mat(0x422814,.62,0,.04),steveBeard=mat(0x5a351e,.6,0,.04);
+    const steveNose=mat(0xb07d58,.58,0,.04),steveEye=mat(0x3f48cc,.14,0,.45),steveShirt=mat(0x2fa8b8,.64,0,.04);
+    const steveShirtDark=mat(0x227d8a,.64,0,.04),stevePants=mat(0x3b479e,.66,0,.04),steveShoe=mat(0x595d66,.65,0,.06);
+    const oak=mat(0x8b6236,.68,0,.04),diamond=mat(0x3ce6e0,.18,.28,.75),diamondEdge=mat(0x1ba3a8,.22,.22,.6);
+    // Blocky torso, collar notch, jeans, and boots.
+    box(body,steveShirt,0,.74,-.13,.46,.42,.24);
+    box(body,steveShirtDark,0,.91,-.008,.18,.08,.025);
+    box(body,stevePants,0,.48,-.06,.45,.18,.32);
+    for(const s of [-1,1]){
+      // Short-sleeve cyan shoulders + blocky tan forearms gripping the steering wheel.
+      const upper=box(body,steveShirt,s*.31,.82,-.04,.16,.22,.16);upper.rotation.x=-.55;upper.rotation.z=s*.16;
+      const fore=box(body,steveSkin,s*.24,.70,.15,.14,.14,.28);fore.rotation.y=-s*.22;
+      box(body,stevePants,s*.13,.45,.18,.18,.16,.28);
+      box(body,steveShoe,s*.13,.41,.35,.18,.15,.14);
+    }
+    // Iconic diamond pickaxe slung diagonally across his back (clearly visible in chase cam!).
+    const pick=new THREE.Group();pick.position.set(.05,.86,-.29);pick.rotation.z=-.62;pick.rotation.y=.08;body.add(pick);
+    box(pick,oak,0,-.06,0,.058,.58,.048);
+    box(pick,diamond,0,.22,0,.42,.082,.058);
+    box(pick,diamond,-.22,.15,0,.09,.10,.058);box(pick,diamond,.22,.15,0,.09,.10,.058);
+    box(pick,diamondEdge,-.27,.08,0,.065,.078,.054);box(pick,diamondEdge,.27,.08,0,.065,.078,.054);
+    // Classic 8x8 voxel head (scaled 0.48m cube) with stepped hair cap, sideburns, pixel eyes, nose, and goatee.
+    box(head,steveSkin,0,.08,0,.48,.48,.48);
+    // Hair top, back, and stepped forehead/sideburn fringe.
+    box(head,steveHair,0,.305,0,.50,.095,.50);
+    box(head,steveHair,0,.11,-.225,.50,.44,.065);
+    box(head,steveHair,0,.23,.232,.50,.068,.045);
+    for(const s of [-1,1]){
+      box(head,steveHair,s*.232,.17,.02,.045,.20,.48);
+      box(head,steveHair,s*.21,.18,.232,.085,.075,.045);
+      // Blinkable pixel eyes: white sclera on outside, indigo iris on inside (classic Steve!).
+      const g=new THREE.Group();g.name='steve-blink-eye';g.position.set(s*.115,.075,.246);head.add(g);head.userData.blinkEyes.push(g);
+      box(g,glossWhite,s*.032,0,0,.062,.062,.018);
+      box(g,steveEye,-s*.03,0,.003,.062,.062,.018);
+    }
+    // Nose and classic goatee/smile.
+    box(head,steveNose,0,.005,.248,.115,.062,.024);
+    box(head,steveBeard,0,-.088,.246,.22,.058,.02);
+    for(const s of [-1,1])box(head,steveBeard,s*.08,-.042,.246,.06,.05,.02);
   }else{
     const fur=mat(0x763a1c,.58,0,.08),muzzle=mat(0xecbc84,.46,0,.1);
     add(body,fur,0,.67,-.12,.4,.38,.3);add(body,muzzle,0,.67,.13,.27,.29,.1);limbs(fur,fur);
