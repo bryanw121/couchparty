@@ -24,7 +24,7 @@ export function createFx(g) {
 
   // ---- beams
   const bg = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true); bg.translate(0, 0.5, 0);
-  const beams = Array.from({ length: 8 }, () => {
+  const beams = Array.from({ length: 18 }, () => {
     const u = { uRain: { value: 0 }, uLen: { value: 1 }, uK: { value: 0 } };
     const m = new THREE.Mesh(bg, shader(u, 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * vec3(position.x, 0., position.z)); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }', `
       varying vec2 vUv; varying vec3 vN, vV; uniform float uT, uRain, uLen, uK;
@@ -56,8 +56,8 @@ export function createFx(g) {
     varying vec2 vUv; varying float vF; uniform float uT, uA;
     void main(){ float n = fbm(vec3(vUv.x * 9., vUv.y * 5. - uT * 5., uT * .5)), st = smoothstep(.38, .72, n); float a = (st * .85 + .1) * smoothstep(1., .7, vUv.y) * smoothstep(0., .07, vUv.y + n * .05) * smoothstep(.05, .6, vF) * uA;
       gl_FragColor = vec4(mix(vec3(.25, .62, .72), vec3(1.), st) * a, a * .8); }`, { side: THREE.DoubleSide })); m.userData = u; m.renderOrder = 3; return m; });
-  const fallG = new THREE.PlaneGeometry(1, 1, 12, 20); { const p = fallG.attributes.position; for (let i = 0; i < p.count; i++) { const t = 0.5 - p.getY(i), z = p.getX(i); p.setXYZ(i, 1.7 - t * 0.6 * 2.4 + 0.1, 6.55 - 6.5 * t * t, z * (2.0 + t * 0.7)); } }
-  const falls = slot(3, () => { const u = { uK: { value: 0 }, uEnd: { value: 0 } }; const m = new THREE.Mesh(fallG, shader(u, VERT, `
+  const fallG = new THREE.PlaneGeometry(1, 1, 12, 20), FALL = 'varying vec2 vUv; uniform vec3 uA0, uB0; void main(){ vUv = uv; float t = 1. - uv.y; vec3 d = uB0 - uA0; vec2 n = normalize(vec2(-d.z, d.x)); vec3 p = vec3(uA0.xz + d.xz * t, uA0.y + d.y * t * t).xzy; p.xz += n * position.x * (1.8 + t * .9); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }';
+  const falls = slot(3, () => { const u = { uK: { value: 0 }, uEnd: { value: 0 }, uA0: { value: V() }, uB0: { value: V() } }; const m = new THREE.Mesh(fallG, shader(u, FALL, `
     varying vec2 vUv; uniform float uT, uK, uEnd;
     void main(){ float t = 1. - vUv.y, e = min(vUv.x, 1. - vUv.x); float n = fbm(vec3(vUv.x * 14., vUv.y * 4. + uT * 5., 1.)), st = smoothstep(.36, .7, n);
       float a = (.35 + .6 * st) * smoothstep(0., .16, e + n * .12 - .05) * step(t, uK) * step(uEnd, t);
@@ -78,9 +78,9 @@ export function createFx(g) {
   function update(dt, combo, sim) {
     g.camera.getWorldPosition(d); uScale.value = g.renderer.domElement.height / (2 * Math.tan((g.camera.fov * Math.PI) / 360));
     uWave.value.z += dt * 9; uWave.value.w = Math.max(0, uWave.value.w - dt * 1.6);
-    pools.forEach((m, i) => { const q = combo.pools[i]; m.visible = !!q; if (!q) return; const grow = Math.min(1, (6 - q.ttl) * 2.4 - (q.fall ? 0.9 : 0)); m.position.set(q.x, q.y + 0.03, q.z); m.scale.setScalar(Math.max(0.01, q.r * grow)); m.userData.uHeat.value = q.heat; m.userData.uA.value = Math.min(1, q.ttl);
+    pools.forEach((m, i) => { const q = combo.pools[i]; m.visible = !!q; if (!q) return; const grow = Math.min(1, (6 - q.ttl) * 2.4 - (q.from ? 0.9 : 0)); m.position.set(q.x, q.y + 0.03, q.z); m.scale.setScalar(Math.max(0.01, q.r * grow)); m.userData.uHeat.value = q.heat; m.userData.uA.value = Math.min(1, q.ttl);
       if (q.heat > 0.05) for (let k = 0; k < 2; k++) spawn(q.x + rnd(-1, 1), q.y + 0.1, q.z + rnd(-1, 1), 0, rnd(1, 3) * q.heat, 0, { ...steam, g: -0.5, life: 0.8, size: 0.25, grow: 0.8 }); });
-    falls.forEach((m, i) => { const q = combo.pools[i], t = q ? 6 - q.ttl : 9; m.visible = !!q && q.fall && t < 1.9; if (!m.visible) return; m.position.set(q.x, 0, q.z); m.userData.uK.value = t * 2.6; m.userData.uEnd.value = Math.max(0, (t - 1.1) * 1.5); if (t > 0.35 && t < 1.6) burst(q.x, 0.1, q.z, 4, 2.4, { ...water, life: 0.5, size: 0.12 }); });
+    falls.forEach((m, i) => { const q = combo.pools[i], t = q ? 6 - q.ttl : 9; m.visible = !!q && !!q.from && t < 1.9; if (!m.visible) return; m.userData.uA0.value.set(q.from.x, q.from.y + 0.1, q.from.z); m.userData.uB0.value.set(q.x, q.y + 0.05, q.z); m.userData.uK.value = t * 2.6; m.userData.uEnd.value = Math.max(0, (t - 1.1) * 1.5); if (t > 0.35 && t < 1.6) burst(q.x, q.y + 0.1, q.z, 4, 2.4, { ...water, life: 0.5, size: 0.12 }); });
     geysers.forEach((m, i) => { const q = combo.geysers[i]; m.visible = !!q; if (!q) return; const t = 2.4 - q.ttl, h = 8.4 * Math.min(1, 1 - Math.pow(1 - Math.min(1, t * 2.2), 3)); m.position.set(q.x, q.y, q.z); m.scale.set(1.0, h, 1.0); m.userData.uA.value = Math.min(1, q.ttl * 2);
       for (let k = 0; k < 7; k++) { const a = Math.random() * 6.28, r = rnd(0.2, 1); spawn(q.x + Math.cos(a) * r, q.y + rnd(0, h * 0.8), q.z + Math.sin(a) * r, Math.cos(a) * 1.5, rnd(5, 11), Math.sin(a) * 1.5, { ...water, life: 0.7, size: rnd(0.05, 0.16) }); }
       for (let k = 0; k < 2; k++) spawn(q.x + rnd(-1, 1), q.y + h * rnd(0.3, 1), q.z + rnd(-1, 1), rnd(-0.6, 0.6), rnd(0.5, 2), rnd(-0.6, 0.6), { ...steam, g: -0.6, life: 1.6, size: 0.5, grow: 1.1 }); });

@@ -70,14 +70,22 @@ export async function createHeroes(g) {
       tip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), glow('#9ff4ff', 2)); tip.position.y = -0.2;
       tool.add(bell, new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.012, 8, 20), brass), tip); tool.rotation.x = Math.PI; tool.position.set(0, 0.09, 0);
     }
-    return { i, holder, pivot, o, mixer, acts, head, hand, hair, tool, tip, uni: uni[i], yaw: Math.PI / 2, cur: 'idle', lean: new THREE.Vector2(), leanV: new THREE.Vector2(), last: new THREE.Vector3(), lv: new THREE.Vector3(), squash: 0, squashV: 0, hairA: new THREE.Vector2(), hairV: new THREE.Vector2(), toolA: 0, landT: 0, cheerT: 0, flipT: 9, step: 0, lookY: 0, lookP: 0, wasGround: true, gait: 0 };
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 12), glow(isL ? '#ffcf6a' : '#8fecff', 2.6)); ball.position.y = 0.95; ball.visible = false; holder.add(ball);
+    let wings = null; if (isL) { // glide: two sheets of sunlight, feathered in the shader
+      wings = new THREE.Group(); wings.position.set(0, 0.42, -0.1); pivot.add(wings); const wm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: uTime }, vertexShader: 'varying vec2 vUv; uniform float uT; void main(){ vUv = uv; vec3 p = position; p.y += sin(uv.x * 2.6) * .28 + sin(uT * 7. - uv.x * 5.) * .06 * uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }',
+        fragmentShader: NOISE + 'varying vec2 vUv; uniform float uT; void main(){ float tip = mix(1., .25 + .75 * abs(fract(vUv.x * 6.) - .5) * 2., vUv.x); float a = smoothstep(0., .08, vUv.y - (1. - tip) * .5) * smoothstep(1., .85, vUv.x) ; float f = smoothstep(.1, 0., abs(fract(vUv.x * 6.) - .5) - .38); float n = fbm(vec3(vUv.x * 5., vUv.y * 9. - uT * 1.5, uT * .4)); gl_FragColor = vec4(vec3(1.7, .85, .22) * a * (.35 + n * .7 + (1. - f) * .7 + smoothstep(.85, 1., vUv.y) * 1.2), a); }' });
+      for (let k = 0; k < 2; k++) wings.add(new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.95, 20, 4).translate(0.95, 0, 0).rotateX(-Math.PI / 2), wm)); }
+    return { ball, wings, swim: 0, orb: 0, fly: 0, i, holder, pivot, o, mixer, acts, head, hand, hair, tool, tip, uni: uni[i], yaw: Math.PI / 2, cur: 'idle', lean: new THREE.Vector2(), leanV: new THREE.Vector2(), last: new THREE.Vector3(), lv: new THREE.Vector3(), squash: 0, squashV: 0, hairA: new THREE.Vector2(), hairV: new THREE.Vector2(), toolA: 0, landT: 0, cheerT: 0, flipT: 9, step: 0, lookY: 0, lookP: 0, wasGround: true, gait: 0 };
   });
   g.onQuality((q) => tideParts.forEach((m) => { m.material = q.glass ? clear : glossy; }));
 
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3();
 
   // Chooses the clip for what the game says the hero is doing.
-  function choose(h, p, sp, riding, won) {
+  function choose(h, p, sp, riding, won, st) {
+    if (st === 'zip' || st === 'glide' || st === 'tow') return 'kite';
+    if (st === 'orb') return 'tumble';
+    if (st === 'swim') return p.powerAnim > 0 ? 'wave' : sp > 0.8 ? 'run' : 'walk';
     if (won && p.grounded) return 'cheer';
     if (p.lance) return 'beam';
     if (p.prism) return 'gust';
@@ -90,10 +98,11 @@ export async function createHeroes(g) {
     return sp > 3.4 ? 'run' : sp > 0.5 ? 'walk' : 'idle';
   }
 
-  function update(h, p, partner, dt, { riding, won, look }, emit) {
+  function update(h, p, partner, dt, { riding, won, look, st }, emit) {
     const pos = h.holder.position; const sp = Math.hypot(p.vx, p.vz);
     if (pos.distanceTo(p) > 3) { h.last.copy(p); h.lv.set(0, 0, 0); }
-    pos.set(p.x, p.y, p.z);
+    h.swim = damp(h.swim, st === 'swim' ? 1 : 0, 9, dt); h.orb = damp(h.orb, st === 'orb' ? 1 : 0, 16, dt); h.fly = damp(h.fly, st === 'glide' || st === 'zip' || st === 'tow' ? 1 : 0, 8, dt);
+    pos.set(p.x, p.y - h.swim * (0.86 + Math.sin(uTime.value * 2.2) * 0.05), p.z);
     h.landT -= dt; h.cheerT -= dt; h.flipT += dt;
     if (p.grounded && !h.wasGround) { const hit = clamp(-h.lv.y / 14, 0.15, 1); h.squashV -= 5 * hit; h.uni.uJig.value = Math.max(h.uni.uJig.value, hit); h.landT = 0.3; emit('land', h, hit); }
     if (!p.grounded && h.wasGround && p.vy > 3) { h.squashV += 3; emit('jump', h, 1); }
@@ -109,17 +118,18 @@ export async function createHeroes(g) {
     const spr = (o, v, key, target, k, d) => { v[key] += ((target - o[key]) * k - v[key] * d) * dt; o[key] += v[key] * dt; };
     spr(h.lean, h.leanV, 'x', clamp(fwd * 0.012 + (p.grounded ? sp * 0.02 : 0), -0.35, 0.35), 160, 18); spr(h.lean, h.leanV, 'y', clamp(-side * 0.012 - turn * 0.22, -0.35, 0.35), 160, 18);
     h.squashV += (-h.squash * 260 - h.squashV * 17) * dt; h.squash = clamp(h.squash + h.squashV * dt, -0.22, 0.2);
-    h.pivot.scale.set(1 - h.squash * 0.5, 1 + h.squash, 1 - h.squash * 0.5); h.pivot.position.y = 0.95 * (1 + h.squash);
-    h.pivot.rotation.set(h.lean.x + (h.flipT < 0.42 ? (h.flipT / 0.42) * Math.PI * 2 : 0), 0, h.lean.y);
+    { const k = Math.max(0.02, 1 - h.orb); h.pivot.scale.set((1 - h.squash * 0.5) * k, (1 + h.squash) * k, (1 - h.squash * 0.5) * k); } h.ball.visible = h.orb > 0.05; h.ball.scale.setScalar(h.orb * (1 + Math.sin(uTime.value * 30) * 0.1));
+    if (h.wings) { h.wings.visible = h.fly > 0.03 && st !== 'zip'; h.wings.children.forEach((w, k) => { const sgn = k ? -1 : 1; w.scale.set(sgn * h.fly, 1, h.fly); w.rotation.z = sgn * (0.12 + Math.sin(uTime.value * 5) * 0.1 + clamp(p.vy * 0.03, -0.2, 0.3)); }); } h.pivot.position.y = 0.95 * (1 + h.squash);
+    h.pivot.rotation.set(h.lean.x + h.swim * (0.35 + Math.min(sp, 3) * 0.3) + (st === 'glide' ? 0.75 : st === 'zip' ? -0.35 : st === 'tow' ? 0.5 + Math.sin(uTime.value * 4) * 0.12 : 0) * h.fly + (h.flipT < 0.42 ? (h.flipT / 0.42) * Math.PI * 2 : 0), 0, h.lean.y);
     spr(h.hairA, h.hairV, 'x', clamp(-fwd * 0.012 - sp * 0.02 + ay * 0.004, -0.3, 0.3), 90, 7); spr(h.hairA, h.hairV, 'y', clamp(side * 0.012 + turn * 0.3, -0.3, 0.3), 90, 7);
     h.hair.rotation.set(h.hairA.x + Math.sin(uTime.value * 2.1) * 0.03, 0, h.hairA.y);
     h.uni.uJig.value = damp(h.uni.uJig.value, h.i ? 0.12 : 0, 3.5, dt);
     h.uni.uPower.value = damp(h.uni.uPower.value, p.lance || p.prism || won ? 1 : p.powerAnim > 0 ? 0.7 : 0, 9, dt);
 
     // clip blending: weights glide, feet stay in step with ground speed
-    const name = choose(h, p, sp, riding, won);
+    const name = choose(h, p, sp, riding, won, st);
     if (name !== h.cur) { if (!CLIPS[name][0] && h.acts[name].w < 0.3) h.acts[name].t = 0; h.cur = name; }
-    const loco = name === 'walk' || name === 'run'; h.gait = (h.gait + dt * (sp > 3.4 ? sp / 4.1 : Math.max(sp, 0.9) / 1.5)) % 1;
+    const loco = name === 'walk' || name === 'run'; h.gait = (h.gait + dt * (st === 'swim' ? 0.9 + sp * 0.12 : sp > 3.4 ? sp / 4.1 : Math.max(sp, 0.9) / 1.5)) % 1;
     let sum = 0;
     for (const [n, k] of Object.entries(h.acts)) {
       let t = n === name ? 1 : 0; if (loco && (n === 'walk' || n === 'run')) { const r = clamp((sp - 2) / 2.6, 0, 1); t = n === 'run' ? r : 1 - r; }

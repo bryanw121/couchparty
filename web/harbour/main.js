@@ -1,27 +1,29 @@
-// Playable Lighthouse Harbour: runs the game's real rules (coop-sim) in the page and draws them in the realistic look.
+// Playable Lantern Isle: runs the game's real rules (coop-sim) in the page and draws them in the realistic look.
 import * as THREE from 'three';
 import { createAdventure, step, setInput, currentObjective } from '../../src/games/coop-sim.js';
 import { combosOut } from '../../src/games/coop-combos.js';
 import { createCoopAudio } from '../coop-audio.js';
-import { createGfx, uTime, uHeroes, SEA } from './gfx.js';
+import { createGfx, uTime, uHeroes, ripple, SEA } from './gfx.js';
 import { createHeroes } from './heroes.js';
 import { createFx } from './fx.js';
 import { createMap } from './map.js';
+import { createTour } from './tour.js';
+import { makeIsle } from '../../src/games/coop-isle.js';
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), damp = THREE.MathUtils.damp, clamp = THREE.MathUtils.clamp;
 const qs = new URLSearchParams(location.search), FILM = qs.has('film');
 const touch = matchMedia('(pointer: coarse)').matches;
 const audio = createCoopAudio({});
 
 const g = await createGfx($('view'), 'a/', (k) => { $('bar').style.width = Math.round(k * 100) + '%'; });
-const fx = createFx(g), [heroes, map] = await Promise.all([createHeroes(g), createMap(g, fx)]);
+const fx = createFx(g), [heroes, map] = await Promise.all([createHeroes(g), createMap(g, fx, makeIsle())]);
 if (FILM) g.dprCap = +(qs.get('dpr') || 1);
 g.setQuality(qs.get('q') || (touch ? 'med' : 'high'));
 const fit = () => g.size(innerWidth, innerHeight); addEventListener('resize', fit); fit();
 
 // ===== game =====
 const ME = 'me', TWO = 'two';
-let s, mode = 'demo', me = 0, wonT = 0;
-function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createAdventure(m === 'two' ? [{ id: ME }, { id: TWO }] : m === 'solo' ? (who ? [null, { id: ME }] : [{ id: ME }, null]) : [], 4); map.reset(); cam.cut = true; seen.fx = { ...s.fx }; seen.falls = [0, 0]; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
+let s, tour, mode = 'demo', me = 0, wonT = 0;
+function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createAdventure(m === 'two' ? [{ id: ME }, { id: TWO }]   : m !== 'two' ? (who ? [null, { id: ME }] : [{ id: ME }, null]) : [], 4); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); cam.cut = true; cam.yaw = cam.tilt = 0; focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
 function swap() { if (mode !== 'solo') return; const a = s.players[me], b = s.players[1 - me]; [a.id, b.id] = [b.id, a.id]; [a.bot, b.bot] = [b.bot, a.bot]; me = 1 - me; document.body.dataset.me = me; focusT = 0.8; }
 
 // ===== input: thumb stick and buttons, or keyboard =====
@@ -30,16 +32,21 @@ const GAME_KEYS = /^(Arrow|Space|Key[WASDEFGJ]|Shift|Enter|Period|Slash)/;
 addEventListener('keydown', (e) => { if (mode !== 'demo' && GAME_KEYS.test(e.code)) e.preventDefault(); if (e.code === 'KeyQ' && !e.repeat) swap(); keys.add(e.code); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); Object.assign(pad, { x: 0, z: 0, jump: false, power: false, dash: false }); });
 const any = (...k) => k.some((c) => keys.has(c));
+// the stick pushes the way the camera sees it
+const turned = (q) => { const c = Math.cos(cam.head), n = Math.sin(cam.head); return { ...q, x: q.x * c + q.z * n, z: q.z * c - q.x * n }; };
 const axis = (l, r, u, d) => { const x = any(...r) - any(...l), z = any(...d) - any(...u), k = x && z ? 0.7071 : 1; return { x: x * k, z: z * k }; };
 function inputs() {
-  if (mode === 'solo') { const k = axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight'], ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']); setInput(s, ME, { x: k.x || pad.x, z: k.z || pad.z, jump: any('Space') || pad.jump, power: any('KeyE', 'KeyF', 'KeyJ') || pad.power, dash: any('ShiftLeft', 'ShiftRight') || pad.dash, alt: false }); }
-  if (mode === 'two') { setInput(s, ME, { ...axis(['KeyA'], ['KeyD'], ['KeyW'], ['KeyS']), jump: any('Space'), power: any('KeyF', 'KeyE'), dash: any('ShiftLeft', 'KeyG'), alt: false }); setInput(s, TWO, { ...axis(['ArrowLeft'], ['ArrowRight'], ['ArrowUp'], ['ArrowDown']), jump: any('ShiftRight', 'Slash'), power: any('Enter'), dash: any('Period'), alt: false }); }
+  if (mode === 'demo') setInput(s, ME, tour(s));
+  if (mode === 'solo') { const k = axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight'], ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']); setInput(s, ME, turned({ x: k.x || pad.x, z: k.z || pad.z, jump: any('Space') || pad.jump, power: any('KeyE', 'KeyF', 'KeyJ') || pad.power, dash: any('ShiftLeft', 'ShiftRight') || pad.dash, alt: false })); }
+  if (mode === 'two') { setInput(s, ME, turned({ ...axis(['KeyA'], ['KeyD'], ['KeyW'], ['KeyS']), jump: any('Space'), power: any('KeyF', 'KeyE'), dash: any('ShiftLeft', 'KeyG'), alt: false })); setInput(s, TWO, turned({ ...axis(['ArrowLeft'], ['ArrowRight'], ['ArrowUp'], ['ArrowDown']), jump: any('ShiftRight', 'Slash'), power: any('Enter'), dash: any('Period'), alt: false })); }
 }
 { const z = $('stick'), nub = $('nub'); let id = null, cx = 0, cy = 0;
   const move = (e) => { const r = 52, dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / r); pad.x = (dx / d) * k; pad.z = (dy / d) * k; nub.style.transform = `translate(${(dx / d) * k * r}px,${(dy / d) * k * r}px)`; };
   z.addEventListener('pointerdown', (e) => { id = e.pointerId; z.setPointerCapture(id); const b = $('base').getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; if (Math.hypot(e.clientX - cx, e.clientY - cy) > 90) { cx = e.clientX; cy = e.clientY; } move(e); });
   z.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); }); const up = (e) => { if (e.pointerId !== id) return; id = null; pad.x = pad.z = 0; nub.style.transform = ''; }; z.addEventListener('pointerup', up); z.addEventListener('pointercancel', up);
   for (const b of document.querySelectorAll('[data-btn]')) { const k = b.dataset.btn; b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); pad[k] = true; b.classList.add('on'); }); for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => { pad[k] = false; b.classList.remove('on'); }); } }
+// drag anywhere else to look around
+{ let id = null, x = 0, y = 0; const v = $('view'); v.addEventListener('pointerdown', (e) => { id = e.pointerId; x = e.clientX; y = e.clientY; v.setPointerCapture(id); }); v.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; cam.yaw -= (e.clientX - x) * 0.006; cam.tilt = clamp(cam.tilt + (e.clientY - y) * 0.004, -0.3, 0.6); x = e.clientX; y = e.clientY; }); for (const k of ['pointerup', 'pointercancel']) v.addEventListener(k, () => { id = null; }); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 const begin = (m, who) => { audio.unlock(); start(m, who); $('menu').hidden = true; };
 $('asLumen').onclick = () => begin('solo', 0); $('asTide').onclick = () => begin('solo', 1); $('asTwo').onclick = () => begin('two', 0); $('swap').onclick = swap;
@@ -52,29 +59,38 @@ function drawHint(h, hold, k) { const x = h.c, col = h.i ? '#58d8f5' : '#ffc44d'
   if (h.i) { x.beginPath(); x.moveTo(64, 32); x.bezierCurveTo(92, 66, 90, 92, 64, 92); x.bezierCurveTo(38, 92, 36, 66, 64, 32); x.fill(); } else { x.beginPath(); x.arc(64, 64, 14, 0, 7); x.fill(); for (let i = 0; i < 8; i++) { const a = i * 0.785; x.beginPath(); x.moveTo(64 + Math.cos(a) * 22, 64 + Math.sin(a) * 22); x.lineTo(64 + Math.cos(a) * 31, 64 + Math.sin(a) * 31); x.stroke(); } }
   x.lineWidth = 8; if (hold) { x.beginPath(); x.arc(64, 64, 54, -1.571, -1.571 + Math.min(1, k * 1.5) * 6.283); x.stroke(); } else { x.globalAlpha = 1 - k; x.beginPath(); x.arc(64, 64, 38 + k * 22, 0, 7); x.stroke(); x.globalAlpha = 1; } h.t.needsUpdate = true; }
 const mark = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.9, 1.1), depthTest: false, transparent: true })); mark.renderOrder = 19; g.scene.add(mark);
-function hints(dt) { const o = mode === 'demo' ? null : currentObjective(s), t = uTime.value; mark.visible = !!o && o.action !== 'WAVE'; if (o) { mark.position.set(o.x, o.y + 0.3 + Math.sin(t * 3) * 0.12, o.z); mark.rotation.y = t * 2; }
+function hints(dt) { const o = mode === 'demo' ? null : currentObjective(s), t = uTime.value; mark.visible = !!o; if (o) { mark.position.set(o.x, o.y + 0.3 + Math.sin(t * 3) * 0.12, o.z); mark.rotation.y = t * 2; }
   for (const h of hint) { const p = s.players[h.i], hold = o && (o.action === 'PRISM' || o.action === 'BEAM'), mine = o && o.action !== 'GO' && (o.who === 'both' || o.who === (h.i ? 'tide' : 'lumen')) && !(p.lance || p.prism) && p.grounded && !p.bot; h.a = damp(h.a, mine ? 1 : 0, 7, dt); h.m.material.opacity = h.a; h.m.visible = h.a > 0.02; if (!h.m.visible) continue; h.m.position.set(p.x, p.y + 2.5 + Math.sin(t * 2.5) * 0.05, p.z); drawHint(h, hold, (t % 1.4) / 1.4); } }
 
 // ===== camera =====
-const cam = { p: V(-12, 6, 14), t: V(-10, 1, 0), pv: V(), cut: true }; let focusT = 0; const focus = { p: V(), t: 0, dur: 1, far: 9 };
-const look = (p, dur, far) => { focus.p.copy(p); focus.t = focus.dur = dur; focus.far = far; };
+const cam = { p: V(0, 9, 26), t: V(0, 1, 6), pv: V(), cut: true, yaw: 0, tilt: 0, head: 0, lift: 0, lean: 0.62 }; let focusT = 0, stars = -1; const focus = { p: V(), t: 0, dur: 1, far: 9 };
+const look = (p, dur, far = 0) => { focus.p.copy(p); focus.t = focus.dur = dur; focus.far = far; };
+// How far along the line from a to b the first solid thing is (1 = clear view).
+function clearTo(a, b) { let best = 1; for (const w of s.level.walls) { if (w.light === false && w.prop) continue; let t0 = 0, t1 = best; for (const [o, d, lo, hi] of [[a.x, b.x - a.x, w.x - w.w / 2 - 0.4, w.x + w.w / 2 + 0.4], [a.y, b.y - a.y, w.y, w.y + w.h + (w.prop ? 1 : 0.4)], [a.z, b.z - a.z, w.z - w.d / 2 - 0.4, w.z + w.d / 2 + 0.4]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { t0 = 1; t1 = 0; } continue; } const p = (lo - o) / d, q = (hi - o) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1) best = Math.min(best, t0); } return best; }
+const spot = V(), eye = V(), from = V();
 function camera(dt, c) {
-  const [a, b] = s.players, mx = (a.x + b.x) / 2, my = Math.max(Math.min(a.y, b.y) * 0.45 + Math.max(a.y, b.y) * 0.55, -0.5), portrait = innerHeight > innerWidth ? 1.5 : 1;
-  const sep = Math.max(Math.abs(a.x - b.x) / g.camera.aspect * 1.3, Math.abs(a.y - b.y) * 1.25, Math.abs(a.z - b.z)); const hall = clamp((mx - 33) / 4, 0, 1), wall = clamp((mx - 5) / 4, 0, 1) * clamp((13 - mx) / 3, 0, 1);
-  const dist = (9.6 + sep * 0.95 + hall * 3.2 + wall * 2.2) * portrait, pitch = 0.36 + hall * 0.2 - wall * 0.14, yaw = -0.24 + hall * 0.24 + wall * 0.05;
-  const tx = mx + 0.9 - hall * 0.5 + (hall ? (39.5 - mx) * 0.5 * hall : 0), ty = my + 1.15 + wall * 0.6, tz = -0.6 - hall * 0.6;
-  let T = V(tx, ty, tz), P = V(tx + Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, tz + Math.cos(yaw) * Math.cos(pitch) * dist);
-  if (c.done) { const k = clamp(wonT / 3, 0, 1), e = k * k * (3 - 2 * k), o = uTime.value * 0.05; T.lerp(V(39.5, 10.6, -5), e); P.lerp(V(39.5 - 8 + Math.sin(o) * 3, 9.6, 21 * portrait), e); }
-  else if (focus.t > 0) { focus.t -= dt; const u = 1 - focus.t / focus.dur, e = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI) ** 0.7 * 0.62; T.lerp(focus.p, e); P.lerp(V(focus.p.x - 3, focus.p.y + 3.2, focus.p.z + focus.far * portrait), e); }
-  if (cam.cut) { cam.p.copy(P); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
-  const k = 1 - Math.exp(-3.6 * dt); cam.t.lerp(T, k); cam.pv.addScaledVector(P.sub(cam.p), 14 * dt).multiplyScalar(Math.exp(-7.4 * dt)); cam.p.addScaledVector(cam.pv, dt);
-  const sh = map.shake, t = uTime.value; g.camera.position.copy(cam.p).add(V(Math.sin(t * 61) * sh * 0.5, Math.sin(t * 53) * sh * 0.5, 0)); g.camera.lookAt(cam.t); map.shake = damp(map.shake, 0, 6, dt); g.follow(cam.t.x, Math.max(0, cam.t.y - 1));
+  const [a, b] = s.players, portrait = innerHeight > innerWidth ? 1.45 : 1, lead = mode === 'two' ? null : s.players[mode === 'solo' ? me : 0], far = Math.hypot(a.x - b.x, a.z - b.z);
+  // one person: the camera belongs to them and only widens for a partner nearby. two: frame both.
+  cam.lean = damp(cam.lean, !lead ? 0.5 : far > 14 || Math.abs(a.y - b.y) > 5 ? 0.96 : 0.7, 2.5, dt); const w = lead === b ? 1 - cam.lean : cam.lean, mx = a.x * w + b.x * (1 - w), my = Math.max(a.y * w + b.y * (1 - w), -0.9), mz = a.z * w + b.z * (1 - w);
+  const sep = Math.max(Math.abs(a.x - b.x) / g.camera.aspect * 1.4, Math.abs(a.y - b.y) * 1.2, Math.abs(a.z - b.z) * 0.9), air = c.stance.some((q) => q === 'zip' || q === 'glide'), aiming = c.lance.length > 0 || a.prism || b.prism;
+  cam.head = damp(cam.head, clamp(mx * 0.009, -0.32, 0.32) - 0.08 + cam.yaw, 3, dt); const dist = (12.6 + (lead ? Math.min(sep, 10) : sep) * 0.85 + (air ? 4 : 0) + (aiming ? 3 : 0)) * portrait;
+  spot.set(mx + Math.sin(cam.head) * -1.4, my + 1.3, mz - Math.cos(cam.head) * 1.4); let up = 0; const base = clamp(0.35 + cam.tilt + (air ? 0.06 : 0), 0.1, 1.3), h = lead || a, P = (k, d) => V(spot.x + Math.sin(cam.head) * Math.cos(k) * d, spot.y + Math.sin(k) * d, spot.z + Math.cos(cam.head) * Math.cos(k) * d);
+  from.set(h.x, h.y + 1.2, h.z); while (up < 0.75 && clearTo(from, P(base + up, dist)) < 1) up += 0.12; cam.lift = damp(cam.lift, up, 2.6, dt); eye.copy(P(base + cam.lift, dist)); const T = spot.clone();
+  if (c.done) { const k = clamp(wonT / 3.5, 0, 1), e = k * k * (3 - 2 * k), o = uTime.value * 0.05; T.lerp(V(28, 15.5, -44), e); eye.lerp(V(16 + Math.sin(o) * 5, 15, -10 + (portrait - 1) * 20), e); }
+  else if (focus.t > 0) { focus.t -= dt; const u = 1 - focus.t / focus.dur, e = Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.7; T.lerp(focus.p, e * (focus.far ? 0.75 : 0.3)); if (focus.far) eye.lerp(V(focus.p.x - 6, focus.p.y + 6, focus.p.z + focus.far * portrait), e * 0.75); }
+  if (cam.cut) { cam.p.copy(eye); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
+  const k = 1 - Math.exp(-4.2 * dt); cam.t.lerp(T, k); cam.pv.addScaledVector(eye.sub(cam.p), 16 * dt).multiplyScalar(Math.exp(-7.6 * dt)); cam.p.addScaledVector(cam.pv, dt);
+  const sh = map.shake, t = uTime.value; g.camera.position.copy(cam.p).add(V(Math.sin(t * 61) * sh * 0.5, Math.sin(t * 53) * sh * 0.5, 0)); g.camera.lookAt(cam.t); map.shake = damp(map.shake, 0, 6, dt); g.follow(cam.t.x, Math.max(0, cam.t.y - 1), cam.t.z - 2);
 }
+// lamps and stars found so far
+function tally(c) { const n = s.level.motes.filter((m) => m.taken).length, k = n * 10 + c.lenses.filter((q, i) => s.level.lenses[i].lamp && q.lit).length; if (k === stars) return; stars = k; $('stars').textContent = n; [...$('lamps').children].forEach((o, i) => o.classList.toggle('on', c.lenses[i].lit)); }
 
 // ===== events: what the rules did this frame, turned into sound and effects =====
 const seen = { fx: {}, falls: [0, 0] }; let thunk = 0;
 map.emit = (e, i) => { if (mode === 'demo') return; const now = uTime.value;
-  if (e === 'lens') { audio.play(i > 1 ? 'mote' : 'switch'); heroes.list.forEach((h) => { h.cheerT = 1.1; }); if (i === 0) look(V(3.2, 2.6, -2.5), 2.6, 9.5); if (i === 1) look(V(27, 7, 0), 2.0, 13); if (i > 1) { map.shake = 0.08; audio.play('ping'); } }
+  if (e === 'lens') { audio.play(i > 1 ? 'mote' : 'switch'); heroes.list.forEach((h) => { h.cheerT = 1.1; }); map.shake = 0.08; audio.play('ping'); if (i < 3) look(V(29, 17, -46), 2.6); if (i === 3) look(V(-3.5, 8, -26), 2.2, 13); }
+  else if (e === 'open') { map.shake = 0.3; audio.play('spring'); look(V(25, 9, -28), 4.6, 24); }
+  else if (e === 'bell') audio.play('ping');
   else if (e === 'lamp') audio.play('mote'); else if (e === 'splash') audio.play('land'); else if (now - thunk > 0.08) { thunk = now; if (e === 'plank' || e === 'tink') audio.play('land'); if (e === 'gull') audio.play('whoosh'); } };
 const say = (n) => { if (mode !== 'demo') audio.play(n); };
 function onHero(e, h, k) { const p = h.holder.position;
@@ -84,15 +100,20 @@ function onHero(e, h, k) { const p = h.holder.position;
 
 const A = V(), B = V(), prevY = [0, 0]; let geyserOn = 0, beamHum = 0;
 function draw(dt) {
-  const c = combosOut(s); uTime.value += dt; const t = uTime.value; map.cx = cam.t.x;
+  const c = combosOut(s); uTime.value += dt; const t = uTime.value; map.cx = cam.t.x; map.cz = cam.t.z;
   s.players.forEach((p, i) => { uHeroes.value[i].set(p.x, p.y, p.z); map.hv[i].set(p.vx, p.vy, p.vz);
     if (p.y < SEA + 0.2 && prevY[i] >= SEA + 0.2) { fx.splash(p.x, p.z); say('wave'); } prevY[i] = p.y;
     const f = p.stats.falls; if (f > seen.falls[i]) { seen.falls[i] = f; fx.burst(p.x, p.y + 1, p.z, 40, 2.5, i ? { ...fx.water, life: 0.8 } : { ...fx.spark, life: 0.9 }); say('recall'); } });
-  for (const k of ['wave', 'beam', 'dash', 'mote', 'spring']) { if ((s.fx[k] || 0) > (seen.fx[k] || 0)) { say(k); const T = s.players[1]; if (k === 'wave') fx.wave(T.x, T.y, T.z, 3.6); if (k === 'spring') { map.shake = 0.18; geyserOn = 1; } if (k === 'mote') { const p = s.players.find((q) => s.level.motes.some((m) => m.taken && !m.done && Math.hypot(m.x - q.x, m.z - q.z) < 3)); s.level.motes.forEach((m) => { if (m.taken && !m.done) { m.done = true; fx.burst(m.x, m.y, m.z, 22, 2.4, { ...fx.spark, life: 0.8, size: 0.06 }); } }); void p; } } seen.fx[k] = s.fx[k]; }
+  for (const k of ['wave', 'beam', 'dash', 'mote', 'spring', 'orb']) { if ((s.fx[k] || 0) > (seen.fx[k] || 0)) { say(k === 'orb' ? 'whoosh' : k); const T = s.players[1]; if (k === 'wave') fx.wave(T.x, T.y, T.z, 3.6); if (k === 'spring') { map.shake = 0.18; geyserOn = 1; } if (k === 'mote') { const p = s.players.find((q) => s.level.motes.some((m) => m.taken && !m.done && Math.hypot(m.x - q.x, m.z - q.z) < 3)); s.level.motes.forEach((m) => { if (m.taken && !m.done) { m.done = true; fx.burst(m.x, m.y, m.z, 22, 2.4, { ...fx.spark, life: 0.8, size: 0.06 }); } }); void p; } } seen.fx[k] = s.fx[k]; }
   const ob = currentObjective(s);
   s.players.forEach((p, i) => { const riding = c.geysers.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.8) && !p.grounded; const target = c.lance.length && i === 0 && p.lance ? A.set(c.lance[0].x1, c.lance[0].y1 + 0.6, c.lance[0].z1) : ob && ob.action === 'PRISM' && !p.prism ? A.set(ob.x, ob.y + 0.6, ob.z) : null;
-    heroes.update(heroes.list[i], p, s.players[1 - i], dt, { riding, won: c.done, look: target }, onHero);
+    heroes.update(heroes.list[i], p, s.players[1 - i], dt, { riding, won: c.done, look: target, st: c.stance[i] }, onHero);
     if (p.dashAnim > 0) for (let k = 0; k < 3; k++) fx.spawn(p.x, p.y + 0.4 + Math.random(), p.z, -p.vx * 0.15, 0, -p.vz * 0.15, i ? { ...fx.water, life: 0.45, size: 0.1, g: 3 } : { ...fx.spark, life: 0.45, size: 0.08, g: 0 }); });
+  c.stance.forEach((st, i) => { const p = s.players[i], sp = Math.hypot(p.vx, p.vz); // trails
+    if (st === 'orb') for (let k = 0; k < 4; k++) fx.spawn(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.95 + (Math.random() - 0.5) * 0.3, p.z, 0, 0, 0, i ? { r: 0.3, gr: 1.4, b: 1.9, a: 0, g: 0, life: 0.6, size: 0.16, grow: -0.15 } : { ...fx.spark, g: 0, life: 0.6, size: 0.16, grow: -0.15 });
+    if (st === 'glide') for (const q of [-1, 1]) fx.spawn(p.x - Math.sin(p.facing) * 1.4 * q, p.y + 1.4, p.z + Math.cos(p.facing) * 1.4 * q, 0, -0.3, 0, { ...fx.spark, g: 0.4, life: 0.9, size: 0.06 });
+    if (st === 'zip' && Math.random() < 0.7) fx.spawn(p.x, p.y + 2.25, p.z, -p.vx * 0.2, 1, -p.vz * 0.2, { ...fx.spark, life: 0.4, size: 0.05 });
+    if (st === 'swim' && sp > 1) { fx.spawn(p.x + (Math.random() - 0.5) * 0.6, SEA + 0.12, p.z + (Math.random() - 0.5) * 0.6, p.vx * 0.2, 1 + Math.random(), p.vz * 0.2, { ...fx.water, life: 0.4, size: 0.08 }); if (Math.random() < dt * 4) ripple(p.x, p.z, 0.5); } });
   // light: from the staff, through Tide, out in every colour
   fx.resetBeams(); const flick = 1 + Math.sin(t * 47) * 0.08;
   c.lance.forEach((q, i) => { if (i === 0) heroes.tipOf(0, A); else A.set(q.x0, q.y0 + 0.15, q.z0); B.set(q.x1, q.y1 + (c.lance.length > 1 && i === 0 ? 0.15 : 0), q.z1); fx.beam(A, B, (q.rainbow ? 0.15 : 0.075) * flick, q.rainbow ? 1 : 0, 1.05);
@@ -101,9 +122,10 @@ function draw(dt) {
   for (const q of s.beams) if (q.ttl > 0.05) { heroes.tipOf(0, A); B.set(q.x1, q.y1, q.z1); fx.beam(A, A.clone().lerp(B, Math.min(1, (0.25 - q.ttl) * 9)), 0.08, 0, q.ttl * 5); }
   // prism Tide shows where light would leave, so aiming reads before the beam arrives
   const T = s.players[1]; if (T.prism && c.lance.length < 2) { A.set(T.x, T.y + 1.15, T.z); B.set(T.x + Math.cos(T.facing) * 3.4, T.y + 1.15, T.z + Math.sin(T.facing) * 3.4); fx.beam(A, B, 0.05, 1, 0.22); }
-  if (c.done) { wonT += dt; if (Math.random() < dt * 9) { const h = Math.random(); fx.burst(39.5 + (Math.random() - 0.5) * 10, 12 + Math.random() * 4, -8 + Math.random() * 4, 46, 4.5, { ...fx.hueCol(h, 1.9), life: 1.5, size: 0.11, g: 4 }, 0.6); } if (wonT > 5 && mode !== 'demo') $('end').hidden = false; if (wonT > 9 && mode === 'demo') start('demo'); }
+  if (c.done) { wonT += dt; if (Math.random() < dt * 9) { const h = Math.random(); fx.burst(28 + (Math.random() - 0.5) * 20, 18 + Math.random() * 7, -42 + Math.random() * 6, 46, 5.5, { ...fx.hueCol(h, 1.9), life: 1.5, size: 0.11, g: 4 }, 0.6); } if (wonT > 5 && mode !== 'demo') $('end').hidden = false; if (wonT > 9 && mode === 'demo') start('demo'); }
+  if (mode === 'demo' && s.time > 120) start('demo');
   const dusk = map.dusk; g.uDusk.value = dusk; g.renderer.toneMappingExposure = 0.85 - dusk * 0.36; g.sun.intensity = 3.2 - dusk * 1.7; g.scene.fog.color.setRGB(0.58 - dusk * 0.36, 0.49 - dusk * 0.27, 0.39 - dusk * 0.08);
-  map.update(dt, c, s.level); fx.update(dt, c, s); hints(dt); camera(dt, c); g.render(dt);
+  map.update(dt, c); fx.update(dt, c, s); hints(dt); tally(c); camera(dt, c); g.render(dt);
   if (geyserOn) geyserOn = 0; focusT -= dt;
 }
 const seenVictory = { v: false };

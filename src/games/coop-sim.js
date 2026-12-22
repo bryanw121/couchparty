@@ -3,7 +3,7 @@
 // 3 handcrafted chapters, telegraphed 3-phase Tempest-9 boss, and compact wire snapshots.
 
 import { updateGags, gag, gagsOut } from './coop-gags.js';
-import { makeHarbour, stanceSpeed, tapBeam, tapWave, stepCombos, harbourObjective, harbourBot, combosOut } from './coop-combos.js';
+import { makeIsle, stanceSpeed, specialMove, openMove, tapBeam, tapWave, stepCombos, isleObjective, isleBot, combosOut } from './coop-combos.js';
 export const GRAVITY = 24;
 export const MOVE_SPEED = 6.6;
 export const JUMP_SPEED = 10.4;
@@ -50,11 +50,11 @@ export const CHAPTER_INFO = {
     speaker: 'boss',
     voiceId: 'ch3_intro',
   },
-  4: { title: 'Lighthouse Harbour', intro: '', speaker: 'lumen', voiceId: null },
+  4: { title: 'Lantern Isle', intro: '', speaker: 'lumen', voiceId: null },
 };
 
 function makeChapter(chapter) {
-  if (chapter === 4) return makeHarbour();
+  if (chapter === 4) return makeIsle();
   if (chapter === 1) {
     // Ramped-up 4-beat onboarding chapter:
     // Beat 1: Jump onto the pier -> Lumen discovers BEAM on a solo Solar Crystal (raises Bridge 1)
@@ -480,7 +480,7 @@ export function setInput(s, id, m) {
 export function currentObjective(s) {
   const l = s.level;
   if (s.phase === 'victory' || s.phase === 'cutscene') return null;
-  if (l.lenses) return harbourObjective(s);
+  if (l.lenses) return isleObjective(s);
   if (s.chapter === 1) {
     const sun = l.crystals[0];
     if (sun && !sun.charged) return { x: sun.x, y: sun.y + 1.0, z: sun.z, who: 'lumen', action: 'BEAM', label: '1. LUMEN: TAP BEAM' };
@@ -964,7 +964,7 @@ function smashEnemies(s, tide) {
 }
 
 function botAI(s, p) {
-  if (s.level.lenses) return harbourBot(s, p);
+  if (s.level.lenses) return isleBot(s, p);
   const other = s.players.find((q) => q !== p);
   const level = s.level;
   let gx = other.x + (p.role === 'stitch' ? -1.4 : 1.4);
@@ -1519,6 +1519,7 @@ export function step(s, dt = 1 / 60) {
       p.lantern = p.lanternHold > 0.3;
     } else { p.lantern = false; p.lanternHold = 0; }
     const stance = stanceSpeed(s, p, inp, dt);
+    if (specialMove(s, p, inp, dt)) { p.prev = { ...inp }; continue; }
     p.powerCd = Math.max(0, p.powerCd - dt);
     p.powerAnim = Math.max(0, p.powerAnim - dt);
     p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
@@ -1601,8 +1602,8 @@ export function step(s, dt = 1 / 60) {
     }
 
     // KITE: hold BEAM in the air to glide (forward over the open sea). Tide hangs on the rope behind.
-    p.kite = powerOf(level, p) === 'kite' && !!inp.power && !p.grounded && !(p.stun > 0);
-    if (p.kite && p.x < -11.5) p.vx = Math.max(p.vx, 7.2);
+    p.kite = (level.open ? p.role === 'stitch' : powerOf(level, p) === 'kite') && !!inp.power && !p.grounded && !(p.stun > 0);
+    if (p.kite && !level.open && p.x < -11.5) p.vx = Math.max(p.vx, 7.2);
     const kiteL = s.players.find((q) => q.role === 'stitch');
     p.tow = p.role === 'patch' && !!kiteL?.kite && !p.grounded && Math.hypot(kiteL.x - p.x, kiteL.y - p.y, kiteL.z - p.z) < 5.5;
     if (p.tow) {
@@ -1610,7 +1611,7 @@ export function step(s, dt = 1 / 60) {
     }
     const prevY = p.y;
     p.x += p.vx * dt;
-    p.z = clamp(p.z + p.vz * dt, -5.2, 5.2);
+    p.z = level.open ? p.z + p.vz * dt : clamp(p.z + p.vz * dt, -5.2, 5.2);
     if (p.dashTimer <= 0 && !p.tow) p.vy -= GRAVITY * rules.gravMul * dt;
     if (p.kite && p.vy < -1.3) p.vy = -1.3;
     // GUST updrafts lift anyone gliding (or hanging on the kite rope) inside them.
@@ -1665,6 +1666,8 @@ export function step(s, dt = 1 / 60) {
         }
       }
     }
+
+    openMove(s, p, inp, dt);
 
     // Rideable spinning Clockwork Gears (stand & rotate along with the gear teeth!)
     for (const g of level.gears || []) {
@@ -1757,7 +1760,7 @@ export function step(s, dt = 1 / 60) {
       level.checkpoint = { x: g ? inside(p.x, g.x, g.w / 2) : p.x, y: p.y + 0.5, z: clamp(g ? inside(p.z, g.z, g.d / 2) : p.z, -1.8, 1.8) };
     }
 
-    if (p.y < -5.5) {
+    if (p.y < -5.5 && !level.open) {
       p.stats.falls++;
       p.x = level.checkpoint.x; p.y = level.checkpoint.y + 1.0;
       p.z = clamp((level.checkpoint.z || 0) + (p.role === 'stitch' ? -0.9 : 0.9), -2.4, 2.4);

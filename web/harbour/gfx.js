@@ -36,7 +36,7 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
   host.appendChild(renderer.domElement);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.3, 1600);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(43, 1, 0.3, 1600);
   const manager = new THREE.LoadingManager(); manager.onProgress = (_, n, total) => onProgress(n / total);
 
   // late golden hour, sun behind and left of the camera so faces are lit
@@ -49,7 +49,7 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
       day = mix(day, mix(vec3(1.05, .8, .62), vec3(1.05, .98, .92), smoothstep(.1, .5, h)), c * .8); dusk = mix(dusk, vec3(.5, .22, .22), c * .4); float st = step(.9985, h31(floor(d * 420.))) * smoothstep(.15, .5, h); vec3 col = mix(day, dusk + st * (1. - c), uDusk);
       col += vec3(1., .7, .4) * pow(max(dot(d, uSun), 0.), 90.) * 2. * (1. - uDusk); gl_FragColor = vec4(col, 1.); }` })); sky.frustumCulled = false; scene.add(sky);
   const sun = new THREE.DirectionalLight('#ffd8a8', 3.2); sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 14, bottom: -13, near: 1, far: 120 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  Object.assign(sun.shadow.camera, { left: -23, right: 23, top: 21, bottom: -19, near: 1, far: 150 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
   scene.fog = new THREE.FogExp2('#c9b9a8', 0.004);
 
@@ -100,7 +100,7 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
       if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
       listeners.forEach((fn) => fn(q)); if (g.w) g.size(g.w, g.h);
     },
-    follow(x, y) { sun.target.position.set(x, y, 0); sun.position.copy(sun.target.position).addScaledVector(sunDir, 55); },
+    follow(x, y, z) { const q = 0.5; sun.target.position.set(Math.round(x / q) * q, Math.round(y / q) * q, Math.round(z / q) * q); sun.position.copy(sun.target.position).addScaledVector(sunDir, 70); },
     render(dt) {
       water.material.uniforms.time.value = uTime.value * 0.6; wn2.offset.set(uTime.value * 0.006, uTime.value * 0.01);
       for (const r of uRip.value) r.z += dt;
