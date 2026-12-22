@@ -3,6 +3,7 @@
 // 3 handcrafted chapters, telegraphed 3-phase Tempest-9 boss, and compact wire snapshots.
 
 import { updateGags, gag, gagsOut } from './coop-gags.js';
+import { makeHarbour, stanceSpeed, tapBeam, tapWave, stepCombos, harbourObjective, harbourBot, combosOut } from './coop-combos.js';
 export const GRAVITY = 24;
 export const MOVE_SPEED = 6.6;
 export const JUMP_SPEED = 10.4;
@@ -49,9 +50,11 @@ export const CHAPTER_INFO = {
     speaker: 'boss',
     voiceId: 'ch3_intro',
   },
+  4: { title: 'Lighthouse Harbour', intro: '', speaker: 'lumen', voiceId: null },
 };
 
 function makeChapter(chapter) {
+  if (chapter === 4) return makeHarbour();
   if (chapter === 1) {
     // Ramped-up 4-beat onboarding chapter:
     // Beat 1: Jump onto the pier -> Lumen discovers BEAM on a solo Solar Crystal (raises Bridge 1)
@@ -342,7 +345,7 @@ function makeChapter(chapter) {
 // opts.scenes: play the wordless cutscenes (the room turns them on; tests leave them off).
 // opts.botSkip: bot-only runs skip each scene after a moment.
 export function createAdventure(humans = [], startChapter = 1, startVariant = 'coastal', opts = {}) {
-  const ch = [1, 2, 3].includes(Number(startChapter)) ? Number(startChapter) : 1;
+  const ch = [1, 2, 3, 4].includes(Number(startChapter)) ? Number(startChapter) : 1;
   const variant = VARIANTS[startVariant] ? startVariant : 'coastal';
   const level = makeChapter(ch);
   const players = [0, 1].map((i) => ({
@@ -477,6 +480,7 @@ export function setInput(s, id, m) {
 export function currentObjective(s) {
   const l = s.level;
   if (s.phase === 'victory' || s.phase === 'cutscene') return null;
+  if (l.lenses) return harbourObjective(s);
   if (s.chapter === 1) {
     const sun = l.crystals[0];
     if (sun && !sun.charged) return { x: sun.x, y: sun.y + 1.0, z: sun.z, who: 'lumen', action: 'BEAM', label: '1. LUMEN: TAP BEAM' };
@@ -607,6 +611,7 @@ export function traceMirrorBeam(rig) {
 
 function fireSunBeam(s, lumen) {
   if (lumen.powerCd > 0) return;
+  if (tapBeam(s, lumen)) return;
   const lumenPower = s.level.boss?.big ? 'beam' : powerOf(s.level, lumen);
   if (lumenPower === 'kite') return; // KITE is held, see step()
   if (lumenPower === 'shrink') {
@@ -752,6 +757,7 @@ function fireSunBeam(s, lumen) {
 
 function ringTidalWave(s, tide) {
   if (tide.powerCd > 0) return;
+  if (tapWave(s, tide)) return;
   const tidePower = s.level.boss?.big ? 'wave' : powerOf(s.level, tide);
   if (tidePower === 'gust') {
     tide.powerCd = 1.3; tide.powerAnim = 0.4;
@@ -958,6 +964,7 @@ function smashEnemies(s, tide) {
 }
 
 function botAI(s, p) {
+  if (s.level.lenses) return harbourBot(s, p);
   const other = s.players.find((q) => q !== p);
   const level = s.level;
   let gx = other.x + (p.role === 'stitch' ? -1.4 : 1.4);
@@ -1511,6 +1518,7 @@ export function step(s, dt = 1 / 60) {
       p.lanternHold = inp.power && p.grounded ? p.lanternHold + dt : (inp.power && p.lantern ? p.lanternHold : 0);
       p.lantern = p.lanternHold > 0.3;
     } else { p.lantern = false; p.lanternHold = 0; }
+    const stance = stanceSpeed(s, p, inp, dt);
     p.powerCd = Math.max(0, p.powerCd - dt);
     p.powerAnim = Math.max(0, p.powerAnim - dt);
     p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
@@ -1523,7 +1531,7 @@ export function step(s, dt = 1 / 60) {
     if (moving) p.facing = Math.atan2(inp.z, inp.x);
 
     // Snappy Air-Dash / Wave-Surf (dedicated dash key OR pressing ALT while moving/airborne!)
-    const wantDash = !p.lantern && ((inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded)));
+    const wantDash = !p.lantern && stance === 1 && ((inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded)));
     if (wantDash && p.dashCd <= 0) {
       p.dashCd = 0.52;
       p.dashTimer = 0.17;
@@ -1546,7 +1554,7 @@ export function step(s, dt = 1 / 60) {
       s.trails.push({ x: p.x, y: p.y + 0.45, z: p.z, color: p.color, ttl: 0.24 });
     } else {
       const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
-      const spd = p.lantern ? moveSpd * 0.45 : p.tiny ? moveSpd * 0.85 : moveSpd;
+      const spd = stance < 1 ? moveSpd * stance : p.lantern ? moveSpd * 0.45 : p.tiny ? moveSpd * 0.85 : moveSpd;
       p.vx += (inp.x * spd - p.vx) * rate;
       p.vz += (inp.z * spd - p.vz) * rate;
     }
@@ -1672,9 +1680,10 @@ export function step(s, dt = 1 / 60) {
     }
 
     // Joyful Partner Head-Bounce (Mario / It Takes Two co-op springboard!)
-    if (!p.grounded && p.vy < -1.0 && other && Math.hypot(p.x - other.x, p.z - other.z) < 0.75 && p.y > other.y + 0.5 && p.y < other.y + 1.35) {
-      p.vy = JUMP_SPEED * 1.28 * rules.springMul;
-      p.canDoubleJump = true;
+    // In the harbour lower, and only off a partner who is standing, so two heroes can't bounce each other over the sea wall.
+    if (!p.grounded && p.vy < -1.0 && other && (!level.lenses || other.grounded) && Math.hypot(p.x - other.x, p.z - other.z) < 0.75 && p.y > other.y + 0.5 && p.y < other.y + 1.35) {
+      p.vy = JUMP_SPEED * (level.lenses ? 0.95 : 1.28) * rules.springMul;
+      p.canDoubleJump = !level.lenses;
       s.fx.spring++;
       s.sparks.push({ x: p.x, y: p.y, z: p.z, color: '#68ffcf', ttl: 0.4 });
       gag(s, 'bonk', s.players.indexOf(p), s.players.indexOf(other));
@@ -1757,6 +1766,7 @@ export function step(s, dt = 1 / 60) {
     p.prev = { ...inp };
   }
 
+  stepCombos(s, dt);
   updateChase(s, dt);
   updateView(s);
   updateGags(s, dt);
@@ -1910,7 +1920,7 @@ export function snapshot(s) {
     pings: s.pings.map((p) => ({ ...p })),
     sparks: s.sparks.map((p) => ({ ...p })),
     fx: { ...s.fx },
-    gags: gagsOut(s),
+    gags: gagsOut(s), combo: combosOut(s),
   };
 }
 
@@ -1975,7 +1985,7 @@ export function compactFrame(s) {
     pings: s.pings.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
     sparks: s.sparks.map((p) => ({ x: r(p.x), y: r(p.y), z: r(p.z), color: p.color, ttl: r(p.ttl) })),
     fx: { ...s.fx },
-    gags: gagsOut(s),
+    gags: gagsOut(s), combo: combosOut(s),
   };
 }
 
