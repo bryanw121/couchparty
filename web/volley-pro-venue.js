@@ -24,7 +24,8 @@ export async function loadProVenue(url){
   const [env,plate,shade,near,ballColor,ballNormal]=await Promise.all([new HDRLoader().loadAsync(url('sky.hdr')),tex('arena.webp'),tex('arena-shade.webp'),tex('arena-near.webp'),tex('ball-color.webp'),tex('ball-normal.webp',false)]);
   env.mapping=THREE.EquirectangularReflectionMapping;ballColor.anisotropy=ballNormal.anisotropy=8;plate.anisotropy=2;
   for(const t of [near]){t.wrapS=THREE.RepeatWrapping;}
-  const video=crowdVideo(url);let crowd=null;if(video){crowd=new THREE.Texture(video);crowd.colorSpace=THREE.SRGBColorSpace;crowd.generateMipmaps=false;crowd.minFilter=THREE.LinearFilter;}
+  // Uploaded by hand, only when the clip shows a new frame (12 a second).
+  const video=crowdVideo(url);let crowd=null;if(video){crowd=new THREE.Texture(video);crowd.isVideoTexture=true;crowd.update=()=>{};crowd.colorSpace=THREE.NoColorSpace;crowd.generateMipmaps=false;crowd.minFilter=THREE.LinearFilter;}
   // Phones held upright see above and below the main picture.
   let wide=null;const loadWide=()=>wide??=tex('arena-wide.webp').then(t=>{t.wrapS=THREE.RepeatWrapping;return t;});
   if(innerWidth/innerHeight<1.6)await loadWide();
@@ -42,13 +43,14 @@ export function createProVenue(scene,renderer,A,reduced=false){
   const dome=new THREE.Mesh(new THREE.SphereGeometry(900,48,32),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,toneMapped:false,uniforms:view,
     vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);}',
     fragmentShader:`varying vec3 vDir;uniform sampler2D uPlate,uNear,uWide,uCrowd;uniform float uHasWide,uHasCrowd,uCheer,uClose,uDim;uniform vec2 uStrip;${plateUv}
+      vec3 light(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       vec2 globe(vec3 d){return vec2(atan(d.x,-d.z)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.1415927+.5);}
       void main(){vec3 d=normalize(vDir),c;
         if(uClose>.5)c=textureLod(uNear,globe(d),0.).rgb;
         else{vec2 uv=plateUv(d);c=texture2D(uPlate,uv).rgb;float strip=(1.-uv.y-uStrip.x)/(uStrip.y-uStrip.x);
-          if(uHasCrowd>.5&&strip>0.&&strip<1.){vec2 q=vec2(uv.x,1.-(clamp(strip,.004,.996)*.5));vec3 sit=texture2D(uCrowd,q).rgb,up=texture2D(uCrowd,q-vec2(0.,.5)).rgb;
+          if(uHasCrowd>.5&&strip>0.&&strip<1.){vec2 q=vec2(uv.x,1.-(clamp(strip,.004,.996)*.5));vec3 sit=light(texture2D(uCrowd,q).rgb),up=light(texture2D(uCrowd,q-vec2(0.,.5)).rgb);
             // Sections of the stand rise a moment apart.
             float n=noise(uv*vec2(26.,34.)),m=smoothstep(n*.75,n*.75+.25,uCheer);c=mix(c,mix(sit,up,m),smoothstep(0.,.04,strip)*smoothstep(1.,.96,strip));}
           if(uHasWide>.5){vec2 e=min(uv,1.-uv);float inside=smoothstep(0.,.02,min(e.x,e.y));if(dot(d,uF)<=0.)inside=0.;c=mix(texture2D(uWide,globe(d)).rgb,c,inside);}}

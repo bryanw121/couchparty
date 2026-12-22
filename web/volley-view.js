@@ -279,9 +279,9 @@ function draw(now){
     avatars.forEach((v,i)=>v.legs.forEach((l,k)=>{const f=venue.feet[i*2+k];if(!v.root.visible){f.set(0,9,0,.2);return;}l.toe.getWorldPosition(proPoint);f.x=proPoint.x;f.z=proPoint.z;l.c.getWorldPosition(proPoint);f.x=(f.x+proPoint.x)/2;f.z=(f.z+proPoint.z)/2;f.y=proPoint.y-.09;f.w=.2;}));venue.feet[8].set(ball.position.x,ball.position.y-.18,ball.position.z,.2);
     if(!showcase&&!heroShot)followPlay(dt,state);
     // Between points nothing is in play, so cut to the scorer like TV does.
-    const hero=latest.phase==='point'&&latest.phaseTime<1.95&&latest.phaseTime>.4&&!reduced&&!showcase?avatars[latest.players.reduce((best,p,i)=>p.team===latest.serving&&(best<0||p.actionAt>latest.players[best].actionAt)?i:best,-1)]:null;
+    const hero=latest.phase==='point'&&latest.phaseTime<1.6&&latest.phaseTime>.4&&!reduced&&!showcase?avatars[latest.players.reduce((best,p,i)=>p.team===latest.serving&&(best<0||p.actionAt>latest.players[best].actionAt)?i:best,-1)]:null;
     if(hero){
-      const r=hero.root.position,side=r.x<0?1:-1,k=1.95-latest.phaseTime;
+      const r=hero.root.position,side=r.x<0?1:-1,k=1.6-latest.phaseTime;
       camera.position.set(r.x+side*(2.5-k*.2),r.y+1.25,r.z+3.1-k*.25);camera.lookAt(r.x,r.y+1.42,r.z);
     }
     if(!!hero!==heroShot){heroShot=!!hero;if(heroShot){camera.fov=30;camera.updateProjectionMatrix();}else followPlay(0,state);}
