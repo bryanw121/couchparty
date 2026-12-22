@@ -1,0 +1,1 @@
+import fs from 'fs';const s=fs.readFileSync('shot.mjs','utf8').replace("await p.screenshot({path:out,type:'jpeg',quality:92});","fs.writeFileSync(out,Buffer.from((await p.evaluate('window.png')).split(',')[1],'base64'));");fs.writeFileSync('shot_atlas.mjs',s);

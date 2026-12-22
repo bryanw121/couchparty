@@ -1,0 +1,5 @@
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';
+const {chromium}=createRequire('/opt/node22/lib/node_modules/')('playwright');
+const srv=http.createServer((q,r)=>{const p=q.url.split('?')[0];if(p=='/'){r.setHeader('content-type','text/html');return r.end('<body style="margin:0"><script type=module src=/'+(/js=(\w+)/.exec(q.url)?.[1]||'view')+'.out.js></script>')}try{const d=fs.readFileSync('/home/claude/work'+p);if(p.endsWith('.js'))r.setHeader('content-type','text/javascript');r.end(d)}catch{r.statusCode=404;r.end()}}).listen(8150);
+const b=await chromium.launch({env:{...process.env,CHROMIUM_WEBGL_RENDERER:'lavapipe',CHROMIUM_LAVAPIPE_THREADS:'auto'},args:['--ignore-gpu-blocklist']});
+await Promise.all(process.argv.slice(2).map(async a=>{const [out,qs,sz='1200x800']=a.split('|');const [w,h]=sz.split('x').map(Number);const p=await b.newPage({viewport:{width:w,height:h}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('http://localhost:8150/?'+qs);await p.waitForFunction('window.done',null,{timeout:100000});await p.screenshot({path:out,type:'jpeg',quality:92});}));await b.close();srv.close();
