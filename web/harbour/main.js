@@ -23,7 +23,7 @@ const fit = () => g.size(innerWidth, innerHeight); addEventListener('resize', fi
 // ===== game =====
 const ME = 'me', TWO = 'two';
 let s, tour, mode = 'demo', me = 0, wonT = 0;
-function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createAdventure(m === 'two' ? [{ id: ME }, { id: TWO }]   : m !== 'two' ? (who ? [null, { id: ME }] : [{ id: ME }, null]) : [], 4); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); cam.cut = true; cam.yaw = cam.tilt = 0; focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
+function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createAdventure(m === 'two' ? [{ id: ME }, { id: TWO }]   : m !== 'two' ? (who ? [null, { id: ME }] : [{ id: ME }, null]) : [], 4); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); cam.cut = true; cam.yaw = cam.tilt = 0; cam.intro = 1; focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
 function swap() { if (mode !== 'solo') return; const a = s.players[me], b = s.players[1 - me]; [a.id, b.id] = [b.id, a.id]; [a.bot, b.bot] = [b.bot, a.bot]; me = 1 - me; document.body.dataset.me = me; focusT = 0.8; }
 
 // ===== input: thumb stick and buttons, or keyboard =====
@@ -63,7 +63,7 @@ function hints(dt) { const o = mode === 'demo' ? null : currentObjective(s), t =
   for (const h of hint) { const p = s.players[h.i], hold = o && (o.action === 'PRISM' || o.action === 'BEAM'), mine = o && o.action !== 'GO' && (o.who === 'both' || o.who === (h.i ? 'tide' : 'lumen')) && !(p.lance || p.prism) && p.grounded && !p.bot; h.a = damp(h.a, mine ? 1 : 0, 7, dt); h.m.material.opacity = h.a; h.m.visible = h.a > 0.02; if (!h.m.visible) continue; h.m.position.set(p.x, p.y + 2.5 + Math.sin(t * 2.5) * 0.05, p.z); drawHint(h, hold, (t % 1.4) / 1.4); } }
 
 // ===== camera =====
-const cam = { p: V(0, 9, 26), t: V(0, 1, 6), pv: V(), cut: true, yaw: 0, tilt: 0, head: 0, lift: 0, lean: 0.62 }; let focusT = 0, stars = -1; const focus = { p: V(), t: 0, dur: 1, far: 9 };
+const cam = { p: V(0, 9, 26), t: V(0, 1, 6), pv: V(), cut: true, intro: 0, yaw: 0, tilt: 0, head: 0, lift: 0, lean: 0.62 }; let focusT = 0, stars = -1; const focus = { p: V(), t: 0, dur: 1, far: 9 };
 const look = (p, dur, far = 0) => { focus.p.copy(p); focus.t = focus.dur = dur; focus.far = far; };
 // How far along the line from a to b the first solid thing is (1 = clear view).
 function clearTo(a, b) { let best = 1; for (const w of s.level.walls) { if (w.light === false && w.prop) continue; let t0 = 0, t1 = best; for (const [o, d, lo, hi] of [[a.x, b.x - a.x, w.x - w.w / 2 - 0.4, w.x + w.w / 2 + 0.4], [a.y, b.y - a.y, w.y, w.y + w.h + (w.prop ? 1 : 0.4)], [a.z, b.z - a.z, w.z - w.d / 2 - 0.4, w.z + w.d / 2 + 0.4]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { t0 = 1; t1 = 0; } continue; } const p = (lo - o) / d, q = (hi - o) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1) best = Math.min(best, t0); } return best; }
@@ -78,6 +78,8 @@ function camera(dt, c) {
   from.set(h.x, h.y + 1.2, h.z); while (up < 0.75 && clearTo(from, P(base + up, dist)) < 1) up += 0.12; cam.lift = damp(cam.lift, up, 2.6, dt); eye.copy(P(base + cam.lift, dist)); const T = spot.clone();
   if (c.done) { const k = clamp(wonT / 3.5, 0, 1), e = k * k * (3 - 2 * k), o = uTime.value * 0.05; T.lerp(V(28, 15.5, -44), e); eye.lerp(V(16 + Math.sin(o) * 5, 15, -10 + (portrait - 1) * 20), e); }
   else if (focus.t > 0) { focus.t -= dt; const u = 1 - focus.t / focus.dur, e = Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.7; T.lerp(focus.p, e * (focus.far ? 0.75 : 0.3)); if (focus.far) eye.lerp(V(focus.p.x - 6, focus.p.y + 6, focus.p.z + focus.far * portrait), e * 0.75); }
+  if (cam.intro > 0) { // opens high over the whole isle, then swoops down to the heroes; moving cuts it short
+    const moving = mode !== 'demo' && s.players.some((p) => !p.bot && Math.hypot(p.vx, p.vz) > 1); cam.intro = Math.max(0, cam.intro - dt / (moving ? 1.2 : 5)); const k = cam.intro, e = k * k * (3 - 2 * k); T.lerp(V(2, 0, -10), e); eye.lerp(V(-26 + (1 - k) * 22, 33, 44 + (portrait - 1) * 40), e); }
   if (cam.cut) { cam.p.copy(eye); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
   const k = 1 - Math.exp(-4.2 * dt); cam.t.lerp(T, k); cam.pv.addScaledVector(eye.sub(cam.p), 16 * dt).multiplyScalar(Math.exp(-7.6 * dt)); cam.p.addScaledVector(cam.pv, dt);
   const sh = map.shake, t = uTime.value; g.camera.position.copy(cam.p).add(V(Math.sin(t * 61) * sh * 0.5, Math.sin(t * 53) * sh * 0.5, 0)); g.camera.lookAt(cam.t); map.shake = damp(map.shake, 0, 6, dt); g.follow(cam.t.x, Math.max(0, cam.t.y - 1), cam.t.z - 2);
@@ -142,6 +144,6 @@ if (FILM) {
 } else {
   let last = performance.now(), acc = 0, slow = 0, n = 0; const order = ['high', 'med', 'low'];
   g.renderer.setAnimationLoop((now) => { const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, 0.05); acc += dt; let k = 0; while (acc >= 1 / 60 && k++ < 4) { tickSim(); acc -= 1 / 60; } if (acc > 0.1) acc = 0; draw(dt);
-    if (++n > 90 && raw < 0.5 && !qs.has('q')) { slow = slow * 0.97 + raw * 0.03; if (slow > 0.024) { const i = order.indexOf(g.level); if (i < 2) { g.setQuality(order[i + 1]); } n = 0; slow = 0.016; } } else if (n <= 90) slow = 0.016; });
+    if (cam.intro > 0) n = 0; if (++n > 90 && raw < 0.5 && !qs.has('q')) { slow = slow * 0.97 + raw * 0.03; if (slow > 0.024) { const i = order.indexOf(g.level); if (i < 2) { g.setQuality(order[i + 1]); } n = 0; slow = 0.016; } } else if (n <= 90) slow = 0.016; });
 }
 $('loading').remove(); document.body.classList.add('ready'); window.ready = true;
