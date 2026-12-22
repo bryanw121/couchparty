@@ -80,6 +80,9 @@ for (const human of [0, 1]) { // every wonder can be solved by one person of eit
   const s = createAdventure([null, { id: 'b' }], 4), [L, T] = s.players; put(T, 12, 34.1, -106); put(L, 14, 34, -112); let t = 0, far = 0; run(s, 0.1);
   while (t < 14 && !(t > 1 && T.grounded)) { setInput(s, 'b', { z: 1, jump: t < 0.1, power: t > 0.4 }); step(s); t += 1 / 60; } assert.ok(t > 5 && T.z > -70, `glided ${t.toFixed(1)} s to ${T.z.toFixed(0)}`);
 }
+{ // two people never end up in different places: the straggler joins the one on the move
+  const s = pair(), [L, T] = s.players; put(L, -60, landAt(-60, 0) + 0.2, 0); put(T, 0, 0.3, 8); run(s, 3, () => setInput(s, 'a', { x: -1 })); assert.ok(Math.hypot(L.x - T.x, L.z - T.z) < 20 && L.x < -60, `apart ${Math.hypot(L.x - T.x, L.z - T.z)}`);
+}
 { // the isle stays open after the ending
   const s = pair(); s.level.goal.unlocked = true; s.phase = 'victory'; keepExploring(s); run(s, 2, () => setInput(s, 'a', { x: 1 })); assert.equal(s.phase, 'playing'); assert.ok(s.players[0].x > 2);
 }

@@ -236,7 +236,19 @@ function stepMachines(s, dt) {
   for (const b of l.blooms) { b.ttl = Math.max(0, b.ttl - dt); for (const id of b.leaves) plat(l, id).active = b.ttl > 0; }
 }
 
+// Two people share one view: when they drift too far apart, whoever is lagging turns to light and joins the other.
+const TETHER = 38;
+function stepTether(s, dt) {
+  const [a, b] = s.players; if (!s.level.open || a.bot || b.bot) return;
+  const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz) || 1, away = (p, k) => ((p.vx * dx + p.vz * dz) / d) * k + (p.zip || p.kite ? 20 : 0), va = away(a, 1), vb = away(b, -1);
+  // someone walking back is left to it; two people standing far apart are joined after a while
+  s.apart = d > TETHER && va + vb > -1 ? (s.apart || 0) + dt * (va + vb > 1 ? 1 : 0.1) : 0; if (s.apart < 0.5) return;
+  const [slow, lead] = va < vb ? [a, b] : [b, a];
+  if (!lead.grounded && !lead.swim || lead.orb || slow.orb || slow.zip) return;
+  s.apart = 0; flyToPartner(s, slow, { dur: 1.1, hi: 8 });
+}
 export function stepCombos(s, dt) {
+  stepTether(s, dt);
   const l = s.level;
   if (!l.lenses) return;
   stepRaft(s, dt); stepMachines(s, dt);

@@ -39,6 +39,7 @@ export function makeIsle() {
   wall('mill2', -85.6, -82.4, 1.4, 4.6, 6, 8.5); wall('houseN1', -31, -26.6, -96, -92.4, 7, 4.8); wall('houseN2', -24, -19.8, -97.4, -93.8, 7, 5.4); wall('houseN3', -22, -18, -80.6, -77.4, 7, 4.4);
   for (const [i, [a, r]] of [[0.3, 8], [1.1, 8], [1.9, 8], [2.7, 8], [3.6, 8], [4.4, 8], [5.4, 8]].entries()) { const x = -70 + Math.cos(a) * r, z = -92 + Math.sin(a) * r; wall('stone' + i, x - 0.55, x + 0.55, z - 0.4, z + 0.4, 5, 3.2 + (i % 3) * 0.5); }
   for (const [i, [x, z]] of [[70.6, -70], [70.6, -76], [86.6, -70], [86.6, -76]].entries()) wall('column' + i, x - 0.6, x + 0.6, z - 0.6, z + 0.6, 7, [6, 3.4, 5.2, 6][i]);
+  wall('fallen', 89, 93, -72.8, -71.2, 6.5, 1.8);
   wall('trunk', 81.2, 82.8, -24.8, -23.2, 3.5, 3.4); wall('treetop', 84.2, 85.2, -26.6, -25.6, 8, 3.4);
   wall('crane', -32.5, -31.1, 2.7, 4.1, 0, 5, { light: false });
   const springs = [{ x: -9, y: 1.5, z: -6.6, r: 1.25, power: 13.6, awning: true }, { x: -31.2, y: 1.5, z: -6.8, r: 1.25, power: 14.8, awning: true }, { x: 20, y: 1.5, z: 6.4, r: 1.25, power: 14.8, awning: true }];
