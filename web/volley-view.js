@@ -13,8 +13,18 @@ import {sampleShowcase} from './volley-showcase.js';
 
 const sourceRef=new URL(document.currentScript?.src||location.href).searchParams.get('ref')||'main';
 const animeModels=new URLSearchParams(location.search).get('models')!=='standard';
-// Realistic look: on with ?look=real while it is being reviewed.
-const pro=new URLSearchParams(location.search).get('look')==='real';
+// Realistic look for everyone. The first look is the backup: ?look=classic asks for it, and a
+// device that can't load or keep up with the new one gets it for the rest of the visit.
+// ?look=real never falls back and shows the frame rate.
+const look=new URLSearchParams(location.search).get('look');
+const remembered=()=>{try{return sessionStorage.getItem('volley-look');}catch{return null;}};
+const pro=look==='real'||look!=='classic'&&remembered()!=='classic';
+function useClassic(reload){
+  if(look==='real')return false;
+  try{sessionStorage.setItem('volley-look','classic');}catch{return false;} // without storage a reload would loop
+  if(reload)location.reload();
+  return true;
+}
 const proUrl=f=>'/game-assets/public/volley-pro/'+f+'?ref='+encodeURIComponent(sourceRef);
 async function startBeach(){
 if(pro)document.body.classList.add('pro');
@@ -221,8 +231,8 @@ function resize(){
 }
 new ResizeObserver(resize).observe($('court'));resize();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let fpsFrames=0,fpsSince=performance.now();const fpsTag=pro&&embedded?document.createElement('div'):null;if(fpsTag){fpsTag.id='fps';$('beach').appendChild(fpsTag);}
-let sandPhase='',accumulator=0,presentationClock=0,servedAt=-1e9,heroShot=false,slow=0,quality=0;const served=new THREE.Vector3();
+let fpsFrames=0,fpsSince=performance.now();const fpsTag=look==='real'&&embedded?document.createElement('div'):null;if(fpsTag){fpsTag.id='fps';$('beach').appendChild(fpsTag);}
+let sandPhase='',accumulator=0,presentationClock=0,servedAt=-1e9,heroShot=false,slow=0,quality=0,crawl=0;const served=new THREE.Vector3();
 function draw(now){
   const dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000));lastFrame=now;
   if(showcase)latest=sampleShowcase((now-showStart)/1000);
@@ -299,7 +309,10 @@ function draw(now){
   hud(latest);
   // Weaker TVs: drop resolution, then shadow detail, until frames keep up.
   if(pro&&!document.hidden){slow=dt>.024?slow+1:Math.max(0,slow-2);if(slow>70&&quality<3){slow=0;quality++;renderer.setPixelRatio([1,1,.8,.6][quality]*Math.min(1,devicePixelRatio||1));if(quality===2){venue.sun.shadow.mapSize.set(1024,1024);venue.sun.shadow.map?.dispose();venue.sun.shadow.map=null;}resize();}}
-  // While the look is being tried out, show how smoothly this TV runs it.
+  // Still under about 20 frames a second at the lowest detail: use the first look instead.
+  // Solo keeps the current game and switches on the next visit.
+  if(pro&&!document.hidden&&quality===3&&crawl>=0){crawl=dt>.048?crawl+1:Math.max(0,crawl-2);if(crawl>80){crawl=-1;useClassic(embedded);}}
+  // With ?look=real, show how smoothly this TV runs it.
   if(fpsTag){fpsFrames++;if(now-fpsSince>=1000){fpsTag.textContent=Math.round(fpsFrames*1000/(now-fpsSince))+' fps'+(quality?' · detail -'+quality:'');fpsFrames=0;fpsSince=now;}}
   renderer.render(scene,camera);requestAnimationFrame(draw);
 }
@@ -313,4 +326,4 @@ if(pro)window.CPVolleyInfo=()=>({...renderer.info.render,textures:renderer.info.
 requestAnimationFrame(draw);
 if(embedded)parent.postMessage({t:'volley:ready'},location.origin);
 }
-window.CPVolleyReady=startBeach().catch(error=>{const el=document.getElementById('error');el.hidden=false;if(!String(error.message).includes('WebGL'))el.textContent='The detailed players could not load. Reload to try again.';throw error;});
+window.CPVolleyReady=startBeach().catch(error=>{if(pro&&!String(error.message).includes('WebGL')&&useClassic(true))return;const el=document.getElementById('error');el.hidden=false;if(!String(error.message).includes('WebGL'))el.textContent='The detailed players could not load. Reload to try again.';throw error;});
