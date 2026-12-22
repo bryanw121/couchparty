@@ -222,7 +222,7 @@ function resize(){
 new ResizeObserver(resize).observe($('court'));resize();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let fpsFrames=0,fpsSince=performance.now();const fpsTag=pro&&embedded?document.createElement('div'):null;if(fpsTag){fpsTag.id='fps';$('beach').appendChild(fpsTag);}
-let accumulator=0,presentationClock=0,servedAt=-1e9,heroShot=false,slow=0,quality=0;const served=new THREE.Vector3();
+let sandPhase='',accumulator=0,presentationClock=0,servedAt=-1e9,heroShot=false,slow=0,quality=0;const served=new THREE.Vector3();
 function draw(now){
   const dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000));lastFrame=now;
   if(showcase)latest=sampleShowcase((now-showStart)/1000);
@@ -267,6 +267,10 @@ function draw(now){
   });
   ball.position.set(state.ball.x,state.ball.y,state.ball.z);
   if(pro){
+    // Sand flies where the ball lands and off running feet.
+    if(sandPhase==='rally'&&latest.phase!=='rally'&&latest.ball.y<.7&&!reduced)effects.burst(latest.ball.x,.05,latest.ball.z,true,1.9,110);
+    sandPhase=latest.phase;
+    if(!reduced)avatars.forEach((v,i)=>v.legs.forEach((l,k)=>{l.toe.getWorldPosition(proPoint);const m=v.motion,high=proPoint.y>.13,was=m['up'+k];m['up'+k]=high||was&&proPoint.y>.075;if(was&&!m['up'+k]&&m.move>.45&&!showcase&&state.players[i].y<.05)effects.burst(proPoint.x,.03,proPoint.z,true,.55,14);}));
     // The server rests the ball on the palm, then it leaves the hand smoothly.
     const holder=avatars.find(v=>v.ballHold);if(holder){served.copy(holder.ballHold);servedAt=now;}
     const w=holder?1:Math.max(0,1-(now-servedAt)/160);if(w>0)ball.position.lerp(served,w);

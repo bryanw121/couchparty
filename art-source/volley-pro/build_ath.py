@@ -348,11 +348,13 @@ def make(name):
             if m is mt:refine(m);t=np.clip((shy-m.P[:,1])/2.2,0,1);m.P[:,0]*=1+(sx-1)*t;m.P[:,2]=ax[2]+(m.P[:,2]-ax[2])*(1+(sz-1)*t)
             else:t=np.clip((crotch+1.2-m.P[:,1])/2,0,1);m.P=m.P+m.N*(.10*t)[:,None]
             m.renorm()
+        for m in(mt,mb):m.W=np.hstack([m.W,m.P]) # the print stays on the cloth, not in space
         drape(mt,V[:NB],bodyF,lambda q:np.clip((q[:,1]-(shy+.05))/.35,0,1));top0=mb.P[:,1].max();drape(mb,V[:NB],bodyF,lambda q:np.clip((q[:,1]-(top0-.55))/.35,0,1));hs=np.median(mt.P[mt.P[:,1]<mt.P[:,1].min()+.3,1]);mb.clip(lambda p:hs+.75-p[:,1]);mb.P-=mb.N*(np.clip((mb.P[:,1]-hs+.25)/.3,0,1)*.17)[:,None]
+        for m in(mt,mb):m.P0=m.W[:,-3:];m.W=m.W[:,:-3]
     else:
-        refine(mt);refine(mb);mt.renorm();mb.renorm()
+        refine(mt);refine(mb);mt.renorm();mb.renorm();mt.P0,mb.P0=mt.P,mb.P
     both=[]
-    pos1,n1,m1=mt.raster(S,mt.P,mt.N);pos2,n2,m2=mb.raster(S,mb.P,mb.N)
+    pos1,n1,m1=mt.raster(S,mt.P0,mt.N);pos2,n2,m2=mb.raster(S,mb.P0,mb.N)
     # which texel belongs to which garment: nearest covered
     dist1=ndimage.distance_transform_edt(~m1);dist2=ndimage.distance_transform_edt(~m2)
     pick=(dist1<=dist2)[...,None];pos=np.where(pick,pos1,pos2);nr=np.where(pick,n1,n2);isT=pick[...,0]

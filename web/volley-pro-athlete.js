@@ -19,10 +19,10 @@ function photoMaterial(m){
   if(m.userData.photo)return;m.userData.photo=true;const skin=m.name==='skin',cloth=m.name==='uniform';if(!skin&&!cloth)return;
   m.onBeforeCompile=s=>{
     s.vertexShader='attribute float _ao;varying float vOpen;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOpen=_ao;');
-    s.fragmentShader='varying float vOpen;\n'+s.fragmentShader
+    s.fragmentShader='varying float vOpen;\n'+(skin?s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.80);'):s.fragmentShader)
       .replace('#include <lights_physical_pars_fragment>',skin?`#include <lights_physical_pars_fragment>
         void RE_Direct_Skin(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial material,inout ReflectedLight o){
-          RE_Direct_Physical(l,p,n,v,c,material,o);float d=dot(n,l.direction);vec3 w=vec3(.34,.12,.06);
+          RE_Direct_Physical(l,p,n,v,c,material,o);float d=dot(n,l.direction);vec3 w=vec3(.26,.11,.06);
           o.directDiffuse+=l.color*BRDF_Lambert(material.diffuseColor)*max(clamp((d+w)/(1.+w),0.,1.)-clamp(d,0.,1.),0.);}
         #undef RE_Direct
         #define RE_Direct RE_Direct_Skin`:`#include <lights_physical_pars_fragment>
