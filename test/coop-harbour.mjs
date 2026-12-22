@@ -4,7 +4,7 @@ import { createAdventure, step, setInput, snapshot, compactFrame } from '../src/
 import { createTour } from '../web/harbour/tour.js';
 import { solidAt, groundAt, SEA_Y } from '../src/games/coop-isle.js';
 import { landAt, ROAD } from '../src/games/coop-land.js';
-import { keepExploring, travel } from '../src/games/coop-combos.js';
+import { keepExploring, travel, saveIsle, loadIsle } from '../src/games/coop-combos.js';
 const run = (s, sec, fn) => { for (let i = 0; i < sec * 60; i++) { fn?.(s, i); step(s); } };
 const lens = (s, id) => s.level.lenses.find((q) => q.id === id), plat = (s, id) => s.level.platforms.find((q) => q.id === id);
 const pair = () => createAdventure([{ id: 'a' }, { id: 'b' }], 4);
@@ -99,8 +99,8 @@ for (const seed of [3, 11, 29]) { // mashing every button never throws, leaves t
     const s = pair(), p = s.players[i]; run(s, 1); Object.assign(p, { x, y, z }); run(s, 10); // long enough for the pair to rejoin
      assert.ok(Number.isFinite(p.x + p.y + p.z) && (p.grounded || p.swim) && p.y > -2 && Math.abs(p.x) < 140 && !solidAt(s.level, p.x, p.z, p.y + 0.4), `${why}: ${[p.x, p.y, p.z]}`);
   }
-  const s = pair(), [L, T] = s.players; put(T, 143, -1.4, 20); let t = 0; while (t < 8 && !(T.saves && T.grounded)) { setInput(s, 'b', T.saves ? {} : { x: 1 }); step(s); t += 1 / 60; } assert.ok(t < 4 && T.x < 132, `rim took ${t}`);
-  const r = s.level.platforms.find((q) => q.id === 'raft'), x0 = r.x; r.x += 60; put(L, 0, 0.3, 8); run(s, 8); assert.ok(Math.abs(r.x - x0) < 8, 'raft came home');
+  const s = pair(), [, T] = s.players; put(T, 143, -1.4, 20); let t = 0; while (t < 8 && !(T.saves && T.grounded)) { setInput(s, 'b', T.saves ? {} : { x: 1 }); step(s); t += 1 / 60; } assert.ok(t < 4 && T.x < 132, `rim took ${t}`);
+  const f = pair(), r = f.level.platforms.find((q) => q.id === 'raft'); run(f, 1); const x0 = r.x; r.x += 60; run(f, 8); assert.ok(Math.abs(r.x - x0) < 8, 'raft came home');
 }
 { // a saved game comes back whole, and a damaged one is ignored
   const s = pair(); s.level.lenses[0].lit = s.level.lenses[8].lit = true; s.level.gifts.wings = true; s.level.chests[2].open = true; put(s.players[0], -80, 6.2, 14); run(s, 2); const d = JSON.parse(JSON.stringify(saveIsle(s))), n = pair(); assert.ok(loadIsle(n, d)); assert.ok(n.level.lenses[0].lit && n.level.lenses[8].lit && n.level.gifts.wings && n.level.chests[2].open && n.players[0].x < -70);
