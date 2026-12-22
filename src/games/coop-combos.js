@@ -216,7 +216,8 @@ export function stepCombos(s, dt) {
   else if (both((p) => p.y > 6)) l.checkpoint = { x: 16, y: 7, z: 0 };
 
   if (!l.goal.unlocked && l.lenses.filter((q) => q.orbit !== undefined).every((q) => q.lit)) {
-    l.goal.unlocked = true; s.phase = 'victory'; s.phaseTime = 0; s.event++; s.call = 'The lighthouse is lit!';
+    for (const p of s.players) p.lance = p.prism = false;
+    l.lance = []; l.goal.unlocked = true; s.phase = 'victory'; s.phaseTime = 0; s.event++; s.call = 'The lighthouse is lit!';
   }
 }
 function lensLit(s, q) {
