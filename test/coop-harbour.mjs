@@ -99,7 +99,7 @@ for (const seed of [3, 11, 29]) { // mashing every button never throws, leaves t
     const s = pair(), p = s.players[i]; run(s, 1); Object.assign(p, { x, y, z }); run(s, 10); // long enough for the pair to rejoin
      assert.ok(Number.isFinite(p.x + p.y + p.z) && (p.grounded || p.swim) && p.y > -2 && Math.abs(p.x) < 140 && !solidAt(s.level, p.x, p.z, p.y + 0.4), `${why}: ${[p.x, p.y, p.z]}`);
   }
-  const s = pair(), [L, T] = s.players; put(T, 143, -1.4, 20); let t = 0; while (t < 8 && !(T.saves && T.grounded)) { setInput(s, 'b', { x: 1 }); step(s); t += 1 / 60; } assert.ok(t < 4 && T.x < 132, `rim took ${t}`);
+  const s = pair(), [L, T] = s.players; put(T, 143, -1.4, 20); let t = 0; while (t < 8 && !(T.saves && T.grounded)) { setInput(s, 'b', T.saves ? {} : { x: 1 }); step(s); t += 1 / 60; } assert.ok(t < 4 && T.x < 132, `rim took ${t}`);
   const r = s.level.platforms.find((q) => q.id === 'raft'), x0 = r.x; r.x += 60; put(L, 0, 0.3, 8); run(s, 8); assert.ok(Math.abs(r.x - x0) < 8, 'raft came home');
 }
 { // a saved game comes back whole, and a damaged one is ignored
