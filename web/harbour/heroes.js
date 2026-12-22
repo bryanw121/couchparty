@@ -6,9 +6,9 @@ const clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // Patterns live in body space so they stick to the skin while it moves. uJig makes the body wobble after impacts.
-function skin(mat, frag, uni) {
+function skin(mat, frag, uni, more = {}) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uT: uTime }, uni);
+    Object.assign(sh.uniforms, { uT: uTime }, uni, more);
     sh.vertexShader = 'varying vec3 vBody; uniform float uT, uJig;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vBody = position; transformed += normal * uJig * sin(position.y * 13.0 - uT * 22.0) * 0.03;`);
     sh.fragmentShader = 'uniform float uT, uPower; varying vec3 vBody;\n' + NOISE + '\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + frag);
@@ -37,7 +37,8 @@ export async function createHeroes(g) {
       float caustic = smoothstep(.35, .0, abs(fbm(vBody * 14.0 + uT * .6) - .5)) * .35;
       totalEmissiveRadiance = vec3(.05, .35, .5) * (${solid ? '.06' : '.12'} + caustic) + vec3(.85, 1., 1.) * (rim * .55 + smoothstep(.62, .78, n) * rim * 1.2);
       totalEmissiveRadiance += hue(vBody.y * .55 + n * .5 - uT * .25) * uPower * (.25 + rim * 1.1); }`;
-  const clear = skin(new THREE.MeshPhysicalMaterial({ color: '#bff3ff', transmission: 1, thickness: 0.45, ior: 1.33, roughness: 0.06, attenuationColor: '#0b86a8', attenuationDistance: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, normalMap: wn, normalScale: new THREE.Vector2(0.35, 0.35), emissive: '#1fb8e0' }), waterFrag(false), uni[1]);
+  const clear = skin(new THREE.MeshPhysicalMaterial({ color: '#bff3ff', ior: 1.33, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, normalMap: wn, normalScale: new THREE.Vector2(0.35, 0.35), emissive: '#1fb8e0' }), waterFrag(false), uni[1], { transmission: { value: 1 }, thickness: { value: 0.45 }, attenuationColor: { value: new THREE.Color('#0b86a8') }, attenuationDistance: { value: 0.35 }, ...g.uGrab });
+  clear.defines.USE_TRANSMISSION = ''; // three's glass, fed with our own copy of the picture
   // lower quality: no refraction pass, a glossy see-through body instead
   const glossy = skin(new THREE.MeshPhysicalMaterial({ color: '#2fa3c4', roughness: 0.08, clearcoat: 1, normalMap: wn, normalScale: new THREE.Vector2(0.35, 0.35), emissive: '#1fb8e0', transparent: true, opacity: 0.86 }), waterFrag(true), uni[1]);
   const brass = new THREE.MeshStandardMaterial({ color: '#c99a4a', metalness: 1, roughness: 0.32 });
@@ -77,7 +78,9 @@ export async function createHeroes(g) {
       for (let k = 0; k < 2; k++) wings.add(new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.95, 20, 4).translate(0.95, 0, 0).rotateX(-Math.PI / 2), wm)); }
     return { ball, wings, swim: 0, orb: 0, fly: 0, i, holder, pivot, o, mixer, acts, head, hand, hair, tool, tip, uni: uni[i], yaw: Math.PI / 2, cur: 'idle', lean: new THREE.Vector2(), leanV: new THREE.Vector2(), last: new THREE.Vector3(), lv: new THREE.Vector3(), squash: 0, squashV: 0, hairA: new THREE.Vector2(), hairV: new THREE.Vector2(), toolA: 0, landT: 0, cheerT: 0, flipT: 9, step: 0, lookY: 0, lookP: 0, wasGround: true, gait: 0 };
   });
-  g.onQuality((q) => tideParts.forEach((m) => { m.material = q.glass ? clear : glossy; }));
+  let glass = true; g.glass = (on) => tideParts.forEach((m) => { m.material = on && glass ? clear : glossy; });
+  g.onQuality((q) => { glass = q.glass; g.glass(true); });
+  tideParts.forEach((m, i) => { m.renderOrder = 9; if (!i) m.onBeforeRender = (r, sc, cam, geo, mat) => { if (mat === clear) g.takeGrab(); }; });
 
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3();
 

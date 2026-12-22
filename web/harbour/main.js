@@ -94,7 +94,7 @@ function camera(dt, c) {
   else if (focus.t > 0) { focus.t -= dt; const u = 1 - focus.t / focus.dur, e = Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.7; T.lerp(focus.p, e * (focus.far ? 0.75 : 0.3)); if (focus.far) eye.lerp(V(focus.p.x - 6, focus.p.y + 6, focus.p.z + focus.far * portrait), e * 0.75); }
   if (cam.intro > 0) { // opens high over the whole isle, then swoops down to the heroes; moving cuts it short
     const moving = mode !== 'demo' && s.players.some((p) => !p.bot && Math.hypot(p.vx, p.vz) > 1); cam.intro = Math.max(0, cam.intro - dt / (moving ? 1.2 : 5)); const k = cam.intro, e = k * k * (3 - 2 * k); T.lerp(V(2, 2, -26), e); eye.lerp(V(-30 + (1 - k) * 26, 47, 72 + (portrait - 1) * 40), e); }
-  if (cam.cut) { cam.p.copy(eye); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
+  if (cam.cut) { g.cut = true; cam.p.copy(eye); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
   const k = 1 - Math.exp(-4.2 * dt); cam.t.lerp(T, k); cam.pv.addScaledVector(eye.sub(cam.p), 16 * dt).multiplyScalar(Math.exp(-7.6 * dt)); cam.p.addScaledVector(cam.pv, dt);
   cam.p.y = Math.max(cam.p.y, landAt(cam.p.x, cam.p.z) + 0.8, SEA + 0.6); const sh = map.shake, t = uTime.value; g.camera.position.copy(cam.p).add(V(Math.sin(t * 61) * sh * 0.5, Math.sin(t * 53) * sh * 0.5, 0)); g.camera.lookAt(cam.t); map.shake = damp(map.shake, 0, 6, dt); g.follow(cam.t.x, Math.max(0, cam.t.y - 1), cam.t.z - 2);
 }

@@ -10,7 +10,7 @@ const rng = (() => { let s = 11; return (a = 0, b = 1) => { s = (s * 16807) % 21
 
 export async function createMap(g, fx, level) {
   const { scene, mats } = g, lib = await new GLTFLoader(g.manager).loadAsync(g.base + 'boulder_01.glb');
-  let rock = null; lib.scene.updateMatrixWorld(true); lib.scene.traverse((m) => { if (m.isMesh) rock = { geo: m.geometry.clone().applyMatrix4(m.matrixWorld), mat: mats.rock }; });
+  let rock = null, low = null; const lod = []; lib.scene.updateMatrixWorld(true); lib.scene.traverse((m) => { if (!m.isMesh) return; const geo = m.geometry.clone().applyMatrix4(m.matrixWorld); if (m.name === 'low') low = geo; else rock = { geo, mat: mats.rock }; });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), one = V(1, 1, 1);
   const add = (geo, mat, x = 0, y = 0, z = 0, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
   const inst = (geo, mat, list, shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((t, i) => m.setMatrixAt(i, t)); m.castShadow = m.receiveShadow = shadow; m.frustumCulled = false; scene.add(m); return m; };
@@ -32,7 +32,8 @@ export async function createMap(g, fx, level) {
   const iron = std('#4a4d50', 0.45, 0.9), brass = std('#c99a4a', 0.3, 1), rope = std('#b59a6e', 0.9), dark = mats.plank.clone(); dark.color.set('#7a5a40');
   const lit = (c, k = 2.5) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
   const map = {};
-  const tick = []; // everything animated registers here
+  const tick = []; let lodN = 0; tick.push(() => { if (lodN++ % 10) return; const c = g.camera.position; for (const m of lod) { const b = m.boundingSphere, d = b.center.distanceTo(c) - b.radius; m.geometry = d > (m.geometry === low ? 24 : 27) ? low : rock.geo; } }); // boulders far off use a simpler shape
+  // everything animated registers here
 
   const put = (geo, mat, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) => { geo.clearGroups(); const m = add(geo, mat, x, y, z); m.rotation.set(rx, ry, rz); statics.push(m); return m; };
   const tone = (m, c) => { const k = m.clone(); k.color.set(c); return k; };
@@ -41,7 +42,7 @@ export async function createMap(g, fx, level) {
   // ===== ground: blocks from the level, dressed by kind =====
   // scattered things are split into 18-unit cells so whole districts drop out when they are off screen
   const cells = (geo, mat, list, shadow = true, colors = null) => { const by = new Map(); list.forEach((m, i) => { const k = Math.floor(m.elements[12] / 18) + ',' + Math.floor(m.elements[14] / 18); if (!by.has(k)) by.set(k, []); by.get(k).push(i); });
-    const all = [...by.values()].map((ids) => { const m = inst(geo, mat, ids.map((i) => list[i]), shadow); if (colors) ids.forEach((i, k) => m.setColorAt(k, colors[i])); m.frustumCulled = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.userData.full = ids.length; m.layers.set(1); return m; }); return { all, part: (f) => all.forEach((m) => { m.count = Math.ceil(m.userData.full * f); }) }; };
+    const all = [...by.values()].map((ids) => { const m = inst(geo, mat, ids.map((i) => list[i]), shadow); if (colors) ids.forEach((i, k) => m.setColorAt(k, colors[i])); m.frustumCulled = true; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.userData.full = ids.length; m.layers.set(1); if (geo === rock.geo) lod.push(m); return m; }); return { all, part: (f) => all.forEach((m) => { m.count = Math.ceil(m.userData.full * f); }) }; };
   // limewash and clay: plain colour over the stone's own relief, so buildings read as painted walls
   const wash = (c, src, k = 0.7) => std(c, 0.92, 0, { normalMap: src.normalMap, normalScale: new THREE.Vector2(k, k) }), bright = (m, cr, cg, cb) => { const k = m.clone(); k.color.setRGB(cr, cg, cb); return k; };
   const warm = tone(mats.wall, '#e8d8c0'), paving = bright(mats.floor, 2.1, 1.85, 1.6), tiles = bright(mats.floor, 2.6, 1.5, 1.05), turf = bright(mats.grass, 1.9, 2.1, 1.15), trim = wash('#c9b493', mats.block);

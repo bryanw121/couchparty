@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createAdventure, step, setInput, snapshot, compactFrame } from '../src/games/coop-sim.js';
 import { createTour } from '../web/harbour/tour.js';
-import { groundAt, SEA_Y } from '../src/games/coop-isle.js';
+import { solidAt, groundAt, SEA_Y } from '../src/games/coop-isle.js';
 import { landAt, ROAD } from '../src/games/coop-land.js';
 import { keepExploring, travel } from '../src/games/coop-combos.js';
 const run = (s, sec, fn) => { for (let i = 0; i < sec * 60; i++) { fn?.(s, i); step(s); } };
@@ -93,5 +93,17 @@ for (const seed of [3, 11, 29]) { // mashing every button never throws, leaves t
 }
 { // wire: other chapters carry no isle fields
   assert.equal(snapshot(createAdventure([], 1)).combo, null); assert.equal(compactFrame(createAdventure([], 4)).combo.lenses.length, 14);
+}
+{ // wherever a hero ends up, they are back on their feet within a few seconds
+  for (const [why, x, y, z] of [['off the east rim', 400, 0, 0], ['off the south rim', 0, 0, 400], ['far below', 20, -300, 10], ['no position', NaN, 0, 0], ['inside a house', -22, 7.5, -79], ['under the hill', 12, 5, -114]]) for (const i of [0, 1]) {
+    const s = pair(), p = s.players[i]; run(s, 1); Object.assign(p, { x, y, z }); run(s, 10); // long enough for the pair to rejoin
+     assert.ok(Number.isFinite(p.x + p.y + p.z) && (p.grounded || p.swim) && p.y > -2 && Math.abs(p.x) < 140 && !solidAt(s.level, p.x, p.z, p.y + 0.4), `${why}: ${[p.x, p.y, p.z]}`);
+  }
+  const s = pair(), [L, T] = s.players; put(T, 143, -1.4, 20); let t = 0; while (t < 8 && !(T.saves && T.grounded)) { setInput(s, 'b', { x: 1 }); step(s); t += 1 / 60; } assert.ok(t < 4 && T.x < 132, `rim took ${t}`);
+  const r = s.level.platforms.find((q) => q.id === 'raft'), x0 = r.x; r.x += 60; put(L, 0, 0.3, 8); run(s, 8); assert.ok(Math.abs(r.x - x0) < 8, 'raft came home');
+}
+{ // a saved game comes back whole, and a damaged one is ignored
+  const s = pair(); s.level.lenses[0].lit = s.level.lenses[8].lit = true; s.level.gifts.wings = true; s.level.chests[2].open = true; put(s.players[0], -80, 6.2, 14); run(s, 2); const d = JSON.parse(JSON.stringify(saveIsle(s))), n = pair(); assert.ok(loadIsle(n, d)); assert.ok(n.level.lenses[0].lit && n.level.lenses[8].lit && n.level.gifts.wings && n.level.chests[2].open && n.players[0].x < -70);
+  for (const bad of [null, {}, { v: 1 }, { v: 1, lit: 'x', at: [{ x: 'a' }] }, { v: 1, lit: [], at: [{ x: 1e9, y: 0, z: 0 }] }]) { const q = pair(); loadIsle(q, bad); run(q, 1); assert.ok(q.players.every((p) => p.grounded)); }
 }
 console.log('coop-harbour ok');

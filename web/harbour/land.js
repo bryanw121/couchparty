@@ -1,7 +1,7 @@
 // The wide land around the town: ground, woods, grass that follows the heroes, and everything built at the far places.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NOISE, SEA, uTime, uHeroes, uWave } from './gfx.js';
+import { NOISE, uNoise, SEA, uTime, uHeroes, uWave } from './gfx.js';
 import { LAND, landGrid, landAt, slopeAt, roadDist, SPOTS, fbm2 } from '../../src/games/coop-land.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, rnd = Math.random;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -30,10 +30,10 @@ export function createLand(g, fx, level, kit) {
   const { h, NX, NZ } = landGrid(), C = 22;
   const groundM = new THREE.MeshStandardMaterial({ map: mats.grass.map, normalMap: mats.grass.normalMap, roughness: 0.95, normalScale: new THREE.Vector2(0.8, 0.8) });
   groundM.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uT: uTime, tRock: { value: mats.rock.map }, tRoad: { value: mats.floor.map } });
+    Object.assign(sh.uniforms, { uT: uTime, tRock: { value: mats.rock.map }, tRoad: { value: mats.floor.map }, tN: uNoise });
     sh.vertexShader = 'attribute vec2 aMix; varying vec2 vMix; varying vec3 vWp, vWn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = aMix; vWp = position; vWn = normal;');
-    sh.fragmentShader = 'uniform sampler2D tRock, tRoad; uniform float uT; varying vec2 vMix; varying vec3 vWp, vWn;\n' + NOISE + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-      vec3 wn = normalize(vWn); float n1 = fbm(vec3(vWp.xz * .11, 2.)), n2 = fbm(vec3(vWp.xz * .9, 7.));
+    sh.fragmentShader = 'uniform sampler2D tRock, tRoad, tN; uniform float uT; varying vec2 vMix; varying vec3 vWp, vWn;\n' + NOISE + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec3 wn = normalize(vWn); float n1 = texture2D(tN, vWp.xz * .0069).r, n2 = texture2D(tN, (vWp.xz * mat2(.8, .6, -.6, .8)) * .056).r;
       vec3 gr = texture2D(map, vMapUv).rgb * .55 + texture2D(map, vMapUv * .23 + .37).rgb * .45; gr *= mix(vec3(1.05, 1.6, .75), vec3(1.75, 1.8, .85), smoothstep(.35, .65, n1)); gr *= .82 + n2 * .4;
       vec3 rk = texture2D(tRock, abs(wn.x) > abs(wn.z) ? vWp.zy * .13 : vWp.xy * .13).rgb * vec3(1.25, 1.15, 1.02);
       vec3 sd = vec3(.62, .47, .3) * (.8 + n2 * .35 + .1 * sin(vWp.x * 3. + n1 * 30.));
@@ -41,7 +41,7 @@ export function createLand(g, fx, level, kit) {
       float steep = smoothstep(.83, .7, wn.y + (n2 - .5) * .16), beach = smoothstep(.75, .15, vWp.y + (n2 - .5) * .7), road = smoothstep(.35, .7, vMix.x + (n2 - .5) * .5);
       vec3 col = mix(gr, rd, road); col = mix(col, sd, beach * (1. - road * .6)); col = mix(col, rk, steep);
       float wet = smoothstep(-1.05, -1.5, vWp.y); col *= 1. - wet * .45;
-      float edge = vWp.y + 1.6 - .16 - .1 * sin(uT * .9 + n1 * 14.); float foam = smoothstep(.13, .0, abs(edge)) * smoothstep(.36, .6, fbm(vec3(vWp.xz * 1.5, uT * .3)));
+      float edge = vWp.y + 1.6 - .16 - .1 * sin(uT * .9 + n1 * 14.); float foam = abs(edge) < .13 ? smoothstep(.13, .0, abs(edge)) * smoothstep(.36, .6, fbm(vec3(vWp.xz * 1.5, uT * .3))) : 0.;
       col = mix(col, vec3(.92, .95, .93), foam); diffuseColor.rgb *= col;`);
   };
   for (let cz = 0; cz < NZ - 1; cz += C) for (let cx = 0; cx < NX - 1; cx += C) {
