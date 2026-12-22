@@ -55,7 +55,7 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
 
   const tl = new THREE.TextureLoader(manager);
   const tex = async (f, srgb) => { const t = await tl.loadAsync(base + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const names = ['plank', 'grass', 'tiles', 'wall', 'block', 'floor'];
+  const names = ['plank', 'grass', 'tiles', 'wall', 'block', 'floor', 'rock'];
   const [wn, hdr, ...sets] = await Promise.all([
     tex('waternormals.jpg'), new HDRLoader(manager).loadAsync(base + 'sky.hdr'),
     ...names.map((n) => Promise.all([tex(n + '_c.webp', true), tex(n + '_n.webp'), tex(n + '_r.webp')])),
@@ -64,6 +64,8 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.45; hdr.dispose(); pm.dispose();
   const mats = {};
   names.forEach((n, i) => { const [map, normalMap, arm] = sets[i]; mats[n] = new THREE.MeshStandardMaterial({ map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm }); });
+
+  for (const k of ['map', 'normalMap', 'roughnessMap']) { mats.rock[k].flipY = false; mats.rock[k].needsUpdate = true; } // these came out of a glTF file
 
   // sea: planar reflections plus rings that spread from splashes; a cheap lit version for lower quality
   const seaGeo = new THREE.PlaneGeometry(1000, 1000);

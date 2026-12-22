@@ -8,7 +8,7 @@ const rng = (() => { let s = 11; return (a = 0, b = 1) => { s = (s * 16807) % 21
 
 export async function createMap(g, fx) {
   const { scene, mats } = g, lib = await new GLTFLoader(g.manager).loadAsync(g.base + 'boulder_01.glb');
-  let rock = null; lib.scene.updateMatrixWorld(true); lib.scene.traverse((m) => { if (m.isMesh) rock = { geo: m.geometry.clone().applyMatrix4(m.matrixWorld), mat: m.material }; });
+  let rock = null; lib.scene.updateMatrixWorld(true); lib.scene.traverse((m) => { if (m.isMesh) rock = { geo: m.geometry.clone().applyMatrix4(m.matrixWorld), mat: mats.rock }; });
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), one = V(1, 1, 1);
   const add = (geo, mat, x = 0, y = 0, z = 0, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
   const inst = (geo, mat, list, shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((t, i) => m.setMatrixAt(i, t)); m.castShadow = m.receiveShadow = shadow; m.frustumCulled = false; scene.add(m); return m; };
