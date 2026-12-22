@@ -68,3 +68,8 @@
 .tv.pro #roster{display:none}
 .tv.pro .serve-dot{display:none}.tv.pro .serve-dot.on{display:inline-block;background:#f7c92b;box-shadow:none}
 .tv.pro .tv-touches{margin-top:8px;padding:.35em .8em;border-radius:6px;background:#0d141ce6;color:#fff;font-size:clamp(10px,.85vw,18px)}.tv.pro .tv-touches.idle{visibility:hidden}
+/* Solo: controls fill the panel under the court, nothing cut off. */
+.solo.pro:not(.showcase) #controls{display:flex;flex-direction:column;margin-top:auto}.solo.pro .control-body{flex:1;height:auto;min-height:0}
+.solo.pro #controls .actions{min-height:0}.solo.pro #controls .stick-area{min-height:0}.solo.pro #controls .stick-base{max-height:96%;width:auto;aspect-ratio:1}
+@media(orientation:landscape) and (max-height:550px){.solo.pro #controls{height:52%}.solo.pro #court{bottom:52%}.solo.pro #controls .control-head{position:absolute;right:12px;top:6px;z-index:2}.solo.pro #controls .control-bar{position:absolute;left:12px;top:6px;z-index:2}.solo.pro #controls .actions button{min-height:0}.solo.pro #identity{display:none}.solo.pro:not(.showcase) #call{top:auto;bottom:calc(52% + 6px);padding:4px 14px;font-size:15px}}
+#fps{position:absolute;right:1vw;bottom:1vh;z-index:4;padding:.3em .7em;border-radius:6px;background:#0d141ccc;color:#fff;font:700 clamp(11px,1vw,20px) system-ui;font-variant-numeric:tabular-nums}

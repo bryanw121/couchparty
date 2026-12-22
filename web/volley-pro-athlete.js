@@ -21,6 +21,7 @@ export function createProAthlete(p,i,assets){
     if(o.isBone){bones.set(o.name,o);list.push(o);}
     if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;if(o.material.map)o.material.map.anisotropy=4;}
   });
+  const faces=[];model.traverse(o=>{if(o.morphTargetInfluences){o.morphTargetInfluences=[0,0,0,0];faces.push(o);}});
   const get=n=>{const b=bones.get(n);if(!b)throw Error('Athlete skeleton is missing '+n);return b;};
   const at=n=>get(n).getWorldPosition(V());
   const arm=s=>({a:get('upperarm_'+s),b:get('lowerarm_'+s),c:get('hand_'+s)}),leg=s=>({a:get('thigh_'+s),b:get('calf_'+s),c:get('foot_'+s),toe:get('ball_'+s)});
@@ -33,7 +34,7 @@ export function createProAthlete(p,i,assets){
     return {axis,bones:['index','middle','ring','pinky'].flatMap(f=>[1,2,3].map(k=>get(f+'_0'+k+'_'+s)))};
   });
   const top=at('head').y,ankle=at('foot_l').y;
-  return {root,pivot:root,model,bones,list,pro:true,motionData:assets.motion,tracks:assets.motion.names.map(get),
+  return {root,pivot:root,model,faces,bones,list,pro:true,motionData:assets.motion,tracks:assets.motion.names.map(get),
     pelvis:get('pelvis'),rootBone:get('Root'),spine:['spine_01','spine_02','spine_03'].map(get),neck:get('neck_01'),head:get('head'),
     arms:[arm('l'),arm('r')],legs:[leg('l'),leg('r')],fingers,rest:new Map(list.map(b=>[b,b.position.clone()])),
     size:top,ankle,armLength:at('upperarm_l').distanceTo(at('lowerarm_l'))+at('lowerarm_l').distanceTo(at('hand_l')),
@@ -146,7 +147,8 @@ export function animateProAthlete(v,p,match,t,dt,reduced=false){
     // Never let the drawn body cross the net.
     const nx=p.x+ox;if(p.team===0?nx>-.42:nx<.42)ox=(p.team===0?-.42:.42)-p.x;
   }
-  const wantY=hit&&air&&/Spike/.test(p.action)?clamp(p.contact.y-p.y-v.size*1.3,-.35,.5):!air&&(pose===POSES.set||pose===POSES.setHit)&&aimAt&&aimAt.y<3.1?clamp(aimAt.y-v.size*1.24,0,.6)*w:0; // jump-setm.off.y=damp(m.off.y,wantY,hit?22:7);
+  const wantY=hit&&air&&/Spike/.test(p.action)?clamp(p.contact.y-p.y-v.size*1.3,-.35,.5):!air&&(pose===POSES.set||pose===POSES.setHit)&&aimAt&&aimAt.y<3.1?clamp(aimAt.y-v.size*1.24,0,.6)*w:0; // jump-set
+  m.off.y=damp(m.off.y,wantY,hit?22:7);
   m.off.x=damp(m.off.x,ox,hit?26:12);m.off.z=damp(m.off.z,oz,hit?26:12);
   v.root.position.set(p.x+m.off.x,p.y+(air?m.off.y:Math.max(0,m.off.y)),p.z+m.off.z);v.root.rotation.set(0,m.yaw,0);
   v.pelvis.position.y=v.rest.get(v.pelvis).y;const legTravel=hipY-v.pelvis.position.y;v.pelvis.position.y+=air?0:legTravel;
@@ -169,7 +171,7 @@ export function animateProAthlete(v,p,match,t,dt,reduced=false){
     v.legs.forEach((l,i)=>{const f=feet[i];f.addScaledVector(right,(i?-1:1)*spread*.5);f.y=Math.max(f.y,v.ankle*.92+Math.max(0,m.off.y));solve(l,f,fwd.clone().addScaledVector(right,(i?-1:1)*.25));l.c.parent.getWorldQuaternion(q1).invert();l.c.quaternion.copy(q1.multiply(footQ[i]));l.c.updateWorldMatrix(false,true);});
     // Keep the lowest toe exactly on the sand.
     const low=Math.min(...v.legs.map(l=>Math.min(world(l.toe,t1).y,world(l.c,t1).y-v.ankle*.55)));
-    if(m.off.y<.02&&Math.abs(low+.012)>.002){v.pelvis.position.y+=-.012-low;v.pelvis.updateWorldMatrix(false,true);}
+    if(m.off.y<.02&&Math.abs(low+.012)>.002){v.pelvis.position.y+=-.012-low;v.pelvis.updateWorldMatrix(false,true);for(const f of feet)f.y+=-.012-low;}
   }
   // Heels kick back on the way up and snap straight through the swing.
   const tuck=air&&m.dive<.02?(pose===POSES.cock?1:pose===POSES.spike?.6:pose===POSES.follow?.15:.25):0;m.tuck=damp(m.tuck||0,tuck,14);
@@ -197,6 +199,12 @@ export function animateProAthlete(v,p,match,t,dt,reduced=false){
   v.head.getWorldQuaternion(q1);const now=t2.set(0,0,1).applyQuaternion(q1),yawNow=angle(Math.atan2(now.x,now.z)-m.yaw),pitchNow=Math.asin(clamp(now.y,-1,1));
   if(m.dive<.3)for(const [bone,part]of [[v.neck,.45],[v.head,.5]]){turn(bone,q1.setFromAxisAngle(Y,(m.look[0]-yawNow)*part));turn(bone,q1.setFromAxisAngle(right,-(m.look[1]-pitchNow)*part));}
   else turn(v.head,q1.setFromAxisAngle(right,-.7*m.dive));
+  // Expression: [joy, effort, sad, blink].
+  const lost=match.phase==='point'&&!won||match.phase==='finished'&&match.winner!==p.team,happy=match.phase==='point'?won:match.phase==='finished'&&match.winner===p.team;
+  const strain=match.phase==='rally'?(p.dive>0||hit?1:air?.75:w>.3?.4:.12):0,mood=[happy?1:0,strain,lost?.85:0];
+  m.mood=m.mood||[0,0,0];mood.forEach((g,i)=>{m.mood[i]=damp(m.mood[i],g,i===1?14:6);});
+  const wink=(t+m.stride*.01+v.armLength*37)%3.7,blink=wink<.16?Math.sin(wink/.16*Math.PI):0;
+  for(const f of v.faces){for(let i=0;i<3;i++)f.morphTargetInfluences[i]=m.mood[i];f.morphTargetInfluences[3]=blink*(1-.4*m.mood[0]);}
   const curl=.32+m.fist;for(const f of v.fingers)for(const bone of f.bones)bone.quaternion.setFromAxisAngle(f.axis,curl);
   // Where the server's palm holds the ball before the serve.
   v.ballHold=match.phase==='serve'&&match.serverId===p.id&&m.armW>.6?world(v.arms[0].c,V()).addScaledVector(fwd,.1).addScaledVector(Y,.2):null;

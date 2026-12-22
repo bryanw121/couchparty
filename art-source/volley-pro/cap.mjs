@@ -1,5 +1,5 @@
 // node cap.mjs <outdir> <port> <t0> <t1> <fps> [w h] : films the real TV page from a deterministic bot match
-import {rally} from './play.mjs';
+import {rally} from './play.mjs';import {step} from '/home/claude/couchparty/src/games/volley-sim.js';
 import {createRequire} from 'module';import fs from 'fs';
 const {chromium}=createRequire('/opt/node22/lib/node_modules/')('playwright');
 const [out,port,t0,t1,fps,w=1280,h=720]=process.argv.slice(2).map((v,i)=>i?+v:v);
@@ -10,7 +10,7 @@ await p.addInitScript(()=>{let T=0,q=[];window.__adv=ms=>{T+=ms;const r=q;q=[];r
 await p.route('**/harness',r=>r.fulfill({contentType:'text/html',body:'<body style="margin:0;background:#000;overflow:hidden"><script>window.ready=0;addEventListener("message",e=>{if(e.data?.t=="volley:ready")ready=1})</script><iframe id=f src="/volley?role=tv'+QS+'" style="border:0;width:100vw;height:100vh"></iframe>'}));
 await p.goto(`http://localhost:${port}/harness`);
 await p.waitForFunction('window.ready===1',null,{timeout:180000,polling:500});
-const R=rally(),stills=process.env.STILLS?.split(',').map(Number);const dt=1/fps;let n=0,acc=0;
+const R=rally();if(process.env.BOTS){R.s.players.forEach(p=>p.bot=true);R.tick=()=>step(R.s,1/60);}if(process.env.SCORE)R.s.score=process.env.SCORE.split(',').map(Number);const stills=process.env.STILLS?.split(',').map(Number);const dt=1/fps;let n=0,acc=0;
 const names=['Mia','Rio','Dev','Ari'];
 for(let i=0;i*dt<t1;i++){
   acc+=dt;while(acc>=1/60-1e-9){R.tick();acc-=1/60;}

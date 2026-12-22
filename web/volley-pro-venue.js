@@ -5,7 +5,7 @@ import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 
 export async function loadProVenue(url){
   const T=new THREE.TextureLoader(),tex=(f,srgb,repeat)=>T.loadAsync(url(f)).then(t=>{if(srgb)t.colorSpace=THREE.SRGBColorSpace;if(repeat)t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;});
-  const [sky,sandColor,sandNormal,water,crowd,ballColor,ballNormal]=await Promise.all([new HDRLoader().loadAsync(url('sky.hdr')),tex('sand-color.jpg',true,true),tex('sand-normal.jpg',false,true),tex('water-normal.jpg',false,true),tex('crowd.webp',true),tex('ball-color.jpg',true),tex('ball-normal.jpg',false)]);
+  const [sky,sandColor,sandNormal,water,crowd,ballColor,ballNormal]=await Promise.all([new HDRLoader().loadAsync(url('sky.hdr')),tex('sand-color.webp',true,true),tex('sand-normal.webp',false,true),tex('water-normal.webp',false,true),tex('crowd.webp',true),tex('ball-color.webp',true),tex('ball-normal.webp',false)]);
   sky.mapping=THREE.EquirectangularReflectionMapping;crowd.anisotropy=2;
   return {sky,sandColor,sandNormal,water,crowd,ballColor,ballNormal};
 }
@@ -65,23 +65,25 @@ export function createProVenue(scene,renderer,A,reduced=false){
   const seatMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.42,.3,.05),seatMat,seats.length),o=new THREE.Object3D();
   seats.forEach(([p,ry],i)=>{o.position.set(p.x-Math.sin(ry)*.3,p.y+.3,p.z-Math.cos(ry)*.3);o.rotation.set(0,ry,0);o.updateMatrix();seatMesh.setMatrixAt(i,o.matrix);});seatMesh.receiveShadow=true;scene.add(seatMesh);
   const card=new THREE.PlaneGeometry(1.18,2.36),info=new Float32Array(people.length*4);
-  const crowdMat=new THREE.MeshBasicMaterial({map:A.crowd,alphaTest:.45,side:THREE.DoubleSide,alphaToCoverage:true}),uniforms={uTime:{value:0},uCheer:{value:0},uBlur:{value:1.2}};
+  const crowdMat=new THREE.MeshBasicMaterial({map:A.crowd,alphaTest:.45,side:THREE.DoubleSide,alphaToCoverage:true}),uniforms={uTime:{value:0},uCheer:{value:0},uBlur:{value:1.8},uDim:{value:.6}};
   crowdMat.onBeforeCompile=s=>{Object.assign(s.uniforms,uniforms);
     s.vertexShader='attribute vec4 aInfo;uniform float uTime,uCheer;varying float vTone;\n'+s.vertexShader
-      .replace('#include <uv_vertex>',`float up=step(1.-uCheer,aInfo.y*.98);float cell=aInfo.x+up*16.;vMapUv=vec2((mod(cell,8.)+(aInfo.w>.5?1.-uv.x:uv.x))/8.,1.-(floor(cell/8.)+1.-uv.y)/4.);vTone=.78+.34*aInfo.z;if(mod(cell,16.)==7.)vMapUv.x-=4./8.;`)
+      .replace('#include <uv_vertex>',`float up=step(1.-uCheer,aInfo.y*.98);float cell=aInfo.x+up*32.;vMapUv=vec2((mod(cell,8.)+(aInfo.w>.5?1.-uv.x:uv.x))/8.,1.-(floor(cell/8.)+1.-uv.y)/8.);vTone=.78+.34*aInfo.z;`)
       .replace('#include <begin_vertex>',`vec3 transformed=position;transformed.y+=up*abs(sin(uTime*(6.+aInfo.z*2.5)+aInfo.y*40.))*.13;transformed.x+=sin(uTime*(.6+aInfo.z)+aInfo.y*30.)*.02*(position.y+1.18);`);
     // A small mip bias throws the stands gently out of focus, like a long TV lens.
-    s.fragmentShader='varying float vTone;uniform float uBlur;\n'+s.fragmentShader.replace('#include <map_fragment>','vec4 person=texture2D(map,vMapUv,uBlur);diffuseColor*=vec4(person.rgb*vTone,person.a);');};
+    s.fragmentShader='varying float vTone;uniform float uBlur,uDim;\n'+s.fragmentShader.replace('#include <map_fragment>','vec4 person=texture2D(map,vMapUv,uBlur);person.rgb=mix(vec3(dot(person.rgb,vec3(.3,.55,.15))),person.rgb,.35+.65*uDim)*mix(vec3(.8,.9,1.08),vec3(1.),uDim);diffuseColor*=vec4(person.rgb*vTone*uDim,person.a);');};
   const crowd=new THREE.InstancedMesh(card,crowdMat,people.length);
-  people.forEach(([p,ry],i)=>{const s=.94+rand()*.1;o.position.set(p.x+Math.sin(ry)*.02,p.y+1.16*s-.38,p.z);o.rotation.set(0,ry*.55,0);o.scale.setScalar(s);o.updateMatrix();crowd.setMatrixAt(i,o.matrix);info.set([Math.floor(rand()*16),rand(),rand(),rand()],i*4);});
+  const recent=[];function pick(){let n;do n=Math.floor(rand()*32);while(recent.includes(n));recent.push(n);if(recent.length>14)recent.shift();return n;} // no twins side by side
+  people.forEach(([p,ry],i)=>{const s=.94+rand()*.1;o.position.set(p.x+Math.sin(ry)*.02,p.y+1.16*s-.38,p.z);o.rotation.set(0,ry*.55,0);o.scale.setScalar(s);o.updateMatrix();crowd.setMatrixAt(i,o.matrix);info.set([pick(),rand(),rand(),rand()],i*4);});
   card.setAttribute('aInfo',new THREE.InstancedBufferAttribute(info,4));crowd.frustumCulled=false;scene.add(crowd);
   // Flags along the top rail.
   const flags=[];for(let i=0;i<11;i++){const x=-14+i*2.8,pole=new THREE.Mesh(new THREE.CylinderGeometry(.025,.03,3.6,6),steel);pole.position.set(x,6.2,-16.6);scene.add(pole);
     const geo=new THREE.PlaneGeometry(1.5,.9,10,3);geo.translate(.75,0,0);const f=new THREE.Mesh(geo,std(['#12a594','#f0532d','#f7c92b','#1d4f9e'][i%4],.8,{side:THREE.DoubleSide}));f.position.set(x,7.45,-16.6);scene.add(f);flags.push({f,base:geo.attributes.position.array.slice(),phase:i*1.7});}
   let cheer=0,time=0;const netBase=netGeo.attributes.position.array.slice();
-  return {sun,people:people.length,ballMaterial:new THREE.MeshStandardMaterial({map:A.ballColor,normalMap:A.ballNormal,roughness:.5}),
+  return {sun,people:people.length,ballMaterial:new THREE.MeshStandardMaterial({map:A.ballColor,normalMap:A.ballNormal,roughness:.5,emissive:'#ffffff',emissiveMap:A.ballColor,emissiveIntensity:.35}),
     update(dt,excite,netAge,close=false){
-      uniforms.uBlur.value=close?2.6:1.2;
+      // In play the stands fall into shade so the ball stands out.
+      uniforms.uBlur.value=close?2.6:1.8;uniforms.uDim.value=close?1:.74;
       time+=reduced?0:dt;cheer+=((reduced?Math.min(excite,.4):excite)-cheer)*(1-Math.exp(-(excite>cheer?5:1.1)*dt));uniforms.uTime.value=time;uniforms.uCheer.value=cheer;
       A.water.offset.set(time*.006,time*.011);
       for(const {f,base,phase}of flags){const a=f.geometry.attributes.position.array;for(let i=0;i<a.length;i+=3){const x=base[i];a[i+2]=Math.sin(x*4-time*6+phase)*.13*x;a[i+1]=base[i+1]-x*x*.05;}f.geometry.attributes.position.needsUpdate=true;}

@@ -31,8 +31,7 @@ export function assetType(path) {
   if(/^public\/volley-pro\/pro-(?:mia|rio|dev|ari)\.glb$/.test(path))return 'model/gltf-binary';
   if(path==='public/volley-pro/pro-motion.json')return 'application/json';
   if(path==='public/volley-pro/sky.hdr')return 'application/octet-stream';
-  if(path==='public/volley-pro/crowd.webp')return 'image/webp';
-  if(/^public\/volley-pro\/[a-z-]+\.jpg$/.test(path))return 'image/jpeg';
+  if(/^public\/volley-pro\/[a-z-]+\.webp$/.test(path))return 'image/webp';
   if(/^public\/coop-assets\/[a-z0-9-]+\.glb$/.test(path))return 'model/gltf-binary';
   if(/^public\/coop-audio\/[a-z0-9_]+\.mp3$/.test(path))return 'audio/mpeg';
   return ['web-dist/kart.js','web-dist/kart-menu-art.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/coop-view.js','web-dist/coop-controller.js','web-dist/poker-celebrations.js'].includes(path)

@@ -98,11 +98,12 @@ def components(n,polys):
         for (a,_) in q[1:]:p[f(a)]=f(q[0][0])
     return np.array([f(a) for a in range(n)])
 class Mesh:
+    morph=None
     def __init__(s,P,uv,polys,wm,N=None):
         T=tri(polys) # (n,3,2)
         s.N0=N if N is not None else normals(P,T[:,:,0])
         key,inv=np.unique(T.reshape(-1,2),axis=0,return_inverse=True)
-        s.P=P[key[:,0]];s.uv=uv[key[:,1]].copy();s.W=wm[key[:,0]];s.N=s.N0[key[:,0]];s.T=inv.reshape(-1,3);s.src=key[:,0]
+        s.P=P[key[:,0]];s.uv=uv[key[:,1]].copy();s.W=wm[key[:,0]];s.N=s.N0[key[:,0]];s.T=inv.reshape(-1,3);s.src=key[:,0];s.fullT=T[:,:,0]
     def clip(s,f):
         """keep f>=0, splitting triangles on the boundary"""
         d=f(s.P);P=[*s.P];uv=[*s.uv];Wm=[*s.W];N=[*s.N];T=[];c={}
@@ -164,8 +165,10 @@ class Glb:
         if typ=='VEC3' and ct==5126:d['min']=a.min(0).tolist();d['max']=a.max(0).tolist()
         s.j['accessors'].append(d);return len(s.j['accessors'])-1
     def image(s,arr,fmt='JPEG',q=88):
-        im=Image.fromarray(arr if arr.dtype==np.uint8 else (np.clip(arr,0,1)*255).astype(np.uint8));f=io.BytesIO();im.save(f,fmt,**({'quality':q} if fmt!='PNG' else {}))
-        s.j['images'].append({'bufferView':s.view(f.getvalue()),'mimeType':'image/'+fmt.lower()});s.j['textures'].append({'source':len(s.j['images'])-1,'sampler':0});return len(s.j['textures'])-1
+        # WebP throughout: about half the size of JPEG/PNG at the same look.
+        exact=fmt=='PNG';fmt='WEBP';s.j['extensionsUsed']=s.j['extensionsRequired']=['EXT_texture_webp']
+        im=Image.fromarray(arr if arr.dtype==np.uint8 else (np.clip(arr,0,1)*255).astype(np.uint8));f=io.BytesIO();im.save(f,fmt,quality=q-6,method=6,exact=exact)
+        s.j['images'].append({'bufferView':s.view(f.getvalue()),'mimeType':'image/'+fmt.lower()});s.j['textures'].append({'extensions':{'EXT_texture_webp':{'source':len(s.j['images'])-1}},'sampler':0});return len(s.j['textures'])-1
     def mat(s,name,base=None,color=(1,1,1),rough=.6,normal=None,mr=None,cut=None,double=False,nscale=1):
         m={'name':name,'pbrMetallicRoughness':{'baseColorFactor':[*color,1],'roughnessFactor':rough,'metallicFactor':0}}
         if base is not None:m['pbrMetallicRoughness']['baseColorTexture']={'index':base}
@@ -177,7 +180,11 @@ class Glb:
     def prim(s,m,mat):
         k=np.argsort(-m.W,1)[:,:4];w=np.take_along_axis(m.W,k,1);w/=w.sum(1,keepdims=True);w8=np.round(w*255).astype(int);w8[:,0]+=255-w8.sum(1);k=np.where(w8>0,k,0)
         uv=m.uv.copy();uv[:,1]=1-uv[:,1];N=m.N/np.maximum(np.linalg.norm(m.N,axis=1,keepdims=True),1e-9)
-        return {'attributes':{'POSITION':s.acc((m.P*SC).astype(np.float32),'VEC3',5126,34962),'NORMAL':s.acc(N.astype(np.float32),'VEC3',5126,34962),'TEXCOORD_0':s.acc(uv.astype(np.float32),'VEC2',5126,34962),'JOINTS_0':s.acc(k.astype(np.uint8),'VEC4',5121,34962),'WEIGHTS_0':s.acc(w8.astype(np.uint8),'VEC4',5121,34962,True)},'indices':s.acc(m.T.astype(np.uint16).ravel(),'SCALAR',5123,34963),'material':mat}
+        return {'attributes':{'POSITION':s.acc((m.P*SC).astype(np.float32),'VEC3',5126,34962),'NORMAL':s.acc(N.astype(np.float32),'VEC3',5126,34962),'TEXCOORD_0':s.acc(uv.astype(np.float32),'VEC2',5126,34962),'JOINTS_0':s.acc(k.astype(np.uint8),'VEC4',5121,34962),'WEIGHTS_0':s.acc(w8.astype(np.uint8),'VEC4',5121,34962,True)},'indices':s.acc(m.T.astype(np.uint16).ravel(),'SCALAR',5123,34963),'material':mat,**({'targets':[{'POSITION':s.sparse(d*SC),'NORMAL':s.sparse(n)} for d,n in m.morph]} if m.morph else {})}
+    def sparse(s,a):
+        a=a.astype(np.float32);i=np.nonzero(np.abs(a).max(1)>2e-5)[0]
+        if not len(i):i=np.array([0])
+        s.j['accessors'].append({'componentType':5126,'count':len(a),'type':'VEC3','min':np.minimum(a.min(0),0).tolist(),'max':np.maximum(a.max(0),0).tolist(),'sparse':{'count':len(i),'indices':{'bufferView':s.view(i.astype(np.uint16).tobytes()),'componentType':5123},'values':{'bufferView':s.view(a[i].tobytes())}}});return len(s.j['accessors'])-1
     def save(s,p):
         while len(s.b)%4:s.b.append(0)
         s.j['buffers']=[{'byteLength':len(s.b)}];j=json.dumps(s.j,separators=(',',':')).encode();j+=b' '*(-len(j)%4)
@@ -207,10 +214,30 @@ def stamp(img,pos,nrm,txt,cx,cy,w,h,back,col):
     n=number(txt);u=(pos[...,0]-cx)/w+.5 if not back else .5-(pos[...,0]-cx)/w;v=.5-(pos[...,1]-cy)/h
     ok=(u>0)&(u<1)&(v>0)&(v<1)&((nrm[...,2]<-.1) if back else (nrm[...,2]>.1))
     a=np.zeros(u.shape);a[ok]=ndimage.map_coordinates(n,[v[ok]*511,u[ok]*511],order=1);return img*(1-a[...,None])+col*a[...,None]
+EXPR={ # blended from MakeHuman's facial units; mouth-open is avoided because it drags the upper teeth down
+ 'joy':{'mouth-corner-puller':.72,'mouth-upward-retraction':.72,'eye-left-slit':.4,'eye-right-slit':.4,'eyebrows-left-inner-up':.4,'eyebrows-right-inner-up':.4},
+ 'effort':{'mouth-retraction':.55,'mouth-part-later':.4,'eyebrows-left-down':.9,'eyebrows-right-down':.9,'eye-left-slit':.5,'eye-right-slit':.5,'nose-left-elevation':.6,'nose-right-elevation':.6},
+ 'sad':{'mouth-depression':.75,'mouth-compression':.3,'eyebrows-left-inner-up':.9,'eyebrows-right-inner-up':.9,'eye-left-slit':.3,'eye-right-slit':.3},
+ 'blink':{'eye-left-closure':1,'eye-right-closure':1}}
+def unit(name,eth):
+    D=np.zeros_like(BV)
+    for l in gzip.open(f'{MP}targets/expression/units/{eth}/{name}.target.gz','rt'):
+        a=l.split()
+        if len(a)==4 and a[0]!='#':D[int(a[0])]=[float(x) for x in a[1:]]
+    return D
+def morph(m,fn,V,D):
+    P0=fn(V);src=m.src;m.morph=[]
+    T=m.fullT
+    for d in D:
+        P1=fn(V+d);m.morph.append(((P1-P0)[src],(normals(P1,T)-normals(P0,T))[src]))
+def subset(m,keep):
+    o=Mesh.__new__(Mesh);u,i=np.unique(m.T[keep],return_inverse=True);o.T=i.reshape(-1,3);o.P=m.P[u];o.uv=m.uv[u];o.W=m.W[u];o.N=m.N[u];o.morph=[(a[u],b[u]) for a,b in m.morph] if m.morph else None;return o
 def make(name):
     A=ATH[name];sex=A['sex'];tm=TEAM[A['team']];V=shape(A)
     # scale to height, feet on the ground
     lo=V[:NB,1].min();hgt=V[:NB,1].max()-lo;k=A['h']*10/hgt;V=(V-[0,lo,0])*k
+    eth='african' if 'african' in A['skin'] else 'asian' if 'asian' in A['skin'] else 'caucasian'
+    DX=[sum(w*unit(u,eth) for u,w in e.items())*k for e in EXPR.values()];face=[]
     J=bones(V);g=Glb()
     # skeleton: joints with identity world rotation at rest (simple to retarget onto)
     nodes=g.j['nodes'];ids={}
@@ -301,13 +328,17 @@ def make(name):
     small=lambda a:np.asarray(Image.fromarray(a).resize((1024,1024),Image.LANCZOS))
     # roughness: sweat sheen on shoulders/forehead, dry sand on the feet
     rough=np.clip(.47+noise(1024,24,41,4)*.22+np.asarray(Image.fromarray(dust[...,0].astype(np.float32)).resize((1024,1024)))*.45,0.28,.95);mr=np.zeros((1024,1024,3));mr[...,1]=rough
-    prims.append(g.prim(Bm,g.mat('skin',g.image(sk,q=88),rough=1,mr=g.image(mr,q=80),normal=g.image(small(nmap(pores,.9)),q=85),nscale=.55)))
+    skin=(g.mat('skin',g.image(sk,q=88),rough=1,mr=g.image(mr,q=80),normal=g.image(small(nmap(pores,.9)),q=85),nscale=.55))
+    # Only the front of the head can move its expression; the rest stays rigid.
+    Bm.fullT=tri([[a for a,_ in f] for gr,f in BF if gr=='body']);morph(Bm,lambda v:v,V,DX)
+    moves=np.max([np.abs(d).max(1) for d,_ in Bm.morph],0)>1e-4;ft=moves[Bm.T].any(1);rest=subset(Bm,~ft);rest.morph=None;prims.append(g.prim(rest,skin));face.append(g.prim(subset(Bm,ft),skin))
     # --- eyes, brows, lashes
     P,uv,po,wm,_=proxy('eyes','HighPolyEyes',V);et=glob.glob(MD+'proxies/eyes/HighPolyEyes/**/brown_eye*.png',recursive=True)+['/home/claude/mh/makehuman/data/eyes/materials/brown_eye.png']
     e=tex(et[0],512);em=Mesh(P,uv,po,wm);prims.append(g.prim(em,g.mat('eye',g.image((e*255).astype(np.uint8),'PNG'),rough=.08,cut=.5)))
     hc=srgb(A['hc'])
     for kind,n,cut in(('eyebrows',A['brow'],.35),('eyelashes','eyelashes02',.35),('hair',A['hair'],.42)):
         P,uv,po,wm,_=proxy(kind,n,V);m=Mesh(P,uv,po,wm)
+        if kind!='hair':morph(m,lambda v:proxy(kind,n,v)[0],V,DX)
         tf=[f for f in glob.glob(f'{MD}proxies/{kind}/{n}/textures/*.png') if 'normal' not in f][0]
         a=tex(tf,1024 if kind=='hair' else 256);l=a[...,:3].mean(-1);w=a[...,3]
         if kind=='hair':
@@ -318,8 +349,9 @@ def make(name):
             prims.append(g.prim(m,g.mat('hair',g.image(out,'PNG'),rough=.52,normal=g.image(nh,q=80),cut=cut,double=True)))
         else:
             out=np.dstack([np.broadcast_to(hc*.55 if kind=='eyebrows' else np.array([.03,.02,.02]),(*w.shape,3)),w]);prims.append(g.prim(m,g.mat(kind,g.image(out,'PNG'),rough=.8,cut=cut,double=True)))
-    # teeth so an open mouth is not a hole: skipped, mouths stay closed
-    g.j['meshes'].append({'primitives':prims});nodes.append({'name':name,'mesh':0,'skin':0});g.j['scenes'][0]['nodes']=[ids['Root'],len(nodes)-1]
+            face.append(prims.pop())
+    P,uv,po,wm,_=proxy('teeth','Teeth_Base',V);m=Mesh(P,uv,po,wm);morph(m,lambda v:proxy('teeth','Teeth_Base',v)[0],V,DX);tt=tex(MD+'proxies/teeth/Teeth_Base/textures/teeth.png',256);face.append(g.prim(m,g.mat('teeth',g.image(tt[...,:3]*.95),rough=.3)))
+    g.j['meshes'].append({'primitives':prims});g.j['meshes'].append({'name':'face','primitives':face,'weights':[0]*len(EXPR),'extras':{'targetNames':list(EXPR)}});nodes.append({'name':name,'mesh':0,'skin':0});nodes.append({'name':'face','mesh':1,'skin':0});g.j['scenes'][0]['nodes']=[ids['Root'],len(nodes)-2,len(nodes)-1]
     g.save(f'{OUT}/pro-{name}.glb');print(name,'tris',sum(g.j['accessors'][p['indices']]['count'] for p in prims)//3)
 if __name__=='__main__':
     for n in(sys.argv[2:] or ATH):make(n)

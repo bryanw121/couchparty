@@ -30,6 +30,6 @@ def spec(i):
     P,uv,po,wm,_=proxy('eyes','HighPolyEyes',V);prims.append(g.prim(Mesh(P,uv,po,wm),g.mat('eye',g.image((tex(MD+'proxies/eyes/HighPolyEyes/textures/brown_eye.png',128)*255).astype(np.uint8),'PNG'),rough=.2,cut=.5)))
     g.j['meshes'].append({'primitives':prims});nodes.append({'name':'spec','mesh':0,'skin':0});g.j['scenes'][0]['nodes']=[ids['Root'],len(nodes)-1];g.save(f'spec/spec{i}.glb')
 os.makedirs('spec',exist_ok=True)
-for i in range(16):
+for i in range(32):
     s=rng.bit_generator.state
     if i%4==int(sys.argv[2]):rng=np.random.default_rng(100+i);spec(i)
