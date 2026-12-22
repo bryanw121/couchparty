@@ -54,9 +54,12 @@ export function makeHarbour() {
 export function stanceSpeed(s, p, inp, dt) {
   if (!s.level.lenses) return 1;
   p.powerHold = inp.power && !(p.stun > 0) ? (p.powerHold || 0) + dt : 0;
-  const on = p.powerHold > HOLD && p.grounded;
+  const on = p.powerHold > HOLD && p.grounded && !s.level.goal.unlocked;
   p.lance = on && p.role === 'stitch';
-  p.prism = on && p.role === 'patch';
+  const prism = on && p.role === 'patch';
+  // The press that starts a prism also rang a wave; Tide draws that fresh pool back up into their body.
+  if (prism && !p.prism) s.level.pools = s.level.pools.filter((q) => q.fall || q.ttl < POOL_TIME - HOLD - 0.15 || Math.hypot(q.x - p.x, q.z - p.z) > 0.8);
+  p.prism = prism;
   if (on) p.jumpBuf = 0;
   return p.prism ? 0 : p.lance ? 0.35 : 1;
 }
