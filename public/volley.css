@@ -73,3 +73,7 @@
 .solo.pro #controls .actions{min-height:0}.solo.pro #controls .stick-area{min-height:0}.solo.pro #controls .stick-base{max-height:96%;width:auto;aspect-ratio:1}
 @media(orientation:landscape) and (max-height:550px){.solo.pro #controls{height:52%}.solo.pro #court{bottom:52%}.solo.pro #controls .control-head{position:absolute;right:12px;top:6px;z-index:2}.solo.pro #controls .control-bar{position:absolute;left:12px;top:6px;z-index:2}.solo.pro #controls .actions button{min-height:0}.solo.pro #identity{display:none}.solo.pro:not(.showcase) #call{top:auto;bottom:calc(52% + 6px);padding:4px 14px;font-size:15px}}
 #fps{position:absolute;right:1vw;bottom:1vh;z-index:4;padding:.3em .7em;border-radius:6px;background:#0d141ccc;color:#fff;font:700 clamp(11px,1vw,20px) system-ui;font-variant-numeric:tabular-nums}
+
+/* lens-shade: the gentle corner fall-off of a real broadcast lens */
+.pro #court::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 58%,rgba(8,14,24,.34) 100%)}
+.solo.pro.showcase #court{bottom:0!important}

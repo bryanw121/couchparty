@@ -409,7 +409,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
       if (m.t === 'tv:room') {
         code = m.code;
         testMessage({t:'cp:test-room',room:code});
-        if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+(/[?&]look=real\b/.test(location.search)?'&look=real':'')+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
+        if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+((/[?&]look=(?:real|classic)\b/.exec(location.search)||[''])[0].replace('?','&'))+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('code').textContent = code;
         $('qr').src = qrSrc(location.protocol + '//' + location.host + '/play?room=' + code+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('joinUrl').textContent = location.host.length > 30 ? 'this site/play' : location.host + '/play';
@@ -464,7 +464,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
   }
   function renderVolley(g){
     show('volley');
-    if(!volleyFrame){volleyFrame=document.createElement('iframe');watchFrameMouse(volleyFrame);volleyFrame.title='Bolleyvall 3D court';volleyFrame.src='/volley?role=tv'+(/[?&]look=real\b/.test(location.search)?'&look=real':'');volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
+    if(!volleyFrame){volleyFrame=document.createElement('iframe');watchFrameMouse(volleyFrame);volleyFrame.title='Bolleyvall 3D court';volleyFrame.src='/volley?role=tv'+((/[?&]look=(?:real|classic)\b/.exec(location.search)||[''])[0].replace('?','&'));volleyFrame.allow='autoplay';volleyFrame.style.cssText='width:100%;height:100%;border:0';$('volley').appendChild(volleyFrame);}
     volleyFrame.contentWindow.postMessage({t:'volley:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopVolley(){if(volleyFrame){volleyFrame.remove();volleyFrame=null;}}

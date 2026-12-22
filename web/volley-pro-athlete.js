@@ -13,13 +13,34 @@ export async function loadProAthletes(loader,url){
   for(const c of Object.values(motion.clips))c.q=Float32Array.from(c.q);
   return {motion,models:models.map(m=>m.scene)};
 }
+// Two things a plain material misses: light bleeding through skin past the shadow
+// edge, and creases/armpits/under-shirt areas that the sky cannot reach.
+function photoMaterial(m){
+  if(m.userData.photo)return;m.userData.photo=true;const skin=m.name==='skin',cloth=m.name==='uniform';if(!skin&&!cloth)return;
+  m.onBeforeCompile=s=>{
+    s.vertexShader='attribute float _ao;varying float vOpen;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOpen=_ao;');
+    s.fragmentShader='varying float vOpen;\n'+(skin?s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,.80);'):s.fragmentShader)
+      .replace('#include <lights_physical_pars_fragment>',skin?`#include <lights_physical_pars_fragment>
+        void RE_Direct_Skin(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial material,inout ReflectedLight o){
+          RE_Direct_Physical(l,p,n,v,c,material,o);float d=dot(n,l.direction);vec3 w=vec3(.26,.11,.06);
+          o.directDiffuse+=l.color*BRDF_Lambert(material.diffuseColor)*max(clamp((d+w)/(1.+w),0.,1.)-clamp(d,0.,1.),0.);}
+        #undef RE_Direct
+        #define RE_Direct RE_Direct_Skin`:`#include <lights_physical_pars_fragment>
+        void RE_Direct_Cloth(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial material,inout ReflectedLight o){
+          RE_Direct_Physical(l,p,n,v,c,material,o);float back=clamp(-dot(n,l.direction),0.,1.),rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+          o.directDiffuse+=l.color*BRDF_Lambert(material.diffuseColor)*(back*.10+rim*clamp(dot(n,l.direction)+.3,0.,1.)*.5);}
+        #undef RE_Direct
+        #define RE_Direct RE_Direct_Cloth`)
+      .replace('#include <aomap_fragment>',`float open=mix(1.,vOpen,.92);reflectedLight.indirectDiffuse*=${skin?'pow(vec3(open),vec3(.8,1.15,1.25))':'vec3(open)'};reflectedLight.indirectSpecular*=open*open;reflectedLight.directDiffuse*=mix(1.,open,.35);`);
+  };
+}
 export function createProAthlete(p,i,assets){
   const root=new THREE.Group(),model=clone(assets.models[i%assets.models.length]);root.add(model);root.name='athlete-'+i;
   const bones=new Map(),list=[];
   model.updateMatrixWorld(true);
   model.traverse(o=>{
     if(o.isBone){bones.set(o.name,o);list.push(o);}
-    if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;if(o.material.map)o.material.map.anisotropy=4;}
+    if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;if(o.material.map)o.material.map.anisotropy=8;if(o.geometry.attributes._ao)photoMaterial(o.material);}
   });
   const faces=[];model.traverse(o=>{if(o.morphTargetInfluences){o.morphTargetInfluences=[0,0,0,0];faces.push(o);}});
   const get=n=>{const b=bones.get(n);if(!b)throw Error('Athlete skeleton is missing '+n);return b;};
@@ -31,7 +52,8 @@ export function createProAthlete(p,i,assets){
     const axis=across.clone().addScaledVector(along,-across.dot(along)).normalize().multiplyScalar(s==='l'?1:-1);
     // Curl toward the palm: the palm faces the body in the rest pose.
     const probe=along.clone().applyAxisAngle(axis,.6);if((probe.x-along.x)*(s==='l'?-1:1)<0)axis.negate();
-    return {axis,bones:['index','middle','ring','pinky'].flatMap(f=>[1,2,3].map(k=>get(f+'_0'+k+'_'+s)))};
+    const th=at('thumb_03_'+s).sub(at('thumb_01_'+s)).normalize(),to=at('middle_02_'+s).sub(at('thumb_03_'+s)).normalize(),thumbAxis=th.cross(to).normalize();
+    return {axis,thumbAxis,thumb:[1,2,3].map(k=>get('thumb_0'+k+'_'+s)),bones:['index','middle','ring','pinky'].flatMap(f=>[1,2,3].map(k=>get(f+'_0'+k+'_'+s)))};
   });
   const top=at('head').y,ankle=at('foot_l').y;
   return {root,pivot:root,model,faces,bones,list,pro:true,motionData:assets.motion,tracks:assets.motion.names.map(get),
@@ -205,7 +227,7 @@ export function animateProAthlete(v,p,match,t,dt,reduced=false){
   m.mood=m.mood||[0,0,0];mood.forEach((g,i)=>{m.mood[i]=damp(m.mood[i],g,i===1?14:6);});
   const wink=(t+m.stride*.01+v.armLength*37)%3.7,blink=wink<.16?Math.sin(wink/.16*Math.PI):0;
   for(const f of v.faces){for(let i=0;i<3;i++)f.morphTargetInfluences[i]=m.mood[i];f.morphTargetInfluences[3]=blink*(1-.4*m.mood[0]);}
-  const curl=.32+m.fist;for(const f of v.fingers)for(const bone of f.bones)bone.quaternion.setFromAxisAngle(f.axis,curl);
+  const curl=.32+m.fist;for(const f of v.fingers){for(const bone of f.bones)bone.quaternion.setFromAxisAngle(f.axis,curl);f.thumb.forEach((bone,k)=>bone.quaternion.setFromAxisAngle(f.thumbAxis,Math.max(0,m.fist)*(k?.5:.3)+.08));}
   // Where the server's palm holds the ball before the serve.
   v.ballHold=match.phase==='serve'&&match.serverId===p.id&&m.armW>.6?world(v.arms[0].c,V()).addScaledVector(fwd,.1).addScaledVector(Y,.2):null;
 }
