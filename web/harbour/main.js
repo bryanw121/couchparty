@@ -1,7 +1,8 @@
 // Playable Lantern Isle: runs the game's real rules (coop-sim) in the page and draws them in the realistic look.
 import * as THREE from 'three';
 import { createAdventure, step, setInput, currentObjective } from '../../src/games/coop-sim.js';
-import { combosOut, travel, lit, keepExploring } from '../../src/games/coop-combos.js';
+import { readSave, writeSave } from './save.js';
+import { combosOut, travel, lit, keepExploring, saveIsle, loadIsle } from '../../src/games/coop-combos.js';
 import { landAt, landGrid, LAND, roadDist } from '../../src/games/coop-land.js';
 import { createCoopAudio } from '../coop-audio.js';
 import { createGfx, uTime, uHeroes, ripple, SEA } from './gfx.js';
@@ -24,7 +25,7 @@ const fit = () => g.size(innerWidth, innerHeight); addEventListener('resize', fi
 // ===== game =====
 const s0 = makeIsle(), ME = 'me', TWO = 'two';
 let s, tour, mode = 'demo', me = 0, wonT = 0;
-function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createAdventure(m === 'two' ? [{ id: ME }, { id: TWO }]   : m !== 'two' ? (who ? [null, { id: ME }] : [{ id: ME }, null]) : [], 4); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); found.clear(); gifts(); openChart(false); cam.cut = true; cam.yaw = cam.tilt = 0; cam.intro = 1; focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
+function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createAdventure(m === 'two' ? [{ id: ME }, { id: TWO }]   : m !== 'two' ? (who ? [null, { id: ME }] : [{ id: ME }, null]) : [], 4); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); found.clear(); gifts(); openChart(false); cam.cut = true; cam.yaw = cam.tilt = 0; cam.intro = 1; focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; seen.saves = [0, 0]; lastKept = ''; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
 function swap() { if (mode !== 'solo') return; const a = s.players[me], b = s.players[1 - me]; [a.id, b.id] = [b.id, a.id]; [a.bot, b.bot] = [b.bot, a.bot]; me = 1 - me; document.body.dataset.me = me; focusT = 0.8; }
 
 // ===== input: thumb stick and buttons, or keyboard =====
@@ -49,10 +50,20 @@ function inputs() {
 // drag anywhere else to look around
 { let id = null, x = 0, y = 0; const v = $('view'); v.addEventListener('pointerdown', (e) => { id = e.pointerId; x = e.clientX; y = e.clientY; v.setPointerCapture(id); }); v.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; cam.yaw -= (e.clientX - x) * 0.006; cam.tilt = clamp(cam.tilt + (e.clientY - y) * 0.004, -0.3, 0.6); x = e.clientX; y = e.clientY; }); for (const k of ['pointerup', 'pointercancel']) v.addEventListener(k, () => { id = null; }); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
-const begin = (m, who) => { audio.unlock(); start(m, who); $('menu').hidden = true; };
+const begin = (m, who) => { audio.unlock(); start(m, who); away.fill(0); $('menu').hidden = true; };
 $('asLumen').onclick = () => begin('solo', 0); $('asTide').onclick = () => begin('solo', 1); $('asTwo').onclick = () => begin('two', 0); $('swap').onclick = swap;
+// ===== picking up where they left off =====
+let kept = null, lastKept = '', keepT = 0;
+const progress = (d) => d.lit.length + d.chests.length + d.stars.length;
+function keep(force) { if (mode === 'demo') return; const d = { ...saveIsle(s), mode, me }, k = JSON.stringify([d.lit, d.chests, d.stars.length, d.won]); if (!progress(d) || (!force && k === lastKept)) return; lastKept = k; kept = d; writeSave(d); }
+function offer() { $('go').hidden = !kept; }
+$('go').onclick = () => { const d = kept; begin(d.mode === 'two' && !touch ? 'two' : 'solo', d.me ? 1 : 0); loadIsle(s, d); gifts(); seen.fx = { ...s.fx }; seenVictory.v = !!d.won; cam.intro = 0; cam.cut = true; };
+readSave().then((d) => { if (d && progress(d)) { kept ||= d; offer(); } });
+addEventListener('pagehide', () => keep(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(true); });
+// a graphics reset (sleeping laptop, driver hiccup) loses the picture's light maps: keep the game and draw afresh
+g.renderer.domElement.addEventListener('webglcontextlost', () => keep(true)); g.renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(g.relight));
 $('stay').onclick = () => { keepExploring(s); wonT = 0; $('end').hidden = true; };
-$('again').onclick = () => start(mode, me); $('home').onclick = () => { start('demo'); $('menu').hidden = false; };
+$('again').onclick = () => start(mode, me); $('home').onclick = () => { keep(true); start('demo'); $('menu').hidden = false; offer(); };
 let sound = true; $('sound').onclick = () => { sound = !sound; audio.setEnabled(sound); $('sound').setAttribute('aria-pressed', sound); $('sound').classList.toggle('off', !sound); };
 
 // ===== in-world hints: an icon over the hero who should act; a filling ring means hold =====
@@ -136,6 +147,7 @@ function draw(dt) {
   s.players.forEach((p, i) => { const riding = c.geysers.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.8) && !p.grounded; const target = c.lance.length && i === 0 && p.lance ? A.set(c.lance[0].x1, c.lance[0].y1 + 0.6, c.lance[0].z1) : ob && ob.action === 'PRISM' && !p.prism ? A.set(ob.x, ob.y + 0.6, ob.z) : null;
     heroes.update(heroes.list[i], p, s.players[1 - i], dt, { riding, won: c.done, look: target, st: c.stance[i] }, onHero);
     if (p.dashAnim > 0) for (let k = 0; k < 3; k++) fx.spawn(p.x, p.y + 0.4 + Math.random(), p.z, -p.vx * 0.15, 0, -p.vz * 0.15, i ? { ...fx.water, life: 0.45, size: 0.1, g: 3 } : { ...fx.spark, life: 0.45, size: 0.08, g: 0 }); });
+  s.players.forEach((p, i) => { if ((p.saves || 0) > seen.saves[i]) { seen.saves[i] = p.saves; if (p.y < 1) { fx.wave(p.x, SEA + 0.1, p.z, 5); fx.burst(p.x, SEA + 0.4, p.z, 40, 6, { ...fx.water, life: 0.9, size: 0.12 }, 2); ripple(p.x, p.z, 2); } say('wave'); } });
   c.stance.forEach((st, i) => { const p = s.players[i], sp = Math.hypot(p.vx, p.vz); // trails
     if (st === 'orb') for (let k = 0; k < 4; k++) fx.spawn(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.95 + (Math.random() - 0.5) * 0.3, p.z, 0, 0, 0, i ? { r: 0.3, gr: 1.4, b: 1.9, a: 0, g: 0, life: 0.6, size: 0.16, grow: -0.15 } : { ...fx.spark, g: 0, life: 0.6, size: 0.16, grow: -0.15 });
     if (st === 'glide') for (const q of [-1, 1]) fx.spawn(p.x - Math.sin(p.facing) * 1.4 * q, p.y + 1.4, p.z + Math.cos(p.facing) * 1.4 * q, 0, -0.3, 0, { ...fx.spark, g: 0.4, life: 0.9, size: 0.06 });
@@ -156,7 +168,11 @@ function draw(dt) {
   if (geyserOn) geyserOn = 0; focusT -= dt;
 }
 const seenVictory = { v: false };
-function tickSim() { inputs(); step(s, 1 / 60); if (s.phase === 'victory' && !seenVictory.v) { seenVictory.v = true; say('victory'); } if (s.phase === 'playing') seenVictory.v = false; }
+// On one keyboard, when someone walks away the computer plays their hero until they touch a key again.
+const away = [0, 0];
+function cover() { if (mode !== 'two') return; const on = [ONE, TWOS].map((l) => l.some((k) => keys.has(k))); on.forEach((v, i) => { away[i] = v ? 0 : away[i] + 1 / 60; }); on.forEach((v, i) => { const p = s.players[i]; if (v) p.bot = false; else if (away[i] > 30 && away[1 - i] < 3) p.bot = true; }); }
+const ONE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyF', 'KeyE', 'ShiftLeft', 'KeyG'], TWOS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftRight', 'Slash', 'Enter', 'Period'];
+function tickSim() { inputs(); cover(); if ((keepT += 1 / 60) > 2) { keepT = 0; keep(false); } step(s, 1 / 60); if (s.phase === 'victory' && !seenVictory.v) { seenVictory.v = true; say('victory'); } if (s.phase === 'playing') seenVictory.v = false; }
 
 // ===== loop, with a quality ladder that steps down when frames run long =====
 start('demo');

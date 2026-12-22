@@ -61,7 +61,7 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
     ...names.map((n) => Promise.all([tex(n + '_c.webp', true), tex(n + '_n.webp'), tex(n + '_r.webp')])),
   ]);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
-  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.45; hdr.dispose(); pm.dispose();
+  const relight = () => { const pm = new THREE.PMREMGenerator(renderer), old = scene.environment; scene.environment = pm.fromEquirectangular(hdr).texture; pm.dispose(); old?.dispose(); }; relight(); scene.environmentIntensity = 0.45;
   const mats = {};
   names.forEach((n, i) => { const [map, normalMap, arm] = sets[i]; mats[n] = new THREE.MeshStandardMaterial({ map, normalMap, aoMap: arm, roughnessMap: arm, metalnessMap: arm }); });
 
@@ -86,7 +86,7 @@ export async function createGfx(host, base = 'a/', onProgress = () => {}) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.45, 0.95); composer.addPass(bloom); composer.addPass(new OutputPass());
 
   const listeners = [];
-  const g = {
+  const g = { relight,
     renderer, scene, camera, sun, sunDir, sky, mats, wn, manager, base, level: 'high', water, uDusk,
     onQuality(fn) { listeners.push(fn); fn(LEVELS[g.level]); },
     size(w, h) {

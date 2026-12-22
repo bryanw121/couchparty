@@ -55,7 +55,7 @@ export function makeIsle() {
   const makeChests = () => [[-104, -34], [-60, 63], [60, 61], [-110, -112], [-20, -137], [112, -108], [104, -44], [104, 14], [-98, 30], [4, 80], [44, -100], [-52, -62]].map(([x, z], i) => ({ id: 'ch' + i, x, y: landAt(x, z), z, open: false, k: 0 }));
   const trail = [[-52, -1], [-62, 1], [-72, -4], [-80, -24], [-91, -44], [-86, -66], [-60, -88], [-40, -92], [-8, -84], [6, -81], [36, -82], [58, -81], [84, -64], [82, -46], [79, -30], [66, -8], [54, -3], [-22, -112], [-14, -132], [10, -137], [32, -128]].map(([x, z]) => ({ x, y: landAt(x, z) + 0.9, z }));
   return {
-    open: true, land: landAt, bounds: { x0: -126, x1: 126, z0: -154, z1: 94 },
+    open: true, land: landAt, bounds: { x0: -146, x1: 146, z0: -174, z1: 114 },
     spawn: [{ x: -1.6, y: 0.6, z: 8 }, { x: 1.6, y: 0.6, z: 8 }], checkpoint: { x: 0, y: 0.6, z: 8 }, noCheckpoint: [[-100, 100]],
     platforms, walls,
     // sun: plain lance light is enough. slide: moves along x. orbit: rides the lighthouse ring.

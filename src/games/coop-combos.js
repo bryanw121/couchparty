@@ -236,6 +236,51 @@ function stepMachines(s, dt) {
   for (const b of l.blooms) { b.ttl = Math.max(0, b.ttl - dt); for (const id of b.leaves) plat(l, id).active = b.ttl > 0; }
 }
 
+// ===== getting back =====
+// Whatever goes wrong, a hero is playing again within a couple of seconds, on the last firm ground they stood on.
+const still = (l, g) => g && (g.p.id === 'land' ? Math.hypot(...slopeAt(g.p.x, g.p.z)) < STEEP * 0.8 : g.p.id === undefined || !/^(raft|lift|leaf|rainbow|causeW|causeS)/.test(g.p.id));
+export function nearestShore(l, x, z) {
+  for (let r = 3; r < 240; r += 3) for (let k = 0; k < 24; k++) { const a = k * 0.2618, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, g = groundAt(l, u, v, 1.5); if (g && g.top > -0.5 && still(l, g) && !solidAt(l, u, v, g.top) && Math.abs(u) < 130 && v > -158 && v < 98) return { x: u, y: g.top, z: v }; }
+  return { x: 0, y: 0, z: 8 };
+}
+export function rescue(s, p, to) {
+  if (!Number.isFinite(p.x + p.y + p.z)) { p.x = to.x; p.y = to.y + 0.1; p.z = to.z; }
+  p.vx = p.vy = p.vz = 0; p.dashTimer = 0; p.orb = p.zip = p.tow = null; p.y = Math.max(p.y, SEA_Y); p.lost = p.jam = 0; p.saves = (p.saves || 0) + 1;
+  flyToPartner(s, p, { to, dur: clamp(Math.hypot(to.x - p.x, to.z - p.z) / 45, 0.7, 1.8), hi: 5 });
+}
+function stepRecover(s, p, dt) {
+  const l = s.level, b = l.bounds; if (!Number.isFinite(p.x + p.y + p.z + p.vx + p.vy + p.vz)) return rescue(s, p, p.safe || l.spawn[0]);
+  if (p.orb || p.zip) { p.jam = p.lost = 0; return; }
+  // remember firm ground, half a second after settling on it
+  const walled = solidAt(l, p.x, p.z, p.y + 0.1) && l.walls.some((w) => !w.open && p.y + 0.3 > w.y && p.y < w.y + w.h && Math.abs(p.x - w.x) < w.w / 2 + 0.1 && Math.abs(p.z - w.z) < w.d / 2 + 0.1);
+  p.firm = p.grounded && !p.onRaft && !walled ? (p.firm || 0) + dt : 0;
+  if (p.firm > 0.5) { p.firm = 0.25; const g = groundAt(l, p.x, p.z, p.y + 0.1); if (g && Math.abs(g.top - p.y) < 0.15 && still(l, g)) p.safe = { x: p.x, y: g.top, z: p.z }; }
+  // out at the rim of the sea, or under it: a wave brings them back to the nearest shore
+  const rim = p.x < b.x0 + 1 || p.x > b.x1 - 1 || p.z < b.z0 + 1 || p.z > b.z1 - 1;
+  p.lost = rim || p.y < SEA_Y - 1.5 ? (p.lost || 0) + dt : 0;
+  if (p.lost > 0.6) return rescue(s, p, nearestShore(l, p.x, p.z));
+  // wedged: inside something, or pushing and jumping in mid-air without getting anywhere
+  const inp = p.prev || {}, trying = Math.hypot(inp.x || 0, inp.z || 0) > 0.4 || inp.jump; p.at ||= { x: p.x, y: p.y, z: p.z };
+  if (Math.hypot(p.x - p.at.x, p.y - p.at.y, p.z - p.at.z) > 0.6) { p.at = { x: p.x, y: p.y, z: p.z }; p.jam = 0; }
+  else if (walled || (trying && !p.grounded && !p.swim)) p.jam = (p.jam || 0) + dt; else p.jam = 0;
+  if (p.jam > (walled ? 0.8 : 1.6)) rescue(s, p, p.safe && Math.hypot(p.safe.x - p.x, p.safe.z - p.z) > 0.6 && !solidAt(l, p.safe.x, p.safe.z, p.safe.y) ? p.safe : nearestShore(l, p.x, p.z));
+}
+// A forgotten raft floats home once nobody is anywhere near it.
+function raftHome(s, dt) { const l = s.level, r = l.raft, q = plat(l, 'raft'); r.home ||= { x: q.x, z: q.z }; r.alone = s.players.every((p) => Math.hypot(p.x - q.x, p.z - q.z) > 24) && Math.hypot(q.x - r.home.x, q.z - r.home.z) > 6 ? (r.alone || 0) + dt : 0; if (r.alone > 6) { q.x = r.home.x; q.z = r.home.z; r.vx = r.vz = r.alone = 0; } }
+
+// What is worth keeping if the page closes: lights, powers, chests, stars and where they stood.
+export function saveIsle(s) {
+  const l = s.level; return { v: 1, lit: l.lenses.filter((q) => q.lit && q.orbit === undefined && !q.hold).map((q) => q.id), gifts: Object.keys(l.gifts), chests: l.chests.filter((c) => c.open).map((c) => c.id), stars: l.motes.flatMap((m, i) => (m.taken ? [i] : [])), won: !!l.goal.unlocked, at: s.players.map((p) => p.safe || null) };
+}
+export function loadIsle(s, d) {
+  if (!d || d.v !== 1) return false; const l = s.level, has = (a, v) => Array.isArray(a) && a.includes(v);
+  for (const q of l.lenses) if (has(d.lit, q.id) && q.orbit === undefined && !q.hold) { q.lit = true; q.charge = 1; if (q.gift) l.gifts[q.gift] = true; }
+  for (const c of l.chests) if (has(d.chests, c.id)) c.open = true; l.motes.forEach((m, i) => { if (has(d.stars, i)) m.taken = true; });
+  if (d.won) { l.goal.unlocked = true; l.roam = true; for (const q of l.lenses) if (q.orbit !== undefined) q.lit = true; }
+  s.players.forEach((p, i) => { const a = d.at?.[i]; if (!a || ![a.x, a.y, a.z].every(Number.isFinite)) return; const g = groundAt(l, a.x, a.z, a.y + 0.3); if (!g || Math.abs(g.top - a.y) > 0.5 || solidAt(l, a.x, a.z, g.top)) return; p.x = a.x; p.y = g.top + 0.05; p.z = a.z; p.safe = { x: a.x, y: g.top, z: a.z }; });
+  return true;
+}
+
 // Two people share one view: when they drift too far apart, whoever is lagging turns to light and joins the other.
 const TETHER = 38;
 function stepTether(s, dt) {
@@ -251,7 +296,7 @@ export function stepCombos(s, dt) {
   stepTether(s, dt);
   const l = s.level;
   if (!l.lenses) return;
-  stepRaft(s, dt); stepMachines(s, dt);
+  stepRaft(s, dt); raftHome(s, dt); stepMachines(s, dt); for (const p of s.players) stepRecover(s, p, dt);
   const hub = l.lampHub;
   hub.angle += hub.speed * dt * (l.goal.unlocked ? 6 : 1);
   for (const q of l.lenses) {
