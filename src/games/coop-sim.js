@@ -1535,7 +1535,7 @@ export function step(s, dt = 1 / 60) {
     const wantDash = !p.lantern && stance === 1 && ((inp.dash && !p.prev.dash) || (inp.alt && !p.prev.alt && (moving || !p.grounded)));
     if (wantDash && p.dashCd <= 0) {
       p.dashCd = 0.52;
-      p.dashTimer = 0.17;
+      p.dashTimer = level.gifts?.dash ? 0.3 : 0.17;
       p.dashAnim = 0.26;
       p.dashDx = Math.cos(p.facing);
       p.dashDz = Math.sin(p.facing);
@@ -1555,7 +1555,7 @@ export function step(s, dt = 1 / 60) {
       s.trails.push({ x: p.x, y: p.y + 0.45, z: p.z, color: p.color, ttl: 0.24 });
     } else {
       const rate = 1 - Math.exp((p.grounded ? -16 : -4.5) * dt);
-      const spd = stance < 1 ? moveSpd * stance : p.lantern ? moveSpd * 0.45 : p.tiny ? moveSpd * 0.85 : moveSpd;
+      const spd = stance < 1 ? moveSpd * stance : p.lantern ? moveSpd * 0.45 : p.tiny ? moveSpd * 0.85 : moveSpd * (level.open ? p.pace : 1);
       p.vx += (inp.x * spd - p.vx) * rate;
       p.vz += (inp.z * spd - p.vz) * rate;
     }
@@ -1613,7 +1613,7 @@ export function step(s, dt = 1 / 60) {
     p.x += p.vx * dt;
     p.z = level.open ? p.z + p.vz * dt : clamp(p.z + p.vz * dt, -5.2, 5.2);
     if (p.dashTimer <= 0 && !p.tow) p.vy -= GRAVITY * rules.gravMul * dt;
-    if (p.kite && p.vy < -1.3) p.vy = -1.3;
+    if (p.kite && p.vy < (level.gifts?.wings ? -0.9 : -1.3)) p.vy = level.gifts?.wings ? -0.9 : -1.3;
     // GUST updrafts lift anyone gliding (or hanging on the kite rope) inside them.
     if (p.kite || p.tow) for (const g of level.gusts || []) {
       if (Math.hypot(p.x - g.x, p.z - g.z) < g.r && p.y > g.y - 2.5 && p.y < g.y + 6.5) p.vy = Math.max(p.vy, 5.0);

@@ -7,8 +7,12 @@
 //   PRISM LIGHT    lance into prism Tide leaves as rainbow light, bounces off mirrors and lights the rainbow lenses
 //   STEAM GEYSER   lance on a pool boils it into a geyser that carries heroes up
 //   WATERFALL      a wave at a ledge pours down and pools for the hero below
-//   TOW            Tide hangs on to Lumen's glide; RAFT: Tide rows while Lumen steers
-import { makeIsle, groundAt, SEA_Y } from './coop-isle.js';
+//   TOW            Tide hangs on to Lumen's glide (hold in the air as Tide to call a computer Lumen); RAFT: Tide rows
+// Wonders out in the wide land each leave a stronger power behind (level.gifts). None is needed to light the lighthouse:
+//   wings: longer, faster glide with three flaps   lance: reaches further, lights faster, slows less   dash: goes further
+//   geyser: lifts higher   sprint: runs faster   wave: wider, swims and rows harder, tosses a jumping partner up
+import { makeIsle, groundAt, solidAt, SEA_Y } from './coop-isle.js';
+import { slopeAt } from './coop-land.js';
 export { makeIsle };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 export const HOLD = 0.2;           // seconds before a press counts as a hold
@@ -22,15 +26,29 @@ const plat = (l, id) => l.platforms.find((p) => p.id === id);
 export function stanceSpeed(s, p, inp, dt) {
   if (!s.level.lenses) return 1;
   p.steer = { x: inp.x, z: inp.z };
+  if (s.level.open) pace(s, p, inp, dt);
   p.powerHold = inp.power && !(p.stun > 0) ? (p.powerHold || 0) + dt : 0;
-  const on = p.powerHold > HOLD && p.grounded && !s.level.goal.unlocked;
+  const on = p.powerHold > HOLD && p.grounded && (!s.level.goal.unlocked || s.level.roam);
   p.lance = on && p.role === 'stitch' && !p.swim;
   const prism = on && p.role === 'patch';
   // The press that starts a prism also rang a wave; Tide draws that fresh pool back up into their body.
   if (prism && !p.prism) s.level.pools = s.level.pools.filter((q) => q.from || q.ttl < POOL_TIME - HOLD - 0.15 || Math.hypot(q.x - p.x, q.z - p.z) > 0.8);
   p.prism = prism;
   if (on) p.jumpBuf = 0;
-  return p.prism ? 0 : p.lance ? 0.35 : 1;
+  return p.prism ? 0 : p.lance ? (s.level.gifts?.lance ? 0.7 : 0.35) : 1;
+}
+// Wide open ground: running straight for a moment turns into a sprint; water and gliding have their own speeds.
+function pace(s, p, inp, dt) {
+  const G = s.level.gifts, m = Math.hypot(inp.x, inp.z), a = Math.atan2(inp.z, inp.x);
+  const straight = m > 0.8 && !inp.power && Math.abs(angDiff(a, p.runDir ?? a)) < 0.6; p.runDir = a;
+  p.run = p.swim ? 0 : p.grounded ? clamp((p.run || 0) + (straight ? dt : -dt * 5), 0, 2) : m > 0.3 ? p.run || 0 : 0;
+  const top = G.sprint ? 2 : 1.55, sprint = 1 + (top - 1) * clamp((p.run - 0.9) / 0.8, 0, 1);
+  p.pace = p.swim ? (p.role === 'patch' ? (G.wave ? 1.9 : 1.35) : 0.55) : p.kite ? (G.wings ? 2.1 : 1.6) : sprint;
+  if (p.grounded || p.swim) p.flaps = 3;
+  if (p.kite && G.wings && inp.jump && !p.prev.jump && !p.canDoubleJump && p.flaps > 0) { p.flaps--; p.vy = 7.5; s.fx.dash++; }
+  // Tide holds in the air: a computer Lumen flies in and carries them
+  const L = s.players[0]; p.callAir = p.role === 'patch' && !p.bot && L.bot && !p.grounded && !p.swim && inp.power ? (p.callAir || 0) + dt : 0;
+  if (p.callAir > 0.12 && p.callAir < 1 && !p.tow) { if (!L.orb && !L.kite) flyToPartner(s, L, { fast: true }); p.vy = Math.max(p.vy, -1); }
 }
 
 const spark = (s, x, y, z, color, ttl = 0.6) => s.sparks.push({ x, y, z, color, ttl });
@@ -49,11 +67,12 @@ export function tapWave(s, tide) {
   const l = s.level;
   if (!l.lenses) return false;
   tide.powerCd = 0.45; tide.powerAnim = 0.36; tide.stats.smashes++; s.fx.wave++;
-  s.waves.push({ x: tide.x, y: tide.y + 0.25, z: tide.z, r: 0.4, maxR: 3.4, ttl: 0.42 });
+  s.waves.push({ x: tide.x, y: tide.y + 0.25, z: tide.z, r: 0.4, maxR: l.gifts?.wave ? 6 : 3.4, ttl: 0.42 });
+  const mate = s.players[0]; if (l.gifts?.wave && !mate.grounded && !mate.swim && !mate.kite && Math.hypot(mate.x - tide.x, mate.z - tide.z) < 3.2 && Math.abs(mate.y - tide.y) < 3) { mate.vy = 14; mate.canDoubleJump = true; tide.stats.combos++; }
   const near = (o, r) => Math.hypot(o.x - tide.x, o.z - tide.z) < r && Math.abs(o.y - tide.y - 1) < 2.2;
   // on the raft, or swimming beside it, a wave drives it the way Tide faces
   const raft = plat(l, 'raft');
-  if (Math.hypot(raft.x - tide.x, raft.z - tide.z) < 2.6 && tide.y < 0.6 && (tide.onRaft || tide.swim)) { l.raft.vx += Math.cos(tide.facing) * 3.6; l.raft.vz += Math.sin(tide.facing) * 3.6; return true; }
+  if (Math.hypot(raft.x - tide.x, raft.z - tide.z) < 2.6 && tide.y < 0.6 && (tide.onRaft || tide.swim)) { const k = l.gifts?.wave ? 5 : 3.6; l.raft.vx += Math.cos(tide.facing) * k; l.raft.vz += Math.sin(tide.facing) * k; return true; }
   const mirror = l.mirrors.find((m) => near(m, m.reach));
   if (mirror) { mirror.step++; tide.stats.combos++; return true; }
   if (near(l.wheel, l.wheel.reach)) { l.wheel.spin = Math.min(1, l.wheel.spin + 0.55); return true; }
@@ -85,6 +104,7 @@ function wallStop(level, x, y, z, c, n, max) {
     }
     if (t0 <= t1) best = Math.min(best, t0);
   }
+  if (level.land && Math.max(Math.abs(x), -z) > 36) for (let t = 1; t < best; t += 0.8) if (level.land(x + c * t, z + n * t) > y) best = t;
   return best;
 }
 // Aim help: pull a facing onto the nearest target inside `cone` radians.
@@ -106,15 +126,15 @@ export function traceLance(s) {
   if (!L.lance) return { segs, lens: null, pool: null };
   let x = L.x, y = L.y + 1, z = L.z, a = L.facing, rainbow = false, skip = null;
   const under = l.pools.find((q) => Math.hypot(q.x - L.x, q.z - L.z) < q.r && Math.abs(q.y - L.y) < 0.6);
-  const level = (q) => Math.abs(q.y - 0.3 - y) < 1.2;
+  const range = l.gifts?.lance ? 40 : LANCE_RANGE, level = (q) => Math.abs(q.y - 0.3 - y) < 1.2;
   for (let hop = 0; hop < 6; hop++) {
     // everything this stretch of light could hit, each with how close it must pass
     const prism = !rainbow && T.prism && Math.abs(T.y - L.y) < 1.2 ? [{ x: T.x, z: T.z, r: 0.75, kind: 'tide' }] : [];
     const things = [...prism, ...l.mirrors.filter((m) => m !== skip && level(m)).map((m) => ({ x: m.x, z: m.z, r: 0.8, kind: 'mirror', m })),
       ...l.lenses.filter((q) => level(q) && (rainbow || q.sun)).map((q) => ({ x: q.x, z: q.z, r: 0.65, kind: 'lens', q })),
       ...(rainbow ? [] : l.pools.filter((q) => q !== under && Math.abs(q.y - L.y) < 0.6).map((q) => ({ x: q.x, z: q.z, r: q.r * 0.6, kind: 'pool', q })))];
-    const t = assist(x, z, a, things, hop ? 0.3 : 0.38, LANCE_RANGE); if (t) a = Math.atan2(t.z - z, t.x - x);
-    const c = Math.cos(a), n = Math.sin(a); let d = wallStop(l, x, y, z, c, n, LANCE_RANGE), hit = null;
+    const t = assist(x, z, a, things, hop ? 0.3 : 0.38, range); if (t) a = Math.atan2(t.z - z, t.x - x);
+    const c = Math.cos(a), n = Math.sin(a); let d = wallStop(l, x, y, z, c, n, range), hit = null;
     if (under && !hop && !(t && t.kind === 'tide')) { segs.push({ x0: x, y0: y, z0: z, x1: x + c * 0.7, y1: under.y + 0.05, z1: z + n * 0.7, rainbow }); return { segs, lens: null, pool: under }; }
     for (const q of things) { const rx = q.x - x, rz = q.z - z, along = rx * c + rz * n; if (along > 0.3 && along < d && Math.abs(rx * n - rz * c) < q.r) { d = along; hit = q; } }
     const y1 = hit?.kind === 'pool' ? hit.q.y + 0.05 : hit?.kind === 'lens' ? hit.q.y : y;
@@ -133,15 +153,15 @@ export function traceLance(s) {
 export function specialMove(s, p, inp, dt) {
   const l = s.level; if (!l.open) return false;
   if (p.orb) {
-    const o = p.orb, lift = plat(l, 'lift'), to = o.lift ? { x: lift.x + 0.9, y: l.lift.y, z: lift.z - 0.5 } : s.players.find((q) => q !== p); o.t += dt / 0.75; const k = Math.min(1, o.t), e = k * k * (3 - 2 * k);
-    p.x = o.x + (to.x - 0.9 - o.x) * e; p.z = o.z + (to.z + 0.5 - o.z) * e; p.y = o.y + (to.y + 0.3 - o.y) * e + Math.sin(k * Math.PI) * 3; p.vx = p.vy = p.vz = 0; p.grounded = false; p.canDoubleJump = true;
-    if (k >= 1) { p.orb = null; p.y = to.y + 0.35; const g = groundAt(l, p.x, p.z, p.y); if (!g || g.top < to.y - 1) { p.x = to.x; p.z = to.z; } }
+    const o = p.orb, lift = plat(l, 'lift'), to = o.to || (o.lift ? { x: lift.x, y: l.lift.y, z: lift.z } : s.players.find((q) => q !== p)); o.t += dt / o.dur; const k = Math.min(1, o.t), e = k * k * (3 - 2 * k);
+    p.x = o.x + (to.x + o.ox - o.x) * e; p.z = o.z + (to.z + o.oz - o.z) * e; p.y = Math.max(o.y + (to.y - o.y) * e + Math.sin(k * Math.PI) * o.hi, l.land(p.x, p.z) + 0.5); p.vx = p.vy = p.vz = 0; p.grounded = false; p.canDoubleJump = true;
+    if (k >= 1) { p.orb = null; p.y = to.y + 0.1; const g = groundAt(l, p.x, p.z, p.y); if (!g || Math.abs(g.top - to.y) > 0.6 || solidAt(l, p.x, p.z, to.y)) { p.x = to.x; p.z = to.z; } else p.y = g.top + 0.05; }
     return true;
   }
   if (p.zip) {
     const q = l.zips[p.zip.i], len = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.a[2]);
     p.zip.v = Math.min(15, p.zip.v + 14 * dt); p.zip.t += (p.zip.v * dt) / len; const t = Math.min(1, p.zip.t), sag = Math.sin(t * Math.PI) * 0.5;
-    p.x = q.a[0] + (q.b[0] - q.a[0]) * t; p.y = q.a[1] + (q.b[1] - q.a[1]) * t - sag; p.z = q.a[2] + (q.b[2] - q.a[2]) * t; p.facing = Math.atan2(q.b[2] - q.a[2], q.b[0] - q.a[0]);
+    p.x = q.a[0] + (q.b[0] - q.a[0]) * t; p.y = q.a[1] + (q.b[1] - q.a[1]) * t - sag; p.z = q.a[2] + (q.b[2] - q.a[2]) * t; if (l.land) p.y = Math.max(p.y, l.land(p.x, p.z) + 0.25); p.facing = Math.atan2(q.b[2] - q.a[2], q.b[0] - q.a[0]);
     p.vx = ((q.b[0] - q.a[0]) / len) * p.zip.v; p.vz = ((q.b[2] - q.a[2]) / len) * p.zip.v; p.vy = 0; p.grounded = false;
     if (t >= 1 || (inp.jump && !p.prev.jump && t > 0.08)) { p.zip = null; p.vy = 6; p.canDoubleJump = true; p.jumpBuf = 0; p.zipCd = 0.6; }
     return true;
@@ -150,7 +170,35 @@ export function specialMove(s, p, inp, dt) {
   if (inp.jump && !p.prev.jump && p.zipCd <= 0) { const i = l.zips.findIndex((q) => Math.hypot(q.a[0] - p.x, q.a[2] - p.z) < 1.5 && Math.abs(q.a[1] - p.y) < 1.4); if (i >= 0) { p.zip = { i, t: 0, v: 5 }; p.jumpBuf = 0; s.fx.dash++; return true; } }
   return false;
 }
-export function flyToPartner(s, p, lift = false) { if (!p.orb && !p.zip) { p.orb = { x: p.x, y: p.y, z: p.z, t: 0, lift }; s.fx.orb = (s.fx.orb || 0) + 1; } }
+export function flyToPartner(s, p, { lift = false, fast = false, to = null, dur = fast ? 0.3 : 0.75, hi = 3 } = {}) {
+  if (p.orb || p.zip) return;
+  // land beside them where there is floor and no wall
+  const l = s.level, q = to || (lift ? plat(l, 'lift') : s.players.find((n) => n !== p)), y = lift ? l.lift.y : q.y; let ox = 0, oz = 0;
+  for (let k = 0; k < 8 && !fast; k++) { const a = Math.atan2(p.z - q.z, p.x - q.x) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.8, x = Math.cos(a) * 1.05, z = Math.sin(a) * 1.05, g = groundAt(l, q.x + x, q.z + z, y + 0.4); if (g && Math.abs(g.top - y) < 0.5 && !solidAt(l, q.x + x, q.z + z, y)) { ox = x; oz = z; break; } }
+  p.orb = { x: p.x, y: p.y, z: p.z, t: 0, lift, to, dur, hi, ox, oz }; p.kite = p.lance = p.prism = p.swim = false; s.fx.orb = (s.fx.orb || 0) + 1;
+}
+// Ride the light to somewhere already lit (from the map).
+export const lit = (l, id) => id === 'home' || !!l.lenses.find((q) => q.id === id && q.lit && q.orbit === undefined);
+export function travel(s, id) {
+  const l = s.level; if (!l.open || s.phase !== 'playing' || !lit(l, id) || s.players.some((p) => p.orb || p.zip)) return false;
+  const st = l.stations.find((q) => q.lens === id), at = st || { tide: [1.2, 8], lumen: [-1.2, 8], y: 0 };
+  for (const p of s.players) { const [x, z] = p.role === 'patch' ? at.tide : at.lumen; flyToPartner(s, p, { to: { x, y: at.y, z }, dur: clamp(Math.hypot(x - p.x, z - p.z) / 60, 0.8, 2.6), hi: 14 }); }
+  return true;
+}
+// After the lighthouse is lit the isle stays open.
+export function keepExploring(s) { if (s.level.open && s.phase === 'victory') { s.phase = 'playing'; s.level.roam = true; } }
+const STEEP = 1.15;
+function landMove(l, p, dt) {
+  const h = l.land(p.x, p.z); if (h < SEA_Y + 0.22) { p.onLand = false; return; } // deep enough to swim
+  const stick = p.onLand && p.vy <= 0 && p.y - h < 0.6; p.onLand = false; if (p.grounded && p.y >= h - 0.05) return;
+  if (p.y > h && !stick) return;
+  const [gx, gz] = slopeAt(p.x, p.z), g = Math.hypot(gx, gz);
+  if (g > STEEP && h > SEA_Y) { // too steep: no climbing, slide back down
+    const up = (p.vx * gx + p.vz * gz) / g; if (up > 0) { p.vx -= (gx / g) * up; p.vz -= (gz / g) * up; p.x -= (gx / g) * up * dt; p.z -= (gz / g) * up * dt; }
+    p.x -= (gx / g) * 5 * dt; p.z -= (gz / g) * 5 * dt; p.y = Math.max(l.land(p.x, p.z), p.y - 8 * dt); p.vy = Math.min(p.vy, 0); p.dashTimer = 0; p.canDoubleJump = true; p.slide = 0.1; return;
+  }
+  p.y = h; if (p.vy <= 0) { p.vy = 0; p.grounded = true; p.canDoubleJump = true; p.onLand = true; p.groundBox = null; }
+}
 
 // After normal movement: raft rails, swimming, falling in, map edge.
 export function openMove(s, p, inp, dt) {
@@ -158,22 +206,23 @@ export function openMove(s, p, inp, dt) {
   const b = l.bounds, raft = plat(l, 'raft'); p.x = clamp(p.x, b.x0, b.x1); p.z = clamp(p.z, b.z0, b.z1);
   p.onRaft = p.grounded && Math.abs(p.y - RAFT_TOP) < 0.12 && Math.abs(p.x - raft.x) < raft.w / 2 + 0.3 && Math.abs(p.z - raft.z) < raft.d / 2 + 0.3;
   if (p.onRaft) { p.x = clamp(p.x, raft.x - 1.35, raft.x + 1.35); p.z = clamp(p.z, raft.z - 1.35, raft.z + 1.35); } // a low rail: jump to get off
-  p.swim = p.role === 'patch' && p.y <= SEA_Y + 0.35 && p.vy <= 0.5;
+  p.slide = Math.max(0, (p.slide || 0) - dt); landMove(l, p, dt);
+  if (p.kite || p.tow) for (const t of l.thermals) if (Math.hypot(p.x - t.x, p.z - t.z) < t.r && p.y < t.y1) p.vy = Math.max(p.vy, 6.5);
+  p.swim = !p.grounded && p.y <= SEA_Y + 0.35 && p.vy <= 0.5;
   if (p.swim) { p.y += (SEA_Y + 0.25 - p.y) * Math.min(1, dt * 9); p.vy = 0; p.coyote = 0.12; p.canDoubleJump = true; }
-  else if (p.role === 'stitch' && p.y < SEA_Y - 0.4) { p.stats.falls++; const c = p.safe || l.checkpoint; Object.assign(p, { x: c.x, y: c.y + 0.4, z: c.z, vx: 0, vy: 0, vz: 0, kite: false }); }
-  if (p.grounded && !p.onRaft) { const g = groundAt(l, p.x, p.z, p.y, 0.7); if (g && !['lift', 'leaf', 'rainbow', 'raft'].includes(g.p.kind) && Math.abs(g.top - p.y) < 0.1) p.safe = { x: p.x, y: p.y, z: p.z }; }
 }
 
 const carry = (s, q, dx, dy, dz, top) => { for (const p of s.players) if (p.grounded && Math.abs(p.y - top) < 0.15 && Math.abs(p.x - q.x) < q.w / 2 + 0.3 && Math.abs(p.z - q.z) < q.d / 2 + 0.3) { p.x += dx; p.y += dy; p.z += dz; } };
 function stepRaft(s, dt) {
   const l = s.level, r = l.raft, q = plat(l, 'raft'), R = 1.62, k = Math.exp(-0.55 * dt), sp = Math.hypot(r.vx, r.vz); if (sp > 7.5) { r.vx *= 7.5 / sp; r.vz *= 7.5 / sp; } r.vx *= k; r.vz *= k;
   // left alone, it drifts over to whoever is standing at the water's edge
-  if (!s.players.some((p) => p.onRaft)) { const n = s.players.filter((p) => p.grounded && p.y < 0.7).map((p) => ({ p, d: Math.hypot(p.x - q.x, p.z - q.z) })).sort((a, b) => a.d - b.d)[0]; if (n && n.d < 13 && n.d > 1.5) { r.vx += ((n.p.x - q.x) / n.d) * 3 * dt; r.vz += ((n.p.z - q.z) / n.d) * 3 * dt; } }
+  if (!s.players.some((p) => p.onRaft)) { const n = s.players.filter((p) => p.grounded && p.y < 0.7 && !p.onLand).map((p) => ({ p, d: Math.hypot(p.x - q.x, p.z - q.z) })).sort((a, b) => a.d - b.d)[0]; if (n && n.d < 13 && n.d > 1.5) { r.vx += ((n.p.x - q.x) / n.d) * 3 * dt; r.vz += ((n.p.z - q.z) / n.d) * 3 * dt; } }
   let nx = q.x + r.vx * dt, nz = q.z + r.vz * dt;
   for (const w of l.platforms) { // shores push it off softly
     if (w.h < 1 || w.kind === 'step') continue; const ox = w.w / 2 + R - Math.abs(nx - w.x), oz = w.d / 2 + R - Math.abs(nz - w.z); if (ox <= 0 || oz <= 0) continue;
     if (ox < oz) { nx += Math.sign(nx - w.x || 1) * ox; r.vx *= -0.2; } else { nz += Math.sign(nz - w.z || 1) * oz; r.vz *= -0.2; }
   }
+  if ([[-R, -R], [R, -R], [-R, R], [R, R]].some(([a, b]) => l.land(nx + a, nz + b) > -2)) { const [gx, gz] = slopeAt(nx, nz), g = Math.hypot(gx, gz) || 1; nx = q.x - (gx / g) * 1.2 * dt; nz = q.z - (gz / g) * 1.2 * dt; r.vx *= -0.2; r.vz *= -0.2; }
   nx = clamp(nx, l.bounds.x0 + 3, l.bounds.x1 - 3); nz = clamp(nz, l.bounds.z0 + 3, l.bounds.z1 - 3);
   carry(s, q, nx - q.x, 0, nz - q.z, RAFT_TOP); q.x = nx; q.z = nz;
 }
@@ -204,8 +253,8 @@ export function stepCombos(s, dt) {
   for (const q of l.lenses) {
     if (asleep(q)) continue;
     if (q === lens && !q.lit) {
-      q.charge = Math.min(1, q.charge + dt / q.need);
-      if (q.charge >= 1) { q.lit = true; q.timer = q.hold; L.stats.combos++; T.stats.combos++; s.fx.lens = (s.fx.lens || 0) + 1; }
+      q.charge = Math.min(1, q.charge + (dt / q.need) * (l.gifts.lance ? 2 : 1));
+      if (q.charge >= 1) { q.lit = true; q.timer = q.hold; L.stats.combos++; T.stats.combos++; s.fx.lens = (s.fx.lens || 0) + 1; if (q.gift) { l.gifts[q.gift] = true; s.fx.gift = (s.fx.gift || 0) + 1; } }
     } else if (q === lens) q.timer = q.hold;
     else if (!q.lit) q.charge = Math.max(0, q.charge - dt * 0.6);
     if (q.lit && q.hold && !l.goal.unlocked) { q.timer -= dt; if (q.timer <= 0) { q.lit = false; q.charge = 0; } }
@@ -219,11 +268,13 @@ export function stepCombos(s, dt) {
     if (q.heat >= 1) { q.ttl = 0; l.geysers.push({ x: q.x, y: q.y, z: q.z, ttl: 2.4 }); L.stats.combos++; T.stats.combos++; s.fx.spring++; }
   }
   l.pools = l.pools.filter((q) => q.ttl > 0);
+  for (const c of l.chests) if (!c.open) { c.k = s.players.every((p) => !p.orb && Math.hypot(p.x - c.x, p.z - c.z) < 2.6 && Math.abs(p.y - c.y) < 1.6) ? c.k + dt / 0.6 : 0; if (c.k >= 1) { c.open = true; s.fx.chest = (s.fx.chest || 0) + 1; L.stats.combos++; T.stats.combos++; } }
+  const high = l.gifts.geyser ? 14 : GEYSER_LIFT;
   for (const g of l.geysers) {
     g.ttl -= dt;
     for (const p of s.players) {
-      if (p.orb || p.zip || Math.hypot(p.x - g.x, p.z - g.z) > 1.7 || p.y > g.y + GEYSER_LIFT + 1 || p.y < g.y - 0.5) continue;
-      p.vy = clamp((g.y + GEYSER_LIFT - p.y) * 4, -2, 10.5); p.grounded = false; p.canDoubleJump = true;
+      if (p.orb || p.zip || Math.hypot(p.x - g.x, p.z - g.z) > 1.7 || p.y > g.y + high + 1 || p.y < g.y - 0.5) continue;
+      p.vy = clamp((g.y + high - p.y) * 4, -2, l.gifts.geyser ? 15 : 10.5); p.grounded = false; p.canDoubleJump = true;
     }
   }
   l.geysers = l.geysers.filter((g) => g.ttl > 0);
@@ -250,6 +301,7 @@ export function isleObjective(s) {
   for (const b of l.blooms) if (b.ttl <= 0 && d(b.x, b.z, b.y) < 4.5) return at(b.x, b.y + 2, b.z, 'lumen', 'TAP');
   for (const v of l.vents) if (d(v.x, v.z, v.y) < 3.6) return l.pools.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < 2.5) ? at(v.x, v.y + 1.4, v.z, 'lumen', 'BEAM') : at(v.x, v.y + 1.4, v.z, 'tide', 'WAVE');
   if (!brake.lit && (d(l.wheel.x, l.wheel.z, 0) < 6 || d(31, -6.5, 0) < 3.5)) return at(l.wheel.x, 4.2, l.wheel.z, 'tide', 'WAVE');
+  const ch = l.chests.find((c) => !c.open && d(c.x, c.z, c.y) < 8); if (ch) return at(ch.x, ch.y + 1.3, ch.z, 'both', 'GO');
   if (T.onRaft) return at(T.x, T.y + 2.4, T.z, 'tide', 'WAVE');
   return null;
 }
@@ -265,7 +317,9 @@ export function isleBot(s, p) {
   let gx = null, gz = null, aim = null, hold = false, tap = false, reach = 0.35;
   const go = (x, z, r = 0.35) => { gx = x; gz = z; reach = r; }, at = (x, z, r = 0.5) => D(x, z) < (p.powerHold > 0 ? r + 0.7 : r);
   const follow = () => { const dd = D(o.x, o.z); if (dd > 2.6) go(o.x, o.z, 2.2); };
-  p.away = Math.abs(o.y - p.y) > 1.2 || D(o.x, o.z) > 9 || (p.stuck || 0) > 0.9 || (o.onRaft && !p.onRaft) ? (p.away || 0) + 1 / 60 : 0;
+  if (!tide && o.callAir > 0 && !p.grounded) { out.power = true; out.x = o.steer.x; out.z = o.steer.z; return out; } // carrying Tide: they steer
+  if (tide && o.kite) { p.wing = (p.wing || 0) + 1 / 60; if (p.wing > 0.7 && !p.tow && D(o.x, o.z) < 40) { p.wing = 0; flyToPartner(s, p, { fast: true }); } return out; } p.wing = 0;
+  p.away = Math.abs(o.y - p.y) > 1.2 + D(o.x, o.z) * 0.7 || D(o.x, o.z) > 9 || (p.stuck || 0) > 0.9 || (o.onRaft && !p.onRaft) ? (p.away || 0) + 1 / 60 : 0;
   const g = l.geysers.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.8 && p.y > q.y - 0.5);
   if (g && !p.grounded) return out;
 
@@ -286,6 +340,7 @@ export function isleBot(s, p) {
     }
     break;
   }
+  const chest = !busy && l.chests.find((c) => !c.open && O(c.x, c.z, c.y) < 5); if (chest) { busy = true; const a = Math.atan2(chest.z - o.z, chest.x - o.x); go(chest.x + Math.cos(a) * 1.3, chest.z + Math.sin(a) * 1.3, 0.6); }
   if (!busy && tide) {
     const near = (q, r) => O(q.x, q.z, q.y) < r, v = l.vents.find((k) => near(k, 3.4)), raft = plat(l, 'raft');
     if (o.onRaft) { busy = true; if (p.onRaft) { const ix = o.steer?.x || 0, iz = o.steer?.z || 0; if (Math.hypot(ix, iz) > 0.3) { out.x = ix * 0.3; out.z = iz * 0.3; out.power = !p.prev.power && p.powerCd <= 0; } return out; } }
@@ -296,11 +351,11 @@ export function isleBot(s, p) {
     const pool = l.pools.find((q) => Math.abs(q.y - p.y) < 0.6 && D(q.x, q.z) < 9 && Math.hypot(o.x - q.x, o.z - q.z) < 1.5 && !(q.ttl > POOL_TIME - 0.4)), b = l.blooms.find((k) => k.ttl <= 0 && O(k.x, k.z, k.y) < 4), brake = l.lenses.find((q) => q.id === 'brake');
     if (pool) { busy = true; if (D(pool.x, pool.z) < 1.2) { hold = true; aim = { x: p.x + 1, z: p.z }; } else { hold = true; aim = pool; } }
     else if (!brake.lit && p.y > 7.4 && p.x > 25 && p.z > -18.4) { busy = true; p.away = 0; go(32, -10); if (D(32, -10) < 0.9) { hold = true; aim = brake; } }
-    else if (!brake.lit && O(l.wheel.x, l.wheel.z, 0) < 5 && o.grounded) { busy = true; p.away = 0; if (l.lift.y > 2.5 && p.y < 1) { flyToPartner(s, p, true); return out; } if (l.lift.y < 1 || p.y > 1) go(31, l.lift.y > 7.6 ? -9.6 : -6.5, 0.3); }
+    else if (!brake.lit && O(l.wheel.x, l.wheel.z, 0) < 5 && o.grounded) { busy = true; p.away = 0; if (l.lift.y > 2.5 && p.y < 1) { flyToPartner(s, p, { lift: true }); return out; } if (l.lift.y < 1 || p.y > 1) go(31, l.lift.y > 7.6 ? -9.6 : -6.5, 0.3); }
     else if (b) { busy = true; if (D(b.x, b.z) < 3.4) tap = true; else go(b.x, b.z, 3); }
   }
   if (!busy) follow();
-  if (p.away > (o.kite || o.orb || o.zip ? 9 : 0.7) && (o.grounded || o.swim) && (!o.swim || tide)) { p.away = 0; p.stuck = 0; flyToPartner(s, p); return out; }
+  if (p.away > (o.kite || o.orb || o.zip ? 9 : 0.7) && (o.grounded || o.swim)) { p.away = 0; p.stuck = 0; flyToPartner(s, p); return out; }
 
   if (hold && aim) { const a = Math.atan2(aim.z - p.z, aim.x - p.x); out.x = Math.cos(a) * 0.2; out.z = Math.sin(a) * 0.2; out.power = true; return out; }
   if (gx !== null && D(gx, gz) > reach) { const d = D(gx, gz), k = Math.min(1, d / 1.1) / d; out.x = (gx - p.x) * k; out.z = (gz - p.z) * k; p.stuck = Math.hypot(p.vx, p.vz) < 0.8 ? (p.stuck || 0) + 1 / 60 : 0; } else p.stuck = 0;
@@ -320,7 +375,7 @@ export function combosOut(s) {
     geysers: l.geysers.map((g) => ({ x: r2(g.x), y: r2(g.y), z: r2(g.z), ttl: r2(g.ttl) })),
     lance: l.lance.map((g) => ({ x0: r2(g.x0), y0: r2(g.y0), z0: r2(g.z0), x1: r2(g.x1), y1: r2(g.y1), z1: r2(g.z1), rainbow: g.rainbow })),
     mirrors: l.mirrors.map((m) => m.step), raft: [r2(raft.x), r2(raft.z)], wheel: r2(l.wheel.turn), lift: r2(l.lift.y), blooms: l.blooms.map((b) => r2(b.ttl)),
-    hub: r2(l.lampHub.angle), rainbow: plat(l, 'rainbow').active, open: !!l.openedAt, done: l.goal.unlocked,
+    hub: r2(l.lampHub.angle), rainbow: plat(l, 'rainbow').active, open: !!l.openedAt, done: l.goal.unlocked && !l.roam, roam: !!l.roam, gifts: Object.keys(l.gifts), chests: l.chests.map((c) => (c.open ? 1 : 0)),
     stance: s.players.map((p) => (p.orb ? 'orb' : p.zip ? 'zip' : p.lance ? 'lance' : p.prism ? 'prism' : p.swim ? 'swim' : p.kite ? 'glide' : p.tow ? 'tow' : p.onRaft ? 'raft' : '')),
   };
 }
