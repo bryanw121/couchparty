@@ -7,7 +7,7 @@ import {installControls} from './volley-controls.js';
 import {createAthlete,animateAthlete,loadAthleteTemplates} from './volley-skinned-athlete.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {loadProAthletes,createProAthlete,animateProAthlete} from './volley-pro-athlete.js';
-import {loadProVenue,createProVenue} from './volley-pro-venue.js';
+import {loadProVenue,createProVenue,PLATE,PLATE_LIMIT,plateAngles,plateDirection} from './volley-pro-venue.js';
 import {createVolleyEffects} from './volley-effects.js';
 import {sampleShowcase} from './volley-showcase.js';
 
@@ -193,14 +193,31 @@ function accept(g){latest=g;lastPacket=performance.now();}
 if(embedded){
   window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.t==='volley:state')accept(e.data.g);});
 }
-const proCamera=new THREE.Vector3(),proAim=new THREE.Vector3(0,1.15,0);
+// The TV camera: fixed tripod, the operator pans and zooms to keep the players and the ball framed.
+const proView={x:0,y:0,h:0},proPoint=new THREE.Vector3(),proAngle=new THREE.Vector2();
+function followPlay(dt,g){
+  let x0=9,x1=-9,y0=9,y1=-9;const add=(x,y,z)=>{plateAngles(proPoint.set(x,y,z),proAngle);x0=Math.min(x0,proAngle.x);x1=Math.max(x1,proAngle.x);y0=Math.min(y0,proAngle.y);y1=Math.max(y1,proAngle.y);};
+  const upright=camera.aspect<1.3;
+  {for(const p of g.players){add(p.x-.7,0,p.z+.5);add(p.x+.7,p.y+2.5,p.z);}add(g.ball.x,Math.min(g.ball.y+.4,7),g.ball.z);add(-3.2,0,4.6);add(3.2,2.8,-4.5);}
+  const pad=upright?1.02:1.1,limitX=PLATE_LIMIT.x*.985,limitY=PLATE_LIMIT.y*.985;
+  let h=Math.max((y1-y0)/2*1.2,(x1-x0)/2*pad/camera.aspect);
+  if(!upright)h=Math.min(Math.max(h,.165),limitY,limitX/camera.aspect);
+  let x=(x0+x1)/2,y=(y0+y1)/2+(upright?0:h*.02);
+  if(!upright){x=THREE.MathUtils.clamp(x,-limitX+h*camera.aspect,limitX-h*camera.aspect);y=THREE.MathUtils.clamp(y,-limitY+h,limitY-h);}
+  const snap=!proView.h||reduced&&upright,ease=r=>snap?1:1-Math.exp(-r*dt),slow=reduced?.5:1;
+  // Widen quickly, tighten slowly: nobody leaves the frame and the picture never hunts.
+  proView.x+=(x-proView.x)*ease(1.7*slow);proView.y+=(y-proView.y)*ease(1.5*slow);proView.h+=(h-proView.h)*ease((h>proView.h?2.6:.55)*slow);
+  camera.position.copy(PLATE.cam);camera.lookAt(plateDirection(proView.x,proView.y,proPoint));
+  // Edges of a panned view reach a little further than the flat plate angles suggest.
+  const fov=2*Math.atan(proView.h/(1+proView.x*proView.x+proView.y*proView.y))*180/Math.PI;if(Math.abs(fov-camera.fov)>.001){camera.fov=fov;camera.updateProjectionMatrix();}
+}
 function resize(){
   const w=$('court').clientWidth,h=$('court').clientHeight;if(!w||!h)return;
   renderer.setSize(w,h,false);camera.aspect=w/h;
   // The whole court remains visible in the portrait phone test preview.
   const distance=camera.aspect<1.3?30/Math.max(.5,camera.aspect):24;
   camera.position.set(distance*.22,distance*.66,distance*.75);camera.lookAt(0,.3,0);camera.updateProjectionMatrix();
-  if(pro){camera.fov=camera.aspect<1.3?52:31;const far=camera.aspect<1.3?19/Math.max(.5,camera.aspect):22*Math.max(1,1.78/camera.aspect);proCamera.set(far*.11,far*.35+.2,far);camera.position.copy(proCamera);camera.updateProjectionMatrix();}
+  if(pro){proView.h=0;if(camera.aspect<1.6)venue?.wide();}
 }
 new ResizeObserver(resize).observe($('court'));resize();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -231,6 +248,7 @@ function draw(now){
   if(showcase){
     const p=state.players[0],fit=Math.max(1,.85/camera.aspect),close=pro?new THREE.Vector3(p.x+2.4*fit*Math.sign(p.x||1),p.y+1.9*fit,p.z+5.4*fit):new THREE.Vector3(p.x+3.3*fit,p.y+2.3*fit,p.z+3.6*fit); // stay on the player's side of the net
    
+    if(pro&&camera.fov!==40){camera.fov=40;camera.updateProjectionMatrix();}
     camera.position.lerp(close,reduced?1:1-Math.exp(-5.5*dt));camera.lookAt(p.x,p.y+1.1,p.z);
   }
   state.players.forEach((p,i)=>{
@@ -253,16 +271,16 @@ function draw(now){
     const holder=avatars.find(v=>v.ballHold);if(holder){served.copy(holder.ballHold);servedAt=now;}
     const w=holder?1:Math.max(0,1-(now-servedAt)/160);if(w>0)ball.position.lerp(served,w);
     const over=latest.phase==='point'||latest.phase==='finished',smash=/spike|block|save/i.test(latest.call)&&now-eventAt<900;
-    venue.update(dt,over?.95:smash?.4:.06,latest.call==='Net!'?(now-eventAt)/1000:9,heroShot);
-    // A slow broadcast drift toward the ball; the whole court always stays in frame.
-    if(!showcase){const k=reduced?0:1-Math.exp(-1.6*dt);proAim.x+=(THREE.MathUtils.clamp(state.ball.x*.11,-.9,.9)-proAim.x)*k;camera.position.set(proCamera.x+proAim.x*1.5,proCamera.y,proCamera.z);camera.lookAt(proAim.x,1.45,0);}
+    venue.update(dt,over?1:smash?.45:0,latest.call==='Net!'?(now-eventAt)/1000:9,heroShot||!!showcase);
+    avatars.forEach((v,i)=>v.legs.forEach((l,k)=>{const f=venue.feet[i*2+k];if(!v.root.visible){f.set(0,9,0,.2);return;}l.toe.getWorldPosition(proPoint);f.x=proPoint.x;f.z=proPoint.z;l.c.getWorldPosition(proPoint);f.x=(f.x+proPoint.x)/2;f.z=(f.z+proPoint.z)/2;f.y=proPoint.y-.09;f.w=.2;}));venue.feet[8].set(ball.position.x,ball.position.y-.18,ball.position.z,.2);
+    if(!showcase&&!heroShot)followPlay(dt,state);
     // Between points nothing is in play, so cut to the scorer like TV does.
     const hero=latest.phase==='point'&&latest.phaseTime<1.95&&latest.phaseTime>.4&&!reduced&&!showcase?avatars[latest.players.reduce((best,p,i)=>p.team===latest.serving&&(best<0||p.actionAt>latest.players[best].actionAt)?i:best,-1)]:null;
     if(hero){
       const r=hero.root.position,side=r.x<0?1:-1,k=1.95-latest.phaseTime;
       camera.position.set(r.x+side*(2.5-k*.2),r.y+1.25,r.z+3.1-k*.25);camera.lookAt(r.x,r.y+1.42,r.z);
     }
-    if(!!hero!==heroShot){heroShot=!!hero;camera.fov=heroShot?30:camera.aspect<1.3?52:31;camera.updateProjectionMatrix();}
+    if(!!hero!==heroShot){heroShot=!!hero;if(heroShot){camera.fov=30;camera.updateProjectionMatrix();}else followPlay(0,state);}
     if(heroShot)for(const v of avatars)v.name.visible=false;
   }if(!reduced){ball.rotation.x+=dt*state.ball.vz*1.4;ball.rotation.z-=dt*state.ball.vx*1.4;}
   if(!reduced){for(const {leaf,phase}of foliage)leaf.rotation.z=Math.sin(now*.0012+phase)*.055;waves.forEach((w,i)=>w.position.z=-15-i*3+Math.sin(now*.00065+i)*.35);}
