@@ -3,6 +3,7 @@
 # 2. Pins web-dist/KART_REF to that commit, rebuilds the pages and commits them.
 # 3. Runs the core tests, deploys with PAGES_REF set to the pinned commit, then smoke-tests live.
 # Needs the repository secret NEON_API_KEY; without it the run stops with a notice.
+# The optional secret YOUTUBE_API_KEY turns on karaoke song search.
 # Commits pushed here use GITHUB_TOKEN, so they don't start another run.
 name: Deploy
 on:
@@ -80,9 +81,10 @@ jobs:
         if: steps.key.outputs.ok == 'true'
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           npx -y neonctl@9 functions deploy couchparty --project-id "$NEON_PROJECT_ID" --branch "$NEON_BRANCH" \
-            --src dist/index.mjs --no-bundle --env "PAGES_REF=$PAGES_REF"
+            --src dist/index.mjs --no-bundle --env "PAGES_REF=$PAGES_REF" ${YOUTUBE_API_KEY:+--env "YOUTUBE_API_KEY=$YOUTUBE_API_KEY"}
       - name: Check live
         if: steps.key.outputs.ok == 'true'
         run: |
