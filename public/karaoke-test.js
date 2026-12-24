@@ -62,6 +62,8 @@
   var COLOR_NAMES = { '#FFC83D': 'Yellow', '#5EE6C8': 'Teal', '#8FB4FF': 'Blue', '#FF9F6B': 'Orange', '#FF7AB6': 'Pink', '#B79CFF': 'Purple', '#9BE36B': 'Green', '#F4F5FA': 'White' };
   function el(tag, className, text) { var e = document.createElement(tag); if (className) e.className = className; if (text) e.textContent = text; return e; }
   function who(song) { return COLOR_NAMES[song.color] || 'Singer'; }
+  var ICONS = { Pause: 'M6 5h4v14H6zM14 5h4v14h-4z', Play: 'M7 4.5v15l12.5-7.5z' };
+  function playKey(button, paused) { var name = paused ? 'Play' : 'Pause'; button.setAttribute('aria-label', name); button.querySelector('path').setAttribute('d', ICONS[name]); }
   function dot(song) { var d = el('i', 'dot'); d.style.background = song.color; return d; }
   function stayAwake() {
     if (!navigator.wakeLock || document.hidden) return;
@@ -147,7 +149,7 @@
     function strip() {
       var list = $('upList'); list.textContent = ''; $('upLabel').hidden = !queue.next.length; $('upLabel').textContent = card ? 'THEN' : 'NEXT';
       queue.next.slice(0, 4).forEach(function (s) { var item = el('span'); item.appendChild(dot(s)); item.appendChild(document.createTextNode(s.title)); list.appendChild(item); });
-      $('tvPause').hidden = !queue.now || !!card; $('tvPause').textContent = queue.paused ? '▶ Play' : '⏸ Pause';
+      $('tvKeys').hidden = !queue.now; playKey($('tvPause'), queue.paused);
     }
     function start() {
       card = null; if (!queue.now) return; strip();
@@ -170,12 +172,28 @@
     }
     function finished(entry) { if (queue.now && (entry === undefined || entry === current)) net.send({ t: 'song:ended', turn: queue.turn }); }
     // Songs would bury the claps, so they stop while anyone measures.
-    var held = false, tuneReady = null, relayReady = null;
+    var HELD = -1, held = false, tuneReady = null, relayReady = null;
     function resume() { if (held && !Object.keys(clapping).length) { held = false; if (yt) yt.playVideo(); } }
-    function toggle() { if (!yt || !queue.now || card) return; held = false; if (playing) yt.pauseVideo(); else yt.playVideo(); }
+    // Back starts the song over, or goes to the one before when this one has barely begun.
+    function goBack() {
+      if (!queue.now) return;
+      if (queue.back && (card || !yt || yt.getCurrentTime() < 5)) net.send({ t: 'song:back', turn: queue.turn });
+      else if (yt && !card) { yt.seekTo(0, true); yt.playVideo(); }
+    }
+    function skip() { if (queue.now) net.send({ t: 'song:skip', turn: queue.turn }); }
+    $('tvBack').onclick = goBack; $('tvSkip').onclick = skip;
+    function toggle() {
+      if (queue.now && card) { // between songs, pausing holds the countdown
+        if (card === HELD) { net.send({ t: 'song:playing', on: true }); start(); } else { clearTimeout(card); card = HELD; net.send({ t: 'song:playing', on: false }); }
+        return;
+      }
+      if (!yt || !queue.now) return;
+      held = false; if (playing) yt.pauseVideo(); else yt.playVideo();
+    }
     $('tvPause').onclick = toggle;
     document.addEventListener('keydown', function (e) { // space bar or a TV remote's play/pause key
-      if (e.key === 'MediaPlayPause' || (e.key === ' ' && !/INPUT|BUTTON/.test(e.target.tagName))) { e.preventDefault(); toggle(); }
+      if (e.key === 'MediaTrackNext') { e.preventDefault(); skip(); } else if (e.key === 'MediaTrackPrevious') { e.preventDefault(); goBack(); }
+      else if (e.key === 'MediaPlayPause' || (e.key === ' ' && !/INPUT|BUTTON/.test(e.target.tagName))) { e.preventDefault(); toggle(); }
     });
     function command(p, m) {
       var peer = peers[p];
@@ -288,6 +306,7 @@
           net.send({ t: 'song:hello', queue: queue });
         } else if (m.t === 'songs') { show(m);
         } else if (m.t === 'song:toggle') { toggle();
+        } else if (m.t === 'song:back') { goBack();
         } else if (m.t === 'mic:audio') { relaySound(m);
         } else if (m.t === 'mic:signal') {
           if (m.kind === 'offer') offer(m.p, m);
@@ -474,7 +493,7 @@
       if (singer) line.appendChild(dot(song)); line.appendChild(document.createTextNode(small));
       name.appendChild(el('b', '', song.title)); name.appendChild(line); r.appendChild(pic); r.appendChild(name); return r;
     }
-    function views() { var searching = !!asked; $('results').hidden = !searching; $('queue').hidden = searching || !queue.now; $('more').hidden = searching; $('clear').hidden = !asked && !$('songText').value; }
+    function views() { var searching = !!asked; $('results').hidden = !searching; $('queue').hidden = searching || !queue.next.length; $('more').hidden = searching; $('clear').hidden = !asked && !$('songText').value; }
     function say2(text) { clearTimeout(slow); var r = $('results'); r.textContent = ''; r.appendChild(el('p', 'source', text)); views(); }
     function search(text) {
       asked = text; $('results').textContent = ''; $('results').appendChild(el('div', 'spin')); views(); clearTimeout(slow);
@@ -502,14 +521,8 @@
       var n = m.place + 1, end = n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
       toast((m.place ? 'Added. You\'re ' + n + end + '.' : 'Added. You\'re up!') + (stream ? '' : ' Turn on your mic.'));
     }
-    function showQueue(q) {
-      queue = q; var list = $('queue'); list.textContent = ''; views(); if (!q.now) return;
-      function mine(s) { return s.p === pid ? 'You' : who(s); }
-      function button(text, act) { var b = el('button', 'plain', text); b.type = 'button'; b.onclick = act; return b; }
-      list.appendChild(el('h2', '', 'Now')); list.appendChild(row('div', q.now, mine(q.now), true));
-      var keys = el('div', 'row');
-      keys.appendChild(button(q.paused ? '▶ Play' : '⏸ Pause', function () { net.send({ t: 'song:toggle' }); }));
-      keys.appendChild(button('⏭ Skip', function () { net.send({ t: 'song:skip', turn: q.turn }); })); list.appendChild(keys);
+    function mine(s) { return s.p === pid ? 'You' : who(s); }
+    function listNext(list, q) {
       if (q.next.length) list.appendChild(el('h2', '', 'Next'));
       q.next.forEach(function (s) {
         var r = row('div', s, mine(s), true);
@@ -517,6 +530,22 @@
         list.appendChild(r);
       });
     }
+    // The bar with the song and its buttons stays on every screen; tapping the song opens the whole queue.
+    function sheet(open) { $('sheet').hidden = $('dim').hidden = !open; $('barSong').setAttribute('aria-expanded', String(open)); }
+    function showQueue(q) {
+      queue = q; views(); $('queue').textContent = ''; listNext($('queue'), q);
+      var shown = !!q.now || !!q.back, list = $('sheetList'); $('bar').hidden = !shown; document.body.classList.toggle('with-bar', shown);
+      if (!q.now) sheet(false);
+      list.textContent = ''; if (q.now) { list.appendChild(el('h2', '', 'Now')); list.appendChild(row('div', q.now, mine(q.now), true)); listNext(list, q); }
+      $('barSong').querySelector('b').textContent = q.now ? q.now.title : 'No song playing';
+      $('barSong').querySelector('small').textContent = !q.now ? 'Search for one' : q.next.length ? 'Next: ' + q.next[0].title : 'Nothing next';
+      $('barSong').disabled = $('phPause').disabled = $('phSkip').disabled = !q.now; playKey($('phPause'), q.paused);
+    }
+    $('barSong').onclick = function () { sheet($('sheet').hidden); }; $('dim').onclick = function () { sheet(false); };
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') sheet(false); });
+    $('phBack').onclick = function () { net.send({ t: 'song:back', turn: queue.turn }); };
+    $('phPause').onclick = function () { net.send({ t: 'song:toggle' }); };
+    $('phSkip').onclick = function () { net.send({ t: 'song:skip', turn: queue.turn }); };
     function clear() { clearTimeout(slow); asked = ''; $('songText').value = ''; views(); }
     $('clear').onclick = clear; $('songText').oninput = function () { if (!this.value) clear(); else views(); };
     $('search').onsubmit = function (e) {
