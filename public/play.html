@@ -842,7 +842,7 @@ function renderLobby() {
   if (YOU.isHost) {
     CPMenuPreviews.render($('gameOpts'),S.games.map((g) => { const gi = KA.info(g.id); return `<button class="gameopt" data-g="${g.id}" data-preview-game="${g.id}"><span class="pic">${KA.game(g.id)}</span><span data-g="${g.id}"><b data-g="${g.id}">${g.name}</b><span class="muted" data-g="${g.id}">${gi.tag || g.blurb} · ${gi.players || `${g.min}–${g.max} players`}</span></span></button>`; }).join(''),S.selected,!setup);
     const st = S.settings && S.settings[game.id];
-    $('tableOpts').hidden = !setup;
+    $('tableOpts').hidden = !setup || !Object.keys(game.options || {}).length;
     const n = S.players.filter((p) => p.connected).length;
     const bots=game.id==='poker'?Math.min(st?.bots||0,Math.max(0,12-n)):0;
     $('tableOpts').innerHTML = setup && game.options && st ? Object.entries(game.options).map(([k, vals]) =>
@@ -869,6 +869,10 @@ function renderFinal() {
     const mint=r.find(p=>p.team===0)?.score||0,coral=r.find(p=>p.team===1)?.score||0;
     $('finalTitle').textContent=mint===coral||r[0]?.match?.complete===false?'Match ended':`${mint>coral?'Mint':'Coral'} wins!`;
     $('finalSub').textContent=`Mint ${mint} : ${coral} Coral${me?' · Your team: '+(me.team===0?'Mint':'Coral'):''}`;
+  } else if (S.selected==='coop' && r[0]?.stats?.lights !== undefined) {
+    const t = r[0].stats;
+    $('finalTitle').textContent = t.won ? 'You lit the lighthouse!' : 'Lantern Isle';
+    $('finalSub').textContent = `💡 ${t.lights}/9 · ⭐ ${t.stars} · 🎁 ${t.chests}/12`;
   } else if (me && me.money) {
     $('finalTitle').textContent = me.score > 0 ? `You're up ${signed(me.score)}` : me.score < 0 ? `You're down ${money(-me.score)}` : 'You broke even';
     $('finalSub').textContent = `Bought in ${money(me.bought)} · cashed out ${money(me.final)} · play money`;

@@ -34,9 +34,10 @@ export function assetType(path) {
   if(path==='public/volley-pro/crowd.webm')return 'video/webm';
   if(path==='public/volley-pro/sky.hdr')return 'application/octet-stream';
   if(/^public\/volley-pro\/[a-z-]+\.webp$/.test(path))return 'image/webp';
+  if(/^public\/isle-assets\/[a-z0-9_]+\.(?:webp|jpg|glb|hdr)$/.test(path))return {webp:'image/webp',jpg:'image/jpeg',glb:'model/gltf-binary',hdr:'application/octet-stream'}[path.split('.').pop()];
   if(/^public\/coop-assets\/[a-z0-9-]+\.glb$/.test(path))return 'model/gltf-binary';
   if(/^public\/coop-audio\/[a-z0-9_]+\.mp3$/.test(path))return 'audio/mpeg';
-  return ['web-dist/kart.js','web-dist/kart-menu-art.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/coop-view.js','web-dist/coop-controller.js','web-dist/poker-celebrations.js'].includes(path)
+  return ['web-dist/kart.js','web-dist/kart-menu-art.js','web-dist/kart-art-review.js','web-dist/kart-solo.js','web-dist/volley-view.js','web-dist/volley-controller.js','web-dist/coop-view.js','web-dist/coop-controller.js','web-dist/isle-view.js','web-dist/poker-celebrations.js'].includes(path)
     ? 'text/javascript; charset=utf-8'
     : ['audio/kart-instrumental-preview.wav','audio/kart-countdown-preview.wav','audio/kart-driver-voices-preview.wav'].includes(path) ? 'audio/wav'
     : /^audio\/(?:volley-(?:match|victory)|kart-(?:meadow|sunset|frosty|neon|menu|victory)|lobby|main-menu|airport-lounge|card(?:Fan1|Place[12]|Shove1|Shuffle|Slide[123]))\.mp3$/.test(path)

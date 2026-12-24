@@ -6,6 +6,7 @@ for (const suite of [
   'test/coop.mjs',
   'test/coop-fixes.mjs',
   'test/coop-puzzles.mjs',
+  'test/isle.mjs',
   'test/party-flow.mjs',
   'test/phone-test.mjs',
 ]) {

@@ -14,7 +14,7 @@ if (db) useSongs(createSongs({ key: process.env.YOUTUBE_API_KEY || '', sql: db, 
 const relay = db ? createRelay({ sql: db, game, log: console.error }) : null;
 const attach = relay ? relay.attach : game.handleSocket;
 const tvApi = relay ? relay.tvApi : memTvApi;
-import { getPages,getArtReview,getSolo,getPhoneTest,getVolley,getCoop,getKaraokeTest } from './pages.js';
+import { getPages,getArtReview,getSolo,getPhoneTest,getVolley,getCoop,getKaraokeTest,getIsle } from './pages.js';
 
 // Start loading the TV and phone pages as soon as a new server copy boots, not on its first visitor.
 getPages().catch(()=>{});
@@ -37,6 +37,7 @@ const handler = {
     if(url.pathname.startsWith('/game-assets/'))return gameAsset(url,request);
     if(['/volley','/volley-solo'].includes(url.pathname.replace(/\/+$/,'')))return new Response(await getVolley(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(['/coop','/coop-solo'].includes(url.pathname.replace(/\/+$/,'')))return new Response(await getCoop(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
+    if(url.pathname.replace(/\/+$/,'')==='/isle')return new Response(await getIsle(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-solo')return new Response(await getSolo(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if(url.pathname.replace(/\/+$/,'')==='/kart-art')return new Response(await getArtReview(),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}});
     if (url.pathname === '/ws') {

@@ -478,19 +478,19 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
   var coopFrame=null;
   function renderCoopSetup(s){
     show('coopSetup');
-    var ch=(s.settings&&s.settings.coop&&s.settings.coop.chapter)||1;
+    var ch=s.settings&&s.settings.coop&&s.settings.coop.chapter;
     var names={1:'1 · Pier',2:'2 · Spiral',3:'3 · Boss',4:'🌊 Surf'};
-    $('coopRules').innerHTML='<div><small>CHAPTER</small><b>'+(names[ch]||ch)+'</b></div>';
+    $('coopRules').innerHTML=names[ch]?'<div><small>CHAPTER</small><b>'+names[ch]+'</b></div>':'';
     $('coopReady').textContent=s.players.filter(function(p){return p.connected;}).length+' joined';
   }
   function renderCoop(g){
     show('coop');
-    if(!coopFrame){coopFrame=document.createElement('iframe');watchFrameMouse(coopFrame);coopFrame.title='Lumen and Tide 3D adventure';coopFrame.src='/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
+    if(!coopFrame){coopFrame=document.createElement('iframe');watchFrameMouse(coopFrame);coopFrame.title='Lumen and Tide 3D adventure';coopFrame.src=g.world==='isle'?'/isle?role=tv':'/coop?role=tv&mode=tv';coopFrame.allow='autoplay';coopFrame.style.cssText='width:100%;height:100%;border:0';$('coop').appendChild(coopFrame);}
     coopFrame.contentWindow.postMessage({t:'coop:state',g:Object.assign({},g,{paused:!!S.paused})},location.origin);
   }
   function stopCoop(){if(coopFrame){coopFrame.remove();coopFrame=null;}}
   function coopSound(){try{if(coopFrame&&coopFrame.contentWindow.CPCoopSound)coopFrame.contentWindow.CPCoopSound();}catch(e){}}
-  window.addEventListener('message',function(e){if(e.origin===location.origin&&coopFrame&&e.source===coopFrame.contentWindow&&e.data&&e.data.t==='coop:ready'&&S&&S.g&&S.g.kind==='coop'){renderCoop(S.g);if(AC&&AC.state==='running')coopSound();}});
+  window.addEventListener('message',function(e){if(e.origin===location.origin&&coopFrame&&e.source===coopFrame.contentWindow&&e.data&&e.data.t==='coop:ready'&&S&&S.g&&S.g.kind==='coop'){renderCoop(S.g);if(AC&&AC.state==='running')coopSound();gameMsg({t:'tv:game',a:'coop:ready'});}});
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data?.t==='volley:audio')music(e.data.enabled===true);});
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);if(AC&&AC.state==='running')volleySound();gameMsg({t:'tv:game',a:'volley:ready'});}});
@@ -758,11 +758,16 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
       return;
     }
     $('winner').textContent = r.length ? r[0].name + ' wins!' : 'Game over';
-    for (i = 0; i < r.length && i < 8; i++) {
+    var isle = s.selected==='coop' && r[0] && r[0].stats && r[0].stats.lights!==undefined ? r[0].stats : null;
+    if (isle) { // a team result: nobody beats their partner
+      $('winner').textContent = isle.won ? 'You lit the lighthouse!' : 'Lantern Isle';
+      html = [['💡', isle.lights + ' / 9'], ['⭐', isle.stars], ['🎁', isle.chests + ' / 12']].map(function (x) { return '<div class="card lb"><span class="rank">' + x[0] + '</span><span class="pts">' + x[1] + '</span></div>'; }).join('');
+    }
+    else for (i = 0; i < r.length && i < 8; i++) {
       html += '<div class="card lb"><span class="rank">' + (i + 1) + '</span>' + avatar(r[i]) + '<span class="name">' + esc(r[i].name) + '</span><span class="pts">' + fmt(r[i].score) + ' <span class="muted" style="font-size:1rem">' + r[i].unit + '</span></span></div>';
     }
     $('board').innerHTML = html;
-    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : s.selected==='coop' ? 'Lumen & Tide · Clockwork Lighthouse' : "Hexas Toldem";
+    $('finalGame').textContent = s.selected==='volley' ? 'Bolleyvall · Team points' : s.selected==='coop' ? 'Lumen & Tide' : "Hexas Toldem";
   }
 
   /* ---------- Poker ---------- */
