@@ -14,20 +14,27 @@
   var Socket = window.WebSocket;
 
   function connect(hello, onMessage, onState) {
-    var ws, wait = 500, stopped = false;
+    var ws, wait = 500, stopped = false, far = false;
     function open() {
       ws = new Socket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
       ws.onopen = function () { wait = 500; ws.send(JSON.stringify(hello())); };
       ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (m.t === 'net:route') far = m.path !== 'direct'; // on another server copy, so messages go through the database: too slow for a voice
         if (m.t === 'error') stopped = m.msg.indexOf('Room') === 0;
         onMessage(m);
       };
       ws.onclose = function () { onState(false); if (!stopped) { setTimeout(open, wait); wait = Math.min(wait * 2, 8000); } };
     }
     open();
-    return { send: function (m) { if (ws.readyState === 1) ws.send(JSON.stringify(m)); } };
+    return { send: function (m) { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, room: function () { return ws.bufferedAmount < 6000; }, far: function () { return far; } };
   }
+  // Phone and TV talk directly when they can. The public address is a second try for computers that block their own network.
+  function direct() { return new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] }); }
+  var DIRECT_MS = 5000; // then the voice goes through the room server instead
+  function addWorklet(audio, id) { return Promise.resolve().then(function () { return audio.audioWorklet.addModule(URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }))); }); }
+  function pack(buffer) { var b = new Uint8Array(buffer), t = ''; for (var i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return btoa(t); }
+  function unpack(text) { var t = atob(text), b = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b.buffer; }
   // Candidates can arrive before the description they belong to.
   function applyRemote(peer, m) {
     if (m.kind === 'ice') {
@@ -68,11 +75,11 @@
     var queue = { now: null, next: [], turn: 0, paused: false }, current = null, loaded = null, making = false, waiting = false, card = null;
     $('tvDelay').hidden = !measure;
     function status(text) { $('tvStatus').textContent = text; }
-    function singers() { return Object.keys(peers).filter(function (p) { return peers[p].element; }).length; }
+    function singers() { return Object.keys(peers).filter(function (p) { return peers[p].element || peers[p].relay; }).length; }
     function refresh() { var n = singers(); status(!code ? 'Connecting…' : n ? n + (n === 1 ? ' mic' : ' mics') + ' on' : queue.now ? '' : 'Waiting for a phone'); }
     function drop(p) {
       var peer = peers[p]; if (!peer) return;
-      delete peers[p]; delete clapping[p]; peer.pc.onconnectionstatechange = null; peer.pc.close();
+      delete peers[p]; delete clapping[p]; if (peer.pc) { peer.pc.onconnectionstatechange = null; peer.pc.close(); }
       if (peer.element) { peer.element.srcObject = null; } if (peer.mix) { peer.mix.source.disconnect(); peer.mix.out.disconnect(); }
       resume(); refresh();
     }
@@ -86,7 +93,7 @@
     function mixer(peer) {
       if (peer.mix) return peer.mix;
       function gain(value) { var g = audio.createGain(); g.gain.value = value; return g; }
-      var mix = peer.mix = { source: audio.createMediaStreamSource(peer.element.srcObject), voice: gain(1), dry: gain(0), echo: gain(0), reverb: gain(0), out: gain(1) };
+      var mix = peer.mix = { source: peer.relay || audio.createMediaStreamSource(peer.element.srcObject), voice: gain(1), dry: gain(0), echo: gain(0), reverb: gain(0), out: gain(1) };
       var delay = audio.createDelay(1), repeat = gain(0.35), soften = audio.createBiquadFilter(), hall = audio.createConvolver();
       delay.delayTime.value = 0.28; soften.type = 'lowpass'; soften.frequency.value = 4000; hall.buffer = reverbSound();
       mix.source.connect(mix.voice); mix.voice.connect(mix.dry); mix.dry.connect(mix.out);
@@ -96,16 +103,16 @@
     }
     function tuner(peer) { // loads once per screen, on the first use of auto-tune
       var mix = mixer(peer); if (mix.tune || mix.loading) return; mix.loading = true;
-      if (!tuneReady) { tuneReady = Promise.resolve().then(function () { return audio.audioWorklet.addModule(URL.createObjectURL(new Blob([$('tuneCode').textContent], { type: 'text/javascript' }))); }); }
+      if (!tuneReady) { tuneReady = addWorklet(audio, 'tuneCode'); }
       tuneReady.then(function () {
         mix.tune = new AudioWorkletNode(audio, 'cp-tune', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] }); mix.loading = false; mixVoice(peer);
       }).catch(function () { mix.loading = false; tuneReady = null; peer.fx.tune = false; mixVoice(peer); say(peer, { a: 'note', text: 'This TV can\'t do auto-tune.' }); });
     }
     function mixVoice(peer) {
-      if (!peer.element) return;
-      var level = peer.voice / 100, fx = peer.fx, through = level > 1 || fx.tune;
+      if (!peer.element && !peer.relay) return;
+      var level = peer.voice / 100, fx = peer.fx, through = level > 1 || fx.tune || !!peer.relay;
       if (through || fx.echo || fx.reverb) mixer(peer);
-      if (fx.tune && !peer.mix.tune) { tuner(peer); through = level > 1; }
+      if (fx.tune && !peer.mix.tune) { tuner(peer); through = level > 1 || !!peer.relay; }
       var mix = peer.mix, tuned = !!(mix && fx.tune && mix.tune);
       if (mix) {
         if (tuned !== !!mix.tuned) {
@@ -114,7 +121,7 @@
         }
         mix.out.gain.value = level; mix.dry.gain.value = through ? 1 : 0; mix.echo.gain.value = fx.echo ? 0.45 : 0; mix.reverb.gain.value = fx.reverb ? 0.5 : 0;
       }
-      peer.element.muted = !!through; peer.element.volume = through ? 0 : Math.min(1, level);
+      if (peer.element) { peer.element.muted = !!through; peer.element.volume = through ? 0 : Math.min(1, level); }
     }
     function loadYouTube() {
       if (!ytReady) ytReady = new Promise(function (resolve, reject) {
@@ -164,7 +171,7 @@
     }
     function finished(entry) { if (queue.now && (entry === undefined || entry === current)) net.send({ t: 'song:ended', turn: queue.turn }); }
     // Songs would bury the claps, so they stop while anyone measures.
-    var held = false, tuneReady = null;
+    var held = false, tuneReady = null, relayReady = null;
     function resume() { if (held && !Object.keys(clapping).length) { held = false; if (yt) yt.playVideo(); } }
     function toggle() { if (!yt || !queue.now || card) return; held = false; if (playing) yt.pauseVideo(); else yt.playVideo(); }
     $('tvPause').onclick = toggle;
@@ -181,7 +188,8 @@
     }
     function offer(p, m) {
       drop(p); if (Object.keys(peers).length >= MAX_MICS) { net.send({ t: 'mic:signal', p: p, session: m.session, kind: 'answer', data: { full: MAX_MICS } }); return; }
-      var peer = peers[p] = { pc: new RTCPeerConnection({ iceServers: [] }), ice: [], session: m.session, voice: 100, fx: { echo: false, reverb: false, tune: false }, prior: null, slow: 0 };
+      if (m.data.relay) { relayed(p, m.session); return; }
+      var peer = peers[p] = { pc: direct(), ice: [], session: m.session, voice: 100, fx: { echo: false, reverb: false, tune: false }, prior: null, slow: 0 };
       function signal(kind, data) { if (peers[p] === peer) net.send({ t: 'mic:signal', p: p, session: peer.session, kind: kind, data: data }); }
       peer.pc.onicecandidate = function (e) { if (e.candidate) signal('ice', e.candidate.toJSON()); };
       peer.pc.onconnectionstatechange = function () { // a phone that vanished frees its place after a few seconds
@@ -202,6 +210,27 @@
       };
       applyRemote(peer, m).then(function () { return peer.pc.createAnswer(); }).then(function (a) { return peer.pc.setLocalDescription(lowDelay(a)); })
         .then(function () { signal('answer', { type: 'answer', sdp: peer.pc.localDescription.sdp }); }).catch(function () { if (peers[p] === peer) drop(p); });
+    }
+    // The backup route. The phone's settings come the same way as on the direct one, just through the server.
+    function relayed(p, session) {
+      var peer = peers[p] = { session: session, voice: 100, fx: { echo: false, reverb: false, tune: false } };
+      function signal(kind, data) { if (peers[p] === peer) net.send({ t: 'mic:signal', p: p, session: session, kind: kind, data: data }); }
+      if (net.far()) { signal('answer', { failed: true }); drop(p); return; }
+      if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
+      relayReady.then(function () {
+        if (peers[p] !== peer) return;
+        peer.relay = new AudioWorkletNode(audio, 'cp-receive', { numberOfInputs: 0, outputChannelCount: [1] });
+        peer.relay.port.onmessage = function (e) { peer.stats = { buffer: e.data, rtt: peer.rtt || null }; signal('data', { a: 'ping', at: Date.now() }); };
+        peer.channel = { readyState: 'open', send: function (text) { signal('data', JSON.parse(text)); } };
+        mixVoice(peer); signal('answer', { relay: true }); refresh(); if (!canPlay) tell('Press any key on the TV to turn on sound.');
+      }).catch(function () { relayReady = null; signal('answer', { failed: true }); drop(p); });
+    }
+    function relaySound(m) {
+      var peer = peers[m.p]; if (!peer || peer.session !== m.session || !peer.relay) return;
+      clearTimeout(peer.gone); peer.gone = setTimeout(function () { if (peers[m.p] === peer) drop(m.p); }, 5000);
+      if (audio.state !== 'running') return;
+      var sound; try { sound = unpack(m.d); } catch (e) { return; } if (sound.byteLength % 2) return;
+      peer.relay.port.postMessage({ rate: m.rate, sound: sound }, [sound]);
     }
     // Browsers stay silent until someone clicks or presses a key, unless they already trust the site. One press anywhere does it.
     function soundOn() {
@@ -225,8 +254,10 @@
           net.send({ t: 'song:hello', queue: queue });
         } else if (m.t === 'songs') { show(m);
         } else if (m.t === 'song:toggle') { toggle();
+        } else if (m.t === 'mic:audio') { relaySound(m);
         } else if (m.t === 'mic:signal') {
           if (m.kind === 'offer') offer(m.p, m);
+          else if (m.kind === 'data') { var from = peers[m.p]; if (from && from.relay && from.session === m.session) { if (m.data.a === 'pong') from.rtt = Date.now() - m.data.at; else command(m.p, m.data); } }
           else if (peers[m.p] && peers[m.p].session === m.session) applyRemote(peers[m.p], m).catch(function () {});
         }
       }, function (up) { if (!up && !singers()) status('Reconnecting…'); });
@@ -244,7 +275,7 @@
     begin();
     setInterval(function () {
       Object.keys(peers).forEach(function (p) {
-        var peer = peers[p]; if (!peer.receiver) return;
+        var peer = peers[p]; if (peer.relay && peer.stats) $('tvDelay').innerHTML = (last ? last + ' · ' : '') + 'Backup route · Internet ' + (peer.stats.rtt === null ? '?' : Math.round(peer.stats.rtt / 2)) + ' ms · Waiting ' + Math.round(peer.stats.buffer) + ' ms'; if (!peer.receiver) return;
         peer.pc.getStats().then(function (report) {
           var rtt = null, now = null;
           report.forEach(function (s) {
@@ -267,9 +298,9 @@
 
   function phone() {
     document.body.className = 'phone-surface'; $('phone').hidden = false;
-    var stream = null, audio = null, meter = null, peer = null, pid = null, joined = false, measuring = false, starting = false, retry = null;
+    var stream = null, audio = null, meter = null, peer = null, pid = null, joined = false, measuring = false, asks = 0, blocked = false, retry = null;
     try { pid = sessionStorage.getItem('karaokePid:' + room); } catch (e) {}
-    function status(text) { $('phoneStatus').textContent = text; }
+    function status(text, trouble) { $('phoneStatus').textContent = text; $('phoneStatus').className = trouble ? 'trouble' : 'muted'; }
     function mic(text) { $('micText').textContent = text; }
     function say(m) { if (!peer || !peer.channel || peer.channel.readyState !== 'open') return false; peer.channel.send(JSON.stringify(m)); return true; }
     var net = connect(function () { return { t: 'join', room: room, name: 'Singer', pid: pid || undefined }; }, function (m) {
@@ -277,49 +308,89 @@
       else if (m.t === 'songs') showQueue(m);
       else if (m.t === 'song:results') showResults(m);
       else if (m.t === 'song:added') added(m);
-      else if (m.t === 'error') status('This code has expired. Scan the TV again.');
+      else if (m.t === 'error') status('This code has expired. Scan the TV again.', true);
       else if (m.t === 'mic:signal' && peer && m.session === peer.session && m.data.full) micOff('All ' + m.data.full + ' mics are taken. Try again when someone stops.');
+      else if (m.t === 'mic:signal' && peer && m.session === peer.session && m.data.failed) again('Can\'t reach the TV. Reload the page on the TV.');
+      else if (m.t === 'mic:signal' && peer && m.session === peer.session && peer.relay) peer.heard(m);
       else if (m.t === 'mic:signal' && peer && m.session === peer.session) applyRemote(peer, m).catch(function () {});
     }, function () { joined = false; });
-    function hangUp() { clearTimeout(retry); var old = peer; peer = null; if (old) { old.pc.onconnectionstatechange = null; clearTimeout(old.timer); old.pc.close(); } $('controls').hidden = true; }
-    function again(text) { hangUp(); status(text); retry = setTimeout(function () { if (stream && !peer) call(); }, 4000); }
+    function hangUp() { clearTimeout(retry); var old = peer; peer = null; if (old) { clearTimeout(old.timer); if (old.pc) { old.pc.onconnectionstatechange = null; old.pc.close(); } if (old.sender) { old.source.disconnect(); old.sender.port.onmessage = null; } } $('controls').hidden = true; }
+    function again(text) { hangUp(); status(text, true); retry = setTimeout(function () { if (stream && !peer) call(); }, 4000); }
+    function session() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 12).padEnd(8, '0'); }
+    function connected() { $('controls').hidden = false; say({ a: 'voice', v: Number($('voiceVol').value) }); say({ a: 'song', v: Number($('songVol').value) }); fxButtons.forEach(sendFx); }
+    // The backup route: later than the direct one, but it works wherever the song list works.
+    var relayReady = null, useRelay = false;
+    function relayCall() {
+      if (!joined || !stream) return;
+      hangUp(); status('Connecting to the TV…'); useRelay = true;
+      var mine = peer = { relay: true, session: session() }, live = false;
+      function signal(kind, data) { if (peer === mine) net.send({ t: 'mic:signal', session: mine.session, kind: kind, data: data }); }
+      mine.channel = { readyState: 'open', send: function (text) { signal('data', JSON.parse(text)); } };
+      mine.timer = setTimeout(function () { if (peer === mine) again('The TV isn\'t answering. Reload the page on the TV.'); }, 8000);
+      mine.heard = function (m) {
+        if (m.kind === 'data') { if (m.data.a === 'ping') signal('data', { a: 'pong', at: m.data.at }); else if (m.data.a === 'note' && !measuring) status(m.data.text); return; }
+        if (m.kind !== 'answer' || live) return;
+        live = true; clearTimeout(mine.timer); connected();
+        // This route needs the page's own sound engine, which some phones only start after a tap.
+        function route() { if (peer !== mine) return; if (audio.state === 'running') status('This Wi-Fi needs the slower route, so your voice is a little late.'); else status('Tap the screen to send your voice.', true); }
+        audio.onstatechange = route; route();
+        mine.source = audio.createMediaStreamSource(stream); mine.sender = new AudioWorkletNode(audio, 'cp-send', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+        mine.sender.port.onmessage = function (e) { if (peer === mine && net.room()) net.send({ t: 'mic:audio', session: mine.session, rate: e.data.rate, d: pack(e.data.sound) }); };
+        mine.source.connect(mine.sender);
+      };
+      if (net.far()) { again('Can\'t reach the TV. Reload the page on the TV and scan again.'); return; }
+      if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
+      relayReady.then(function () { signal('offer', { relay: true }); }).catch(function () { relayReady = null; if (peer === mine) again('Couldn\'t start the mic. Trying again…'); });
+    }
     function call() {
       if (!joined || !stream) return;
+      if (useRelay) { relayCall(); return; }
       hangUp(); status('Connecting to the TV…');
-      var mine = peer = { pc: new RTCPeerConnection({ iceServers: [] }), ice: [], session: Date.now().toString(36) + Math.random().toString(36).slice(2, 12).padEnd(8, '0') };
+      var mine = peer = { pc: direct(), ice: [], session: session() };
       function signal(kind, data) { if (peer === mine) net.send({ t: 'mic:signal', session: mine.session, kind: kind, data: data }); }
       mine.channel = mine.pc.createDataChannel('karaoke');
       mine.channel.onopen = function () {
-        if (peer !== mine) return; clearTimeout(mine.timer); $('controls').hidden = false; status('');
-        say({ a: 'voice', v: Number($('voiceVol').value) }); say({ a: 'song', v: Number($('songVol').value) }); fxButtons.forEach(sendFx);
+        if (peer !== mine) return; clearTimeout(mine.timer); status(''); connected();
       };
       mine.channel.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.a === 'note' && !measuring) status(m.text); if (m.a === 'reset' && !measuring) call(); };
       mine.channel.onclose = function () { if (peer === mine) again('Lost the TV. Reconnecting…'); };
       mine.pc.onicecandidate = function (e) { if (e.candidate) signal('ice', e.candidate.toJSON()); };
-      mine.pc.onconnectionstatechange = function () { if (peer === mine && mine.pc.connectionState === 'failed') again('Can\'t reach the TV. Put this phone on the same Wi-Fi.'); };
-      mine.timer = setTimeout(function () { if (peer === mine) again('Can\'t reach the TV. Put this phone on the same Wi-Fi.'); }, 12000);
+      mine.pc.onconnectionstatechange = function () { if (peer === mine && mine.pc.connectionState === 'failed') relayCall(); };
+      mine.timer = setTimeout(function () { if (peer === mine) relayCall(); }, DIRECT_MS);
       mine.pc.addTransceiver(stream.getAudioTracks()[0], { direction: 'sendonly', streams: [stream] });
       mine.pc.createOffer().then(function (o) { return mine.pc.setLocalDescription(lowDelay(o)); }).then(function () { signal('offer', { type: 'offer', sdp: mine.pc.localDescription.sdp }); })
         .catch(function () { if (peer === mine) again('Couldn\'t start the mic. Trying again…'); });
     }
-    function micOff(text) {
+    function micOff(text, trouble) {
       if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
-      stream = null; meter = null; hangUp(); if (audio) { audio.close(); audio = null; }
-      $('mic').className = 'go'; mic('🎤 Turn on mic'); $('level').firstElementChild.style.transform = 'scaleX(0)'; status(text || '');
+      stream = null; meter = null; hangUp(); if (audio) { audio.close(); audio = null; relayReady = null; useRelay = false; }
+      $('mic').className = 'go'; mic('🎤 Turn on mic'); $('level').firstElementChild.style.transform = 'scaleX(0)'; status(text || '', trouble);
     }
-    function micOn() {
-      if (starting) return;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status('This browser can\'t use the mic. Open the link in Safari or Chrome.'); return; }
-      starting = true;
-      audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); audio.resume().catch(function () {}); stayAwake();
+    var iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent), otherBrowser = /CriOS/.test(navigator.userAgent) ? 'Chrome' : /FxiOS/.test(navigator.userAgent) ? 'Firefox' : '';
+    function howToAllow() {
+      if (iPhone && otherBrowser) return 'The mic is blocked. In the iPhone\'s Settings, open ' + otherBrowser + ' and turn on Microphone. Then come back and tap Turn on mic.';
+      if (iPhone) return 'The mic is blocked. Tap the menu button next to the web address, open the website settings, and set Microphone to Allow. Then tap Turn on mic.';
+      return 'The mic is blocked. Tap the icon next to the web address and allow the microphone. Then tap Turn on mic.';
+    }
+    // The first request comes from the page itself, and some phones never answer that one. So a tap always asks again, even
+    // while an earlier request is still waiting. The first request to get a mic wins.
+    function micOn(tapped) {
+      if (stream) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status('This app can\'t use the mic. Open the link in ' + (iPhone ? 'Safari' : 'Chrome') + '.', true); return; }
+      var ask = ++asks;
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      audio.resume().catch(function () {}); stayAwake();
       // The phone's call clean-up is off: it treats singing and music as noise, and it adds delay.
       navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, latency: { ideal: 0 } } }).then(function (s) {
-        stream = s; starting = false; var track = s.getAudioTracks()[0]; try { track.contentHint = 'music'; } catch (e) {}
-        track.onended = function () { micOff('The phone stopped the mic. Turn it on again.'); };
+        if (stream || !audio) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        asks++; blocked = false; stream = s; status(''); var track = s.getAudioTracks()[0]; try { track.contentHint = 'music'; } catch (e) {}
+        track.onended = function () { micOff('The phone stopped the mic. Turn it on again.', true); };
         meter = audio.createAnalyser(); meter.fftSize = 1024; audio.createMediaStreamSource(s).connect(meter);
         $('mic').className = 'go live'; mic('🎤 On'); draw(); call();
       }).catch(function (e) {
-        starting = false; micOff(e && e.name === 'NotAllowedError' ? 'Allow the microphone for this site, then tap again.' : 'Couldn\'t open the mic. Close other apps using it.');
+        if (ask !== asks) return; // a newer request is waiting, or the mic was turned off meanwhile
+        var refused = e && e.name === 'NotAllowedError'; blocked = refused && !!tapped;
+        micOff(!refused ? 'Couldn\'t open the mic. Close other apps using it, then tap Turn on mic.' : tapped ? howToAllow() : 'Tap Turn on mic, then Allow.', true);
       });
     }
     function draw() {
@@ -329,9 +400,11 @@
     }
     // Ask for the mic straight away, so allowing it is a singer's only tap.
     document.addEventListener('pointerdown', function () { if (audio && audio.state === 'suspended') audio.resume().catch(function () {}); }, true);
-    $('clap').hidden = !measure; micOn();
+    $('clap').hidden = !measure;
+    if (document.hidden) document.addEventListener('visibilitychange', function first() { if (document.hidden) return; document.removeEventListener('visibilitychange', first); micOn(); }); else micOn();
+    setTimeout(function () { if (!stream && !$('phoneStatus').textContent) status('To sing, tap Turn on mic.', true); }, 3000);
     window.addEventListener('pagehide', function () { if (stream) micOff('Mic is off.'); });
-    $('mic').onclick = function () { if (stream) micOff(); else micOn(); };
+    $('mic').onclick = function () { if (stream) micOff(); else micOn(true); };
     // ---------- finding and queueing songs ----------
     var queue = { now: null, next: [], turn: 0 }, asked = '', tries = 0, slow = null, toastTimer = null, taken = {};
     function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { $('toast').hidden = true; }, 2600); }
@@ -357,7 +430,7 @@
       clearTimeout(slow); var r = $('results'); r.textContent = '';
       m.songs.forEach(function (song) {
         var b = row('button', song, song.channel); b.type = 'button'; b.dataset.id = song.id; b.appendChild(el('span', 'do', '+'));
-        b.onclick = function () { if (taken[song.id]) return; taken[song.id] = true; net.send({ t: 'song:add', id: song.id }); };
+        b.onclick = function () { if (taken[song.id]) return; taken[song.id] = true; if (!stream && !blocked) micOn(true); net.send({ t: 'song:add', id: song.id }); };
         r.appendChild(b);
       });
       var source = el('p', 'source', '▶ Results from YouTube · '), terms = el('a', '', 'Terms'), privacy = el('a', '', 'Privacy');
@@ -368,7 +441,7 @@
       if (m.error) { delete taken[m.id]; toast(m.error === 'full' ? 'You have 5 songs waiting. Sing one first.' : 'That video can\'t play here. Try another.'); return; }
       [].forEach.call(document.querySelectorAll('#results .song'), function (b) { if (b.dataset.id === m.id) { b.classList.add('done'); b.lastElementChild.textContent = '✓'; } });
       var n = m.place + 1, end = n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
-      toast(m.place ? 'Added. You\'re ' + n + end + '.' : 'Added. You\'re up!');
+      toast((m.place ? 'Added. You\'re ' + n + end + '.' : 'Added. You\'re up!') + (stream ? '' : ' Turn on your mic.'));
     }
     function showQueue(q) {
       queue = q; var list = $('queue'); list.textContent = ''; views(); if (!q.now) return;
