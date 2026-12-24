@@ -70,7 +70,7 @@
 
   function tv() {
     $('tv').hidden = false;
-    var peers = {}, code = null, net, audio = null, yt = null, ytReady = null, songVolume = 70, playing = false, clapping = {}, last = '', canPlay = false;
+    var peers = {}, trials = {}, code = null, net, audio = null, yt = null, ytReady = null, songVolume = 70, playing = false, clapping = {}, last = '', canPlay = false;
     var queue = { now: null, next: [], turn: 0, paused: false }, current = null, loaded = null, making = false, waiting = false, card = null;
     $('tvDelay').hidden = !measure;
     function status(text) { $('tvStatus').textContent = text; }
@@ -79,7 +79,7 @@
     function drop(p) {
       var peer = peers[p]; if (!peer) return;
       delete peers[p]; delete clapping[p]; if (peer.pc) { peer.pc.onconnectionstatechange = null; peer.pc.close(); }
-      if (peer.element) { peer.element.srcObject = null; } if (peer.mix) { peer.mix.source.disconnect(); peer.mix.out.disconnect(); }
+      if (peer.element) { peer.element.srcObject = null; } if (peer.mix) { peer.mix.source.disconnect(); peer.mix.out.disconnect(); } if (peer.relay) peer.relay.port.onmessage = null;
       resume(); refresh();
     }
     // The plain voice goes straight to the speakers. Echo and reverb are added beside it, so they never hold it back.
@@ -185,30 +185,67 @@
       else if (m.a === 'clap') { if (m.on) { clapping[p] = 1; if (yt && playing) { held = true; yt.pauseVideo(); } } else { delete clapping[p]; resume(); } }
       else if (m.a === 'measured' && m.ms > 0 && m.ms < 1000) last = 'Clap to speaker <b>' + Math.round(m.ms) + ' ms</b>';
     }
+    function dropTrial(p) { var t = trials[p]; if (!t) return; delete trials[p]; clearTimeout(t.gone); t.pc.onconnectionstatechange = null; t.pc.close(); }
     function offer(p, m) {
-      drop(p); if (Object.keys(peers).length >= MAX_MICS) { net.send({ t: 'mic:signal', p: p, session: m.session, kind: 'answer', data: { full: MAX_MICS } }); return; }
+      dropTrial(p); var quiet = m.data.quiet === true && !!peers[p];
+      if (!quiet) drop(p);
+      if (!quiet && Object.keys(peers).length >= MAX_MICS) { net.send({ t: 'mic:signal', p: p, session: m.session, kind: 'answer', data: { full: MAX_MICS } }); return; }
       if (m.data.relay) { relayed(p, m.session); return; }
-      var peer = peers[p] = { pc: direct(), ice: [], session: m.session, voice: 100, fx: { echo: false, reverb: false, tune: false }, prior: null, slow: 0 };
-      function signal(kind, data) { if (peers[p] === peer) net.send({ t: 'mic:signal', p: p, session: peer.session, kind: kind, data: data }); }
+      var peer = { pc: direct(), ice: [], session: m.session, voice: 100, fx: { echo: false, reverb: false, tune: false }, prior: null, slow: 0 };
+      (quiet ? trials : peers)[p] = peer;
+      if (quiet) peer.gone = setTimeout(function () { if (trials[p] === peer) dropTrial(p); }, 10000);
+      function signal(kind, data) { if (peers[p] === peer || trials[p] === peer) net.send({ t: 'mic:signal', p: p, session: peer.session, kind: kind, data: data }); }
       peer.pc.onicecandidate = function (e) { if (e.candidate) signal('ice', e.candidate.toJSON()); };
       peer.pc.onconnectionstatechange = function () { // a phone that vanished frees its place after a few seconds
-        clearTimeout(peer.gone); if (peers[p] !== peer) return;
+        if (peers[p] !== peer) return; clearTimeout(peer.gone);
         if (/failed|closed/.test(peer.pc.connectionState)) drop(p);
         else if (peer.pc.connectionState === 'disconnected') peer.gone = setTimeout(function () { if (peers[p] === peer) drop(p); }, 5000);
       };
       peer.pc.ondatachannel = function (e) {
+        if (e.channel.label === 'voice') { hearVoice(p, peer, e.channel); return; }
         peer.channel = e.channel;
+        if (trials[p] === peer) { clearTimeout(peer.gone); delete trials[p]; drop(p); peers[p] = peer; if (peer.element) { mixVoice(peer); peer.element.play().catch(function () {}); } refresh(); }
         e.channel.onmessage = function (event) { var c; try { c = JSON.parse(event.data); } catch (err) { return; } if (c && peers[p] === peer) command(p, c); };
         e.channel.onclose = function () { if (peers[p] === peer) drop(p); };
       };
       peer.pc.ontrack = function (e) {
         // Hold as little sound as the network allows. Older browsers use the second name; others ignore both.
         try { e.receiver.jitterBufferTarget = 0; } catch (err) {} try { e.receiver.playoutDelayHint = 0; } catch (err) {}
-        peer.receiver = e.receiver; peer.element = new Audio(); peer.element.autoplay = true; peer.element.srcObject = new MediaStream([e.track]);
+        peer.receiver = e.receiver; peer.element = new Audio(); peer.element.autoplay = peers[p] === peer; peer.element.srcObject = new MediaStream([e.track]);
+        if (peers[p] !== peer) return; // a quiet attempt stays silent until it takes over
         mixVoice(peer); peer.element.play().catch(function () { if (!canPlay) tell('Press any key on the TV to turn on sound.'); }); refresh();
       };
       applyRemote(peer, m).then(function () { return peer.pc.createAnswer(); }).then(function (a) { return peer.pc.setLocalDescription(lowDelay(a)); })
-        .then(function () { signal('answer', { type: 'answer', sdp: peer.pc.localDescription.sdp }); }).catch(function () { if (peers[p] === peer) drop(p); });
+        .then(function () { signal('answer', { type: 'answer', sdp: peer.pc.localDescription.sdp }); }).catch(function () { if (peers[p] === peer) drop(p); else if (trials[p] === peer) dropTrial(p); });
+    }
+    // The browser's own voice path keeps about 50 ms waiting. The phone also sends plain sound pieces beside it, which this
+    // page plays with far less. If those stop, the browser's path takes over again.
+    function receiver(peer) {
+      peer.relay = new AudioWorkletNode(audio, 'cp-receive', { numberOfInputs: 0, outputChannelCount: [1] });
+      peer.relay.port.onmessage = function (e) { peer.stats = { buffer: e.data.waiting, dry: e.data.dry, rtt: peer.rtt || null }; };
+      return peer.relay;
+    }
+    function swap(peer, source) {
+      var mix = peer.mix; if (!mix) return;
+      mix.source.disconnect(); if (mix.tune) mix.tune.disconnect(); mix.source = source; mix.tuned = false; source.connect(mix.voice);
+    }
+    function hearVoice(p, peer, channel) {
+      channel.binaryType = 'arraybuffer';
+      channel.onmessage = function (e) {
+        if ((peers[p] !== peer && trials[p] !== peer) || !(e.data instanceof ArrayBuffer) || e.data.byteLength < 10 || e.data.byteLength > 2000 || e.data.byteLength % 2) return;
+        peer.pieceAt = performance.now();
+        if (peers[p] !== peer || !peer.element || audio.state !== 'running') return;
+        if (!peer.relay) {
+          if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
+          if (!peer.waitingFor) { peer.waitingFor = true; relayReady.then(function () { peer.waitingFor = false; if (peers[p] !== peer) return; swap(peer, receiver(peer)); mixVoice(peer); }).catch(function () { relayReady = null; }); }
+          return;
+        }
+        var head = new DataView(e.data), sound = e.data.slice(8); peer.relay.port.postMessage({ n: head.getUint32(0), rate: head.getFloat32(4), sound: sound }, [sound]);
+      };
+    }
+    function checkVoice(peer) {
+      if (!peer.pc || !peer.relay || performance.now() - peer.pieceAt < 700) return;
+      peer.relay.port.onmessage = null; peer.relay.disconnect(); peer.relay = null; if (peer.mix) swap(peer, audio.createMediaStreamSource(peer.element.srcObject)); mixVoice(peer);
     }
     // The backup route. The phone's settings come the same way as on the direct one, just through the server.
     function relayed(p, session) {
@@ -217,8 +254,7 @@
       if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
       relayReady.then(function () {
         if (peers[p] !== peer) return;
-        peer.relay = new AudioWorkletNode(audio, 'cp-receive', { numberOfInputs: 0, outputChannelCount: [1] });
-        peer.relay.port.onmessage = function (e) { peer.stats = { buffer: e.data, rtt: peer.rtt || null }; signal('data', { a: 'ping', at: Date.now() }); };
+        receiver(peer); peer.pinging = setInterval(function () { if (peers[p] !== peer) clearInterval(peer.pinging); else signal('data', { a: 'ping', at: Date.now() }); }, 1000);
         peer.channel = { readyState: 'open', send: function (text) { signal('data', JSON.parse(text)); } };
         mixVoice(peer); signal('answer', { relay: true }); refresh(); if (!canPlay) tell('Press any key on the TV to turn on sound.');
       }).catch(function () { relayReady = null; signal('answer', { failed: true }); drop(p); });
@@ -228,7 +264,7 @@
       clearTimeout(peer.gone); peer.gone = setTimeout(function () { if (peers[m.p] === peer) drop(m.p); }, 5000);
       if (audio.state !== 'running') return;
       var sound; try { sound = unpack(m.d); } catch (e) { return; } if (sound.byteLength % 2) return;
-      peer.relay.port.postMessage({ rate: m.rate, sound: sound }, [sound]);
+      peer.relay.port.postMessage({ n: m.n, rate: m.rate, sound: sound }, [sound]);
     }
     // Browsers stay silent until someone clicks or presses a key, unless they already trust the site. One press anywhere does it.
     function soundOn() {
@@ -256,7 +292,7 @@
         } else if (m.t === 'mic:signal') {
           if (m.kind === 'offer') offer(m.p, m);
           else if (m.kind === 'data') { var from = peers[m.p]; if (from && from.relay && from.session === m.session) { if (m.data.a === 'pong') from.rtt = Date.now() - m.data.at; else command(m.p, m.data); } }
-          else if (peers[m.p] && peers[m.p].session === m.session) applyRemote(peers[m.p], m).catch(function () {});
+          else [peers[m.p], trials[m.p]].forEach(function (x) { if (x && x.pc && x.session === m.session) applyRemote(x, m).catch(function () {}); });
         }
       }, function (up) { if (!up && !singers()) status('Reconnecting…'); });
     }
@@ -273,7 +309,7 @@
     begin();
     setInterval(function () {
       Object.keys(peers).forEach(function (p) {
-        var peer = peers[p]; if (peer.relay && peer.stats) $('tvDelay').innerHTML = (last ? last + ' · ' : '') + 'Backup route · Internet ' + (peer.stats.rtt === null ? '?' : Math.round(peer.stats.rtt / 2)) + ' ms · Waiting ' + Math.round(peer.stats.buffer) + ' ms'; if (!peer.receiver) return;
+        var peer = peers[p]; checkVoice(peer); if (peer.relay && !peer.pc && peer.stats) $('tvDelay').innerHTML = (last ? last + ' · ' : '') + 'Backup route · Internet ' + (peer.stats.rtt === null ? '?' : Math.round(peer.stats.rtt / 2)) + ' ms · Waiting ' + Math.round(peer.stats.buffer) + ' ms'; if (!peer.receiver) return;
         peer.pc.getStats().then(function (report) {
           var rtt = null, now = null;
           report.forEach(function (s) {
@@ -283,7 +319,7 @@
           if (now && peer.prior && now.jitterBufferEmittedCount > peer.prior.jitterBufferEmittedCount) {
             var buffer = (now.jitterBufferDelay - peer.prior.jitterBufferDelay) / (now.jitterBufferEmittedCount - peer.prior.jitterBufferEmittedCount) * 1000;
             var gaps = (now.concealedSamples - peer.prior.concealedSamples) / Math.max(1, now.totalSamplesReceived - peer.prior.totalSamplesReceived) * 100;
-            peer.stats = { buffer: buffer, gaps: gaps, rtt: rtt };
+            if (peer.relay) { buffer = peer.stats ? peer.stats.buffer : 0; peer.rtt = rtt; } else peer.stats = { buffer: buffer, gaps: gaps, rtt: rtt };
             watchDelay(p, buffer + (rtt || 0) / 2);
             $('tvDelay').innerHTML = (last ? last + ' · ' : '') + 'Wi-Fi ' + (rtt === null ? '?' : Math.max(1, Math.round(rtt / 2))) + ' ms · Waiting ' + Math.round(buffer) + ' ms · Dropouts ' + Math.round(gaps) + '%';
           }
@@ -307,15 +343,24 @@
       else if (m.t === 'song:results') showResults(m);
       else if (m.t === 'song:added') added(m);
       else if (m.t === 'error') status('This code has expired. Scan the TV again.', true);
+      else if (m.t === 'mic:signal' && trial && m.session === trial.session) applyRemote(trial, m).catch(function () {});
       else if (m.t === 'mic:signal' && peer && m.session === peer.session && m.data.full) micOff('All ' + m.data.full + ' mics are taken. Try again when someone stops.');
       else if (m.t === 'mic:signal' && peer && m.session === peer.session && m.data.failed) again('Can\'t reach the TV. Reload the page on the TV.');
       else if (m.t === 'mic:signal' && peer && m.session === peer.session && peer.relay) peer.heard(m);
       else if (m.t === 'mic:signal' && peer && m.session === peer.session) applyRemote(peer, m).catch(function () {});
     }, function () { joined = false; });
-    function hangUp() { clearTimeout(retry); var old = peer; peer = null; if (old) { clearTimeout(old.timer); if (old.pc) { old.pc.onconnectionstatechange = null; old.pc.close(); } if (old.sender) { old.source.disconnect(); old.sender.port.onmessage = null; } } $('controls').hidden = true; }
+    // While the voice takes the backup route, quietly keep trying the direct one and move over as soon as it works.
+    var trial = null, trialTimer = null, trialWait = 5000;
+    function endTrial() { clearTimeout(trialTimer); var t = trial; trial = null; if (t) { clearTimeout(t.timer); t.pc.onconnectionstatechange = null; t.pc.close(); if (t.sender) { t.source.disconnect(); t.sender.port.onmessage = null; } } }
+    function nextTrial() { endTrial(); if (!peer || !peer.relay) return; trialTimer = setTimeout(function () { if (peer && peer.relay && joined && !document.hidden) connectDirect(true); else nextTrial(); }, trialWait); trialWait = Math.min(trialWait * 2, 60000); }
+    function hangUp() { endTrial(); clearTimeout(retry); var old = peer; peer = null; if (old) { clearTimeout(old.timer); if (old.pc) { old.pc.onconnectionstatechange = null; old.pc.close(); } if (old.sender) { old.source.disconnect(); old.sender.port.onmessage = null; } } $('controls').hidden = true; }
     function again(text) { hangUp(); status(text, true); retry = setTimeout(function () { if (stream && !peer) call(); }, 4000); }
     function session() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 12).padEnd(8, '0'); }
     function connected() { $('controls').hidden = false; say({ a: 'voice', v: Number($('voiceVol').value) }); say({ a: 'song', v: Number($('songVol').value) }); fxButtons.forEach(sendFx); }
+    function pieces(mine, rate, send) {
+      mine.source = audio.createMediaStreamSource(stream); mine.sender = new AudioWorkletNode(audio, 'cp-send', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit', processorOptions: { rate: rate } });
+      mine.sender.port.onmessage = function (e) { if (peer === mine || trial === mine) send(e.data); }; mine.source.connect(mine.sender);
+    }
     // The backup route: later than the direct one, but it works wherever the song list works.
     var relayReady = null, useRelay = false;
     function relayCall() {
@@ -330,11 +375,10 @@
         if (m.kind !== 'answer' || live) return;
         live = true; clearTimeout(mine.timer); connected();
         // This route needs the page's own sound engine, which some phones only start after a tap.
-        function route() { if (peer !== mine) return; if (audio.state === 'running') status('This Wi-Fi needs the slower route, so your voice is a little late.'); else status('Tap the screen to send your voice.', true); }
+        function route() { if (peer !== mine) return; if (audio.state === 'running') status('Your voice is a little late. Looking for a faster route…'); else status('Tap the screen to send your voice.', true); }
         audio.onstatechange = route; route();
-        mine.source = audio.createMediaStreamSource(stream); mine.sender = new AudioWorkletNode(audio, 'cp-send', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-        mine.sender.port.onmessage = function (e) { if (peer === mine && net.room()) net.send({ t: 'mic:audio', session: mine.session, rate: e.data.rate, d: pack(e.data.sound) }); };
-        mine.source.connect(mine.sender);
+        trialWait = 5000; nextTrial();
+        pieces(mine, 24000, function (m) { if (net.room()) net.send({ t: 'mic:audio', session: mine.session, n: m.n, rate: m.rate, d: pack(m.sound) }); });
       };
       if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
       relayReady.then(function () { signal('offer', { relay: true }); }).catch(function () { relayReady = null; if (peer === mine) again('Couldn\'t start the mic. Trying again…'); });
@@ -342,21 +386,39 @@
     function call() {
       if (!joined || !stream) return;
       if (useRelay) { relayCall(); return; }
-      hangUp(); status('Connecting to the TV…');
-      var mine = peer = { pc: direct(), ice: [], session: session() };
-      function signal(kind, data) { if (peer === mine) net.send({ t: 'mic:signal', session: mine.session, kind: kind, data: data }); }
+      connectDirect(false);
+    }
+    function connectDirect(quiet) {
+      if (!quiet) { hangUp(); status('Connecting to the TV…'); }
+      var mine = { pc: direct(), ice: [], session: session() };
+      if (quiet) trial = mine; else peer = mine;
+      function current() { return peer === mine || trial === mine; }
+      function giveUp() { if (trial === mine) nextTrial(); else if (peer === mine) relayCall(); }
+      function signal(kind, data) { if (current()) net.send({ t: 'mic:signal', session: mine.session, kind: kind, data: data }); }
       mine.channel = mine.pc.createDataChannel('karaoke');
+      // Pieces that miss their moment are never sent again: late sound is worse than missing sound.
+      var voice = mine.pc.createDataChannel('voice', { ordered: false, maxRetransmits: 0 });
+      voice.onopen = function () {
+        if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
+        relayReady.then(function () {
+          if (!current()) return;
+          pieces(mine, 48000, function (m) {
+            if (voice.readyState !== 'open' || voice.bufferedAmount > 6000) return;
+            var data = new Uint8Array(8 + m.sound.byteLength), head = new DataView(data.buffer); head.setUint32(0, m.n); head.setFloat32(4, m.rate); data.set(new Uint8Array(m.sound), 8); voice.send(data);
+          });
+        }).catch(function () { relayReady = null; }); // the browser's own path carries the voice instead
+      };
       mine.channel.onopen = function () {
-        if (peer !== mine) return; clearTimeout(mine.timer); status(''); connected();
+        if (!current()) return; clearTimeout(mine.timer); if (trial === mine) { trial = null; hangUp(); peer = mine; } useRelay = false; status(''); connected();
       };
       mine.channel.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.a === 'note' && !measuring) status(m.text); if (m.a === 'reset' && !measuring) call(); };
       mine.channel.onclose = function () { if (peer === mine) again('Lost the TV. Reconnecting…'); };
       mine.pc.onicecandidate = function (e) { if (e.candidate) signal('ice', e.candidate.toJSON()); };
-      mine.pc.onconnectionstatechange = function () { if (peer === mine && mine.pc.connectionState === 'failed') relayCall(); };
-      mine.timer = setTimeout(function () { if (peer === mine) relayCall(); }, DIRECT_MS);
+      mine.pc.onconnectionstatechange = function () { if (mine.pc.connectionState === 'failed') giveUp(); };
+      mine.timer = setTimeout(giveUp, quiet ? 8000 : DIRECT_MS);
       mine.pc.addTransceiver(stream.getAudioTracks()[0], { direction: 'sendonly', streams: [stream] });
-      mine.pc.createOffer().then(function (o) { return mine.pc.setLocalDescription(lowDelay(o)); }).then(function () { signal('offer', { type: 'offer', sdp: mine.pc.localDescription.sdp }); })
-        .catch(function () { if (peer === mine) again('Couldn\'t start the mic. Trying again…'); });
+      mine.pc.createOffer().then(function (o) { return mine.pc.setLocalDescription(lowDelay(o)); }).then(function () { signal('offer', { type: 'offer', quiet: quiet, sdp: mine.pc.localDescription.sdp }); })
+        .catch(function () { if (trial === mine) nextTrial(); else if (peer === mine) again('Couldn\'t start the mic. Trying again…'); });
     }
     function micOff(text, trouble) {
       if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
