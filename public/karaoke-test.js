@@ -25,6 +25,7 @@
       ws.onopen = function () { wait = 500; ws.send(JSON.stringify(hello())); };
       ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
         if (m.t === 'error') stopped = m.msg.indexOf('Room') === 0;
         onMessage(m);
       };
