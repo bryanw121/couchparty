@@ -80,7 +80,7 @@ let songs = createSongs({ key: process.env.YOUTUBE_API_KEY || '' });
 export function useSongs(service) { songs = service; }
 
 // ---------- the room's queue ----------
-const view = (room) => ({ t: 'songs', now: room.songs.now, next: room.songs.next, turn: room.songs.turn, paused: room.songs.paused });
+const view = (room) => ({ t: 'songs', now: room.songs.now, next: room.songs.next, turn: room.songs.turn, paused: room.songs.paused, back: room.songs.past.length > 0 });
 export function sendSongs(room, send, only) {
   if (!room.songs) return;
   const s = JSON.stringify(view(room));
@@ -88,7 +88,8 @@ export function sendSongs(room, send, only) {
   for (const tv of room.tvs) send(tv, s);
   for (const p of room.players.values()) send(p.ws, s);
 }
-function advance(q) { q.now = q.next.shift() || null; q.turn++; q.paused = false; }
+function advance(q) { if (q.now) q.past = [...q.past, q.now].slice(-20); q.now = q.next.shift() || null; q.turn++; q.paused = false; }
+function goBack(q) { if (!q.past.length) return false; if (q.now) q.next.unshift(q.now); q.now = q.past.pop(); q.turn++; q.paused = false; return true; }
 // If the server restarted mid-party, the TV hands back the queue it was showing.
 function restore(saved) {
   const text = (v, n) => String(v ?? '').slice(0, n);
@@ -97,7 +98,7 @@ function restore(saved) {
     entry: s.entry, p: text(s.p, 20), name: text(s.name, 12), color: /^#[0-9A-F]{6}$/i.test(s.color) ? s.color : '#F4F5FA',
   } : null;
   const now = clean(saved?.now), next = (Array.isArray(saved?.next) ? saved.next : []).slice(0, MAX_QUEUE).map(clean).filter(Boolean);
-  return { now, next: now ? next : [], turn: Number.isSafeInteger(saved?.turn) ? saved.turn : 0, paused: false, entry: Math.max(0, now?.entry || 0, ...next.map((s) => s.entry)), searches: 0 };
+  return { now, next: now ? next : [], past: [], turn: Number.isSafeInteger(saved?.turn) ? saved.turn : 0, paused: false, entry: Math.max(0, now?.entry || 0, ...next.map((s) => s.entry)), searches: 0 };
 }
 
 // The screen that plays the songs and voices: whichever karaoke page opened last. A page that was reloaded or lost its
@@ -135,6 +136,10 @@ export function songMessage(room, me, ws, m, send) {
     changed();
   } else if (m.t === 'song:toggle' && me) {
     send(karaokeTv(room), { t: 'song:toggle' });
+  } else if (m.t === 'song:back' && m.turn === q.turn) {
+    // The TV knows how far into the song it is: it starts the song over, or asks for the one before.
+    if (q.now && me) send(karaokeTv(room), { t: 'song:back' });
+    else if (goBack(q)) changed();
   } else if (m.t === 'song:playing' && !me && q.now && q.paused === !!m.on) {
     q.paused = !m.on; changed();
   } else if (m.t === 'song:remove' && me) {

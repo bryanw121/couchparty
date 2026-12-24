@@ -39,5 +39,11 @@ for(let i=0;i<6;i++){b.input({t:'song:add',id:ids[0]});await tick();}assert.equa
 a.input({t:'song:add',id:'<script>'});a.input({t:'song:add',id:5});await tick();assert.equal(tv.last('songs').next.length,6);
 const late=new Client();late.input({t:'join',room,name:'Cy'});assert.equal(late.last('songs').next.length,6,'a phone that joins later sees the queue');
 const again=new Client();tv.close();again.input({t:'tv:hello',room});assert.equal(again.last('songs').now.name,'Bo','the queue survives a TV reload');
+// Back: the TV decides between starting over and the song before; the song it leaves goes first in line.
+const back=()=>again.last('songs');q=back();assert.equal(q.back,true);a.input({t:'song:back',turn:q.turn-1});assert.equal(again.last('song:back'),undefined,'a late Back does nothing');
+a.input({t:'song:back',turn:q.turn});assert.ok(again.last('song:back'));assert.equal(back().turn,q.turn,'a phone cannot change songs by itself');
+again.input({t:'song:back',turn:q.turn});assert.equal(back().now.name,'Ann');assert.equal(back().next[0].name,'Bo');assert.equal(back().next.length,7);assert.equal(back().back,false);
+again.input({t:'song:back',turn:back().turn});assert.equal(back().now.name,'Ann','nothing before the first song');
+while(back().now)a.input({t:'song:skip',turn:back().turn});assert.equal(back().back,true);a.input({t:'song:back',turn:back().turn});assert.ok(back().now,'the last song can be brought back after it is skipped');
 for(const c of [a,b,late,again])c.close();
 console.log('PASS karaoke queue: saved searches, private key, order, own-song removal, one skip per song');
