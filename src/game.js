@@ -4,11 +4,12 @@ import * as poker from './games/poker.js';
 import * as kart from './games/kart.js';
 import * as volley from './games/volley.js';
 import * as coop from './games/coop.js';
-import { karaokeTv, songMessage, sendSongs } from './karaoke.js';
+import * as karaoke from './games/karaoke.js';
+import { karaokeTv, songMessage, sendSongs, startSongs } from './karaoke.js';
 import {wireFrame,controllerFrame,volatileSend} from './realtime.js';
 
-const GAMES = { poker, kart, volley, coop };
-const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }, { ...coop.meta, options: coop.OPTIONS }];
+const GAMES = { poker, kart, volley, coop, karaoke };
+const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }, { ...coop.meta, options: coop.OPTIONS }, { ...karaoke.meta, options: karaoke.OPTIONS }];
 const ROOM_IDLE_MS = 30 * 60 * 1000;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const COLORS = ['#FFC83D', '#5EE6C8', '#8FB4FF', '#FF9F6B', '#FF7AB6', '#B79CFF', '#9BE36B', '#F4F5FA'];
@@ -37,7 +38,7 @@ function createRoom(code) {
     players: new Map(),
     phase: 'lobby', // lobby | setup | game | final
     selected: 'poker',
-    settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS }, volley:{...volley.DEFAULTS}, coop:{...coop.DEFAULTS} }, // game setup options
+    settings: { poker: { ...poker.DEFAULTS }, kart: { ...kart.DEFAULTS }, volley:{...volley.DEFAULTS}, coop:{...coop.DEFAULTS}, karaoke:{...karaoke.DEFAULTS} }, // game setup options
     game: null,
     paused:false,pausedBy:null,
     results: null,
@@ -145,6 +146,7 @@ function startGame(room, id, again = null) {
   room.paused=false;room.pausedBy=null;
   room.results = null;
   room.game = mod.start({ ...makeCtx(room), settings: room.settings[mod.meta.id], again });
+  if (room.selected === 'karaoke') startSongs(room);
   if (room.game.begin) room.game.begin();
   broadcast(room);
 }
@@ -262,6 +264,7 @@ export function handleSocket(ws) {
     if(m.t==='game:pause'){
       const player=role==='player'?room.players.get(pid):null;
       if(room.phase!=='game'||!room.game||typeof m.paused!=='boolean'||(role!=='tv'&&(!player||player.ws!==ws)))return;
+      if(room.selected==='karaoke')return; // its own Pause button pauses the song
       if(room.selected==='kart'&&room.game.pub(false).phase!=='race')return;
       if(!m.paused&&room.paused&&role!=='tv'&&hostId(room)!==pid&&room.pausedBy!==pid)return;
       if(room.paused!==m.paused){room.paused=m.paused;room.pausedBy=m.paused?(pid||'tv'):null;
@@ -346,8 +349,8 @@ export function handleSocket(ws) {
       if (p && p.ws === ws) {
         p.connected = false;
         p.ws = null;
-        // A karaoke singer whose phone slept keeps their color and their songs.
-        if (room.phase === 'lobby' && !room.songs) room.players.delete(pid);
+        // On the karaoke test page, a singer whose phone slept keeps their color and their songs.
+        if (room.phase === 'lobby' && (!room.songs || room.songs.menu)) room.players.delete(pid);
         if (room.game && room.game.leave) room.game.leave(p);
       }
     }

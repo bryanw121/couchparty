@@ -39,6 +39,8 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid
 #bar{position:fixed;left:0;right:0;bottom:0;z-index:4;background:#0b1424;border-top:1px solid #7390b155;box-shadow:0 -14px 30px #0006}#bar>div{max-width:520px;margin:auto;display:flex;align-items:center;gap:10px;padding:10px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 #barSong{flex:1;min-width:0;text-align:left;background:none;border:0;box-shadow:none;border-radius:10px;padding:0}#barSong b,#barSong small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#barSong b{font-size:16px;color:var(--party-text)}#barSong small{font-size:14px;color:var(--party-muted);font-weight:500;margin-top:3px}
 #dim{position:fixed;inset:0;background:#0009;z-index:2}#sheet{position:fixed;inset:64px 0 0;z-index:3;overflow:auto;overscroll-behavior:contain;background:#101d31;border-top:1px solid #7390b188;border-radius:24px 24px 0 0;box-shadow:0 -20px 60px #000a}#sheet>div{max-width:520px;margin:auto;padding:26px 20px 130px;align-content:start}#sheet:before{content:"";position:absolute;top:10px;left:50%;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:#7390b1}
+#crew p{font-size:32px;font-weight:700;margin:10px 0 34px}#crewList{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;max-width:1000px}#crewList span{display:flex;align-items:center;gap:11px;padding:9px 20px 9px 9px;border-radius:28px;background:#20384d;font-size:22px;font-weight:700}#crewList i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#14202f;font-style:normal;font-size:18px}
+#me{display:flex;align-items:center;justify-content:space-between;min-height:46px}#me[hidden]{display:none}#games{width:auto;min-height:46px;padding:0 18px;font-size:17px}#games.sure{background:#f2a3b8;color:#3c1322;border-color:#f2a3b8}#myName{margin-left:auto;display:flex;align-items:center;gap:9px;font-weight:700;min-width:0;overflow-wrap:anywhere}
 #controls{display:grid;gap:18px}.row{display:flex;gap:10px}.row>*{flex:1}
 #phone label{display:grid;gap:4px;margin:0;font-size:17px;font-weight:700}input[type=range]{width:100%;height:44px;accent-color:#a6edcc;margin:0}
 #phoneStatus,#clapResult{margin:0;line-height:1.45}#phoneStatus.trouble{background:#3a2f1c;border:1px solid var(--party-gold);border-radius:15px;padding:12px 16px;color:var(--party-text);font-weight:700}#clapResult b{display:block;font-size:44px;color:var(--party-mint);line-height:1.1}
@@ -47,12 +49,14 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid
  <section id="stage"><div id="player" hidden></div>
   <div id="welcome">
    <h1 class="party-title">Karaoke</h1>
+   <div id="crew" hidden><p>Search a song on your phone</p><div id="crewList"></div></div>
    <div id="invite"><img id="qr" alt="Scan to sing"><div id="code"></div><div class="muted">Scan with your phone. Same Wi-Fi as this screen.</div></div>
   </div>
   <div id="nextUp" hidden><small>Next up</small><h1 class="party-title" id="nextTitle"></h1><div id="nextWho"></div></div></section>
  <footer id="strip"><button id="sound" class="go" type="button" hidden>🔊 Turn on sound</button><div id="tvKeys" class="keys" hidden><button id="tvBack" class="key" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h2.6v14H5zM19 5v14L8.6 12z"/></svg></button><button id="tvPause" class="key main" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button><button id="tvSkip" class="key" type="button" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 5H19v14h-2.6zM5 5l10.4 7L5 19z"/></svg></button></div><div id="upNext"><small id="upLabel" hidden>NEXT</small><div id="upList"></div></div><span id="tvStatus" role="status">Connecting…</span><span id="tvDelay" hidden></span><div id="join" hidden><div>Scan to sing<b id="joinCode"></b></div><img id="joinQr" alt="Scan to sing"></div></footer>
 </main>
 <main id="phone" hidden>
+ <header id="me" hidden><button id="games" class="plain" type="button" hidden>‹ Games</button><span id="myName"></span></header>
  <button id="mic" class="go" type="button"><span id="micText">🎤 Turn on mic</span><span id="level" aria-hidden="true"><i></i></span></button>
  <p id="phoneStatus" role="status" class="muted"></p>
  <form id="search" role="search" hidden><span aria-hidden="true">🔍</span><input id="songText" type="search" enterkeyhint="search" placeholder="Search a song" aria-label="Search a song" autocomplete="off"><button id="clear" type="button" aria-label="Clear" hidden>✕</button></form>

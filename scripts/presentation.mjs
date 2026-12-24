@@ -18,6 +18,6 @@ export function decoratePage(html){
       if(file.endsWith('.svg')){const prefix='party-'+(++artIndex)+'-';content=content.replace(/id="([^"]+)"/g,(_,id)=>'id="'+prefix+id+'"').replace(/url\(#([^)]+)\)/g,(_,id)=>'url(#'+prefix+id+')');}
       return content;
     });
-  return html.replaceAll('__VOLLEY_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('volley-cover.jpg',root)).toString('base64')).replaceAll('__COOP_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('coop-cover.jpg',root)).toString('base64')).replaceAll('__POKER_NIGHT_ART__',()=> 'data:image/svg+xml,'+encodeURIComponent(fs.readFileSync(new URL('poker-night.svg',root),'utf8')))
+  return html.replaceAll('__VOLLEY_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('volley-cover.jpg',root)).toString('base64')).replaceAll('__COOP_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('coop-cover.jpg',root)).toString('base64')).replaceAll('__KARAOKE_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('karaoke-cover.jpg',root)).toString('base64')).replaceAll('__POKER_NIGHT_ART__',()=> 'data:image/svg+xml,'+encodeURIComponent(fs.readFileSync(new URL('poker-night.svg',root),'utf8')))
     .replace(/__SPEED_POSTER_(50|100|150)__/g,(_,cc)=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('menu-previews/kart-'+cc+'.jpg',root)).toString('base64')).replaceAll('__KART_COVER_ART__',()=> 'data:image/jpeg;base64,'+fs.readFileSync(new URL('kart-cover.jpg',root)).toString('base64'));
 }

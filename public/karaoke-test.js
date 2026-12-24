@@ -1,5 +1,6 @@
 /*KARAOKE_CLAP_JS*/
-/* Unlisted karaoke sound test. /karaoke-test is the TV; /karaoke-test?room=CODE is a phone.
+/* Karaoke. The game menu opens it in a frame on the TV and on every phone (see CPKaraokeHost in tv.html and play.html).
+ * It also runs alone as an unlisted test: /karaoke-test is the TV; /karaoke-test?room=CODE is a phone.
  * The voice goes straight from phone to TV over the local network; the room server only introduces them. */
 (function () {
   var MAX_MICS = 4;
@@ -13,7 +14,11 @@
   // Kept out of the page as a constructor call so the build doesn't add the game pages' socket helpers.
   var Socket = window.WebSocket;
 
+  // Inside Couchparty the page around this one already has the connection, the room and everyone's names.
+  var party = null; try { party = window.parent !== window && window.parent.CPKaraokeHost || null; } catch (e) {}
+
   function connect(hello, onMessage, onState) {
+    if (party) { party.open(function (m) { if (m.t === 'party:lost') onState(false); else onMessage(m); }); return { send: party.send, room: party.room }; }
     var ws, wait = 500, stopped = false;
     function open() {
       ws = new Socket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -58,10 +63,10 @@
     var m = /(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{11})(?![\w-])/.exec(text);
     return m && /youtu\.?be/.test(text) ? m[1] : null;
   }
-  // Singers have no names to type: each phone is known by the color the room gave it.
+  // On the test page singers have no names to type: each phone is known by the color the room gave it.
   var COLOR_NAMES = { '#FFC83D': 'Yellow', '#5EE6C8': 'Teal', '#8FB4FF': 'Blue', '#FF9F6B': 'Orange', '#FF7AB6': 'Pink', '#B79CFF': 'Purple', '#9BE36B': 'Green', '#F4F5FA': 'White' };
   function el(tag, className, text) { var e = document.createElement(tag); if (className) e.className = className; if (text) e.textContent = text; return e; }
-  function who(song) { return COLOR_NAMES[song.color] || 'Singer'; }
+  function who(song) { return song.name && song.name !== 'Singer' ? song.name : COLOR_NAMES[song.color] || 'Singer'; }
   var ICONS = { Pause: 'M6 5h4v14H6zM14 5h4v14h-4z', Play: 'M7 4.5v15l12.5-7.5z' };
   function playKey(button, paused) { var name = paused ? 'Play' : 'Pause'; button.setAttribute('aria-label', name); button.querySelector('path').setAttribute('d', ICONS[name]); }
   function dot(song) { var d = el('i', 'dot'); d.style.background = song.color; return d; }
@@ -77,7 +82,7 @@
     $('tvDelay').hidden = !measure;
     function status(text) { $('tvStatus').textContent = text; }
     function singers() { return Object.keys(peers).filter(function (p) { return peers[p].element || peers[p].relay; }).length; }
-    function refresh() { var n = singers(); status(!code ? 'Connecting…' : n ? n + (n === 1 ? ' mic' : ' mics') + ' on' : queue.now ? '' : 'Waiting for a phone'); }
+    function refresh() { var n = singers(); status(!code ? 'Connecting…' : n ? n + (n === 1 ? ' mic' : ' mics') + ' on' : queue.now || party ? '' : 'Waiting for a phone'); }
     function drop(p) {
       var peer = peers[p]; if (!peer) return;
       delete peers[p]; delete clapping[p]; if (peer.pc) { peer.pc.onconnectionstatechange = null; peer.pc.close(); }
@@ -145,7 +150,12 @@
       $('nextTitle').textContent = q.now.title; $('nextWho').textContent = ''; $('nextWho').appendChild(dot(q.now)); $('nextWho').appendChild(document.createTextNode(who(q.now) + ', you\'re on'));
       screen('nextUp'); card = setTimeout(start, 5000); strip();
     }
-    function screen(id) { ['welcome', 'nextUp', 'player'].forEach(function (x) { $(x).hidden = x !== id; }); $('join').hidden = id === 'welcome'; }
+    function screen(id) { ['welcome', 'nextUp', 'player'].forEach(function (x) { $(x).hidden = x !== id; }); $('join').hidden = id === 'welcome' && !party; }
+    function crew(players) {
+      var list = $('crewList'); list.textContent = '';
+      players.forEach(function (p) { var chip = el('span'), first = el('i', '', p.name.charAt(0).toUpperCase()); first.style.background = p.color; chip.appendChild(first); chip.appendChild(document.createTextNode(p.name)); list.appendChild(chip); });
+    }
+    if (party) { $('invite').hidden = true; $('crew').hidden = false; $('join').hidden = false; }
     function strip() {
       var list = $('upList'); list.textContent = ''; $('upLabel').hidden = !queue.next.length; $('upLabel').textContent = card ? 'THEN' : 'NEXT';
       queue.next.slice(0, 4).forEach(function (s) { var item = el('span'); item.appendChild(dot(s)); item.appendChild(document.createTextNode(s.title)); list.appendChild(item); });
@@ -172,7 +182,7 @@
     }
     function finished(entry) { if (queue.now && (entry === undefined || entry === current)) net.send({ t: 'song:ended', turn: queue.turn }); }
     // Songs would bury the claps, so they stop while anyone measures.
-    var HELD = -1, held = false, tuneReady = null, relayReady = null;
+    var HELD = -1, leaving = null, held = false, tuneReady = null, relayReady = null;
     function resume() { if (held && !Object.keys(clapping).length) { held = false; if (yt) yt.playVideo(); } }
     // Back starts the song over, or goes to the one before when this one has barely begun.
     function goBack() {
@@ -192,6 +202,11 @@
     }
     $('tvPause').onclick = toggle;
     document.addEventListener('keydown', function (e) { // space bar or a TV remote's play/pause key
+      // A remote's Back button leaves for the game menu, in case no phone is left to do it. It takes two presses.
+      if (party && (/^(Escape|GoBack|BrowserBack|Backspace)$/.test(e.key) || e.keyCode === 10009 || e.keyCode === 461)) {
+        e.preventDefault(); if (leaving) { party.leave(); return; }
+        status('Press again for the games.'); leaving = setTimeout(function () { leaving = null; refresh(); }, 3000); return;
+      }
       if (e.key === 'MediaTrackNext') { e.preventDefault(); skip(); } else if (e.key === 'MediaTrackPrevious') { e.preventDefault(); goBack(); }
       else if (e.key === 'MediaPlayPause' || (e.key === ' ' && !/INPUT|BUTTON/.test(e.target.tagName))) { e.preventDefault(); toggle(); }
     });
@@ -301,9 +316,10 @@
       net = connect(function () { return { t: 'tv:hello', room: code || saved || undefined }; }, function (m) {
         if (m.t === 'tv:room') {
           code = m.code; try { sessionStorage.setItem('karaokeRoom', code); } catch (e) {}
-          var q = qrcode(0, 'L'); q.addData(location.origin + '/karaoke-test?room=' + code + (measure ? '&measure=1' : '')); q.make();
+          var q = qrcode(0, 'L'); q.addData(m.join || location.origin + '/karaoke-test?room=' + code + (measure ? '&measure=1' : '')); q.make();
           $('qr').src = $('joinQr').src = q.createDataURL(8, 0); $('code').textContent = $('joinCode').textContent = code; refresh();
           net.send({ t: 'song:hello', queue: queue });
+        } else if (m.t === 'party') { crew(m.players);
         } else if (m.t === 'songs') { show(m);
         } else if (m.t === 'song:toggle') { toggle();
         } else if (m.t === 'song:back') { goBack();
@@ -352,13 +368,15 @@
   function phone() {
     document.body.className = 'phone-surface'; $('phone').hidden = false;
     var stream = null, audio = null, meter = null, peer = null, pid = null, joined = false, measuring = false, asks = 0, blocked = false, retry = null;
-    try { pid = sessionStorage.getItem('karaokePid:' + room); } catch (e) {}
+    if (!party) try { pid = sessionStorage.getItem('karaokePid:' + room); } catch (e) {}
     function status(text, trouble) { $('phoneStatus').textContent = text; $('phoneStatus').className = trouble ? 'trouble' : 'muted'; }
     function mic(text) { $('micText').textContent = text; }
     function say(m) { if (!peer || !peer.channel || peer.channel.readyState !== 'open') return false; peer.channel.send(JSON.stringify(m)); return true; }
     var net = connect(function () { return { t: 'join', room: room, name: 'Singer', pid: pid || undefined }; }, function (m) {
-      if (m.t === 'joined') { pid = m.pid; joined = true; try { sessionStorage.setItem('karaokePid:' + room, pid); } catch (e) {} $('search').hidden = false; if (stream && !peer) call(); }
+      if (m.t === 'joined') { pid = m.pid; joined = true; if (!party) try { sessionStorage.setItem('karaokePid:' + room, pid); } catch (e) {} $('search').hidden = false; if (stream && !peer) call(); }
       else if (m.t === 'songs') showQueue(m);
+      else if (m.t === 'party') showMe(m.you);
+      else if (m.t === 'party:over') { if (stream) micOff(); }
       else if (m.t === 'song:results') showResults(m);
       else if (m.t === 'song:added') added(m);
       else if (m.t === 'error') status('This code has expired. Scan the TV again.', true);
@@ -368,6 +386,11 @@
       else if (m.t === 'mic:signal' && peer && m.session === peer.session && peer.relay) peer.heard(m);
       else if (m.t === 'mic:signal' && peer && m.session === peer.session) applyRemote(peer, m).catch(function () {});
     }, function () { joined = false; });
+    // The host's way back to the menu. It stops the song for everyone, so it asks first.
+    var sure = null;
+    function calm() { clearTimeout(sure); sure = null; $('games').className = 'plain'; $('games').textContent = '‹ Games'; }
+    function showMe(you) { $('me').hidden = false; $('games').hidden = !you.isHost; $('myName').textContent = ''; $('myName').appendChild(dot(you)); $('myName').appendChild(document.createTextNode(you.name)); }
+    $('games').onclick = function () { if (sure) { calm(); party.leave(); return; } $('games').className = 'plain sure'; $('games').textContent = 'Stop karaoke?'; sure = setTimeout(calm, 3000); };
     // While the voice takes the backup route, quietly keep trying the direct one and move over as soon as it works.
     var trial = null, trialTimer = null, trialWait = 5000;
     function endTrial() { clearTimeout(trialTimer); var t = trial; trial = null; if (t) { clearTimeout(t.timer); t.pc.onconnectionstatechange = null; t.pc.close(); if (t.sender) { t.source.disconnect(); t.sender.port.onmessage = null; } } }
@@ -587,5 +610,5 @@
     $('clap').onclick = function () { if (stream && !measuring) clapTest(); };
   }
   document.addEventListener('visibilitychange', stayAwake);
-  if (/^[A-Z0-9]{4}$/.test(room)) phone(); else tv();
+  if (party ? party.role === 'phone' : /^[A-Z0-9]{4}$/.test(room)) phone(); else tv();
 }());

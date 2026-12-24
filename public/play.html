@@ -162,6 +162,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: #FFC83D; }
   </div>
   <div class="screen" id="volley" style="position:fixed;inset:0;z-index:30;background:#142d3f"></div>
   <div class="screen" id="coop" style="position:fixed;inset:0;z-index:30;background:#161f2b"></div>
+  <div class="screen" id="karaoke" style="position:fixed;inset:0;z-index:30;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#0b1424"></div>
 
 
   <div class="screen" id="kart">
@@ -279,12 +280,13 @@ function connect() {
     if(m.t==='rtc:signal'&&window.CPKartDirectPhone)window.CPKartDirectPhone.receive(m);
     if (m.t === 'ping') return send({ t: 'pong' });
     if (m.t === 'error') { joinFailure(m.msg); }
-    else if (m.t === 'joined') { joined = true; pid = m.pid; store.set('cp_pid', pid); store.set('cp_room', m.room); try{history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':''));}catch{} }
+    else if (m.t === 'joined') { joined = true; pid = m.pid; karaokeHear?.(m); store.set('cp_pid', pid); store.set('cp_room', m.room); try{history.replaceState(null, '', '/play?room=' + m.room + (testing ? '&test=1' : '')+(networkHealth?.enabled?'&debug=latency':''));}catch{} }
     else if (m.t === 'state' && joined) {
       try{render(m.s, m.you);clearJoinWait();}catch{joinFailure('Connected to the room, but the lobby could not open. Reload this page and try again.');}
     }
     else if(m.t==='volley:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='volley'){S.g=m.g;renderVolley();}
     else if(m.t==='coop:frame'&&joined&&S?.phase==='game'&&S.g?.kind==='coop'){S.g=m.g;renderCoop();}
+    else if (/^(song|mic:)/.test(m.t)) { if (m.t === 'songs') lastSongs = m; karaokeHear?.(m); }
     else if (m.t === 'khud' && joined) kartHud(m.h);
     else if (m.t === 'kev' && joined) kartEvent(m);
     else if (m.t === 'fx' && joined) {
@@ -292,7 +294,7 @@ function connect() {
       if (m.pid === pid && PHONE_FX[m.n]) PHONE_FX[m.n]();
     }
   };
-  ws.onclose = () => { if(ws!==socket)return;clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); window.CPRoomRoster?.reconnecting(); if (joined) {show('connecting');watchJoin();} reconnectTimer=setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+  ws.onclose = () => { if(ws!==socket)return;clearKartFocus(document.hidden); window.CPKartDirectPhone?.stop();clearVolleyFocus(); stopVolley(); karaokeHear?.({t:'party:lost'}); window.CPRoomRoster?.reconnecting(); if (joined) {show('connecting');watchJoin();} reconnectTimer=setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
 }
 function clearJoinWait(){clearTimeout(joinTimer);joinTimer=null;}
 function joinBusy(on){$('joinBtn').disabled=on;$('joinBtn').textContent=on?'Joining…':'Join game';$('joinBtn').setAttribute('aria-busy',String(on));}
@@ -762,9 +764,11 @@ function render(s, you) {
   else if (s.g && s.g.kind === 'kart') renderKart();
   else if (s.g && s.g.kind === 'volley') renderVolley();
   else if (s.g && s.g.kind === 'coop') renderCoop();
+  else if (s.g && s.g.kind === 'karaoke') renderKaraoke();
   if (!(s.g && s.g.kind === 'kart')) kartStop();
   if (!(s.g && s.g.kind === 'volley')) stopVolley();
   if (!(s.g && s.g.kind === 'coop')) stopCoop();
+  if (!(s.g && s.g.kind === 'karaoke')) stopKaraoke();
 }
 
 window.CPKartArtReady=()=>{if(S&&YOU&&S.g?.kind==='kart')try{render(S,YOU);}catch{}};
@@ -795,6 +799,20 @@ window.addEventListener('message',e=>{
 window.addEventListener('blur',clearCoopFocus);
 window.addEventListener('pagehide',clearCoopFocus);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearCoopFocus();});
+let karaokeFrame=null,karaokeHear=null,lastSongs=null;
+// Karaoke runs in a frame and shares this page's connection, so nobody joins twice.
+window.CPKaraokeHost={
+  role:'phone',
+  open(hear){karaokeHear=hear;setTimeout(()=>{if(karaokeHear!==hear)return;karaokeParty();if(ws?.readyState===1&&joined)hear({t:'joined',pid});if(lastSongs)hear(lastSongs);},0);},
+  send,room:()=>!!ws&&ws.bufferedAmount<6000,leave:()=>send({t:'quit'}),
+};
+function karaokeParty(){if(karaokeHear&&YOU)karaokeHear({t:'party',you:{name:YOU.name,color:YOU.color,isHost:YOU.isHost}});}
+function renderKaraoke(){
+  show('karaoke');
+  if(!karaokeFrame){karaokeFrame=document.createElement('iframe');karaokeFrame.title='Karaoke';karaokeFrame.allow='microphone; autoplay; screen-wake-lock';karaokeFrame.src='/karaoke';karaokeFrame.style.cssText='width:100%;height:100%;border:0;flex:1';$('karaoke').appendChild(karaokeFrame);}
+  karaokeParty();
+}
+function stopKaraoke(){if(karaokeFrame){karaokeHear?.({t:'party:over'});karaokeHear=null;karaokeFrame.remove();karaokeFrame=null;}}
 window.clearVolleyFocus=clearVolleyFocus;
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||!volleyFrame||e.source!==volleyFrame.contentWindow||S?.g?.kind!=='volley')return;

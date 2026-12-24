@@ -44,6 +44,7 @@ body.kart-race.kart-idle .tv-fullscreen:not(:focus-visible), body.kart-race.kart
 /* Games and results: no credits or sound hint over the picture (the lobby shows them); Fullscreen returns when the mouse moves. */
 body.playing #credits, body.playing #menuMusicCredit, body.playing #soundHint { display: none !important; }
 body.playing .tv-fullscreen { transition: opacity .35s; }
+body.singing .tv-fullscreen { top: 14px; bottom: auto; } /* the join code sits in the corner below */
 body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointer-events: none; }
 
 /*POKER_CELEBRATION_CSS*/
@@ -198,6 +199,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
 <div id="volley" class="screen" style="padding:0;position:absolute;inset:0"></div>
 <div id="coopSetup" class="screen"><div class="row between"><div class="logo">Couch<span>Party</span></div><div class="muted">Lumen &amp; Tide</div></div><div class="tv-table-setup"><img src="__COOP_ART__" alt="Lumen and Tide" style="width:100%;border-radius:24px"><div><h1>Lumen &amp; Tide</h1><p class="party-copy">☀️ + 🔔 · 1–2 players</p><div class="table-stakes" id="coopRules"></div><p class="muted" id="coopReady"></p></div></div></div>
 <div id="coop" class="screen" style="padding:0;position:absolute;inset:0"></div>
+<div id="karaoke" class="screen" style="padding:0;position:absolute;inset:0;z-index:15"></div>
 <div id="poker" class="screen">
   <div class="row between">
     <div class="logo">Card Club · <span id="pkStreet">Preflop</span></div>
@@ -332,7 +334,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
   function musicFor(s) {
     if(s.paused){for(var name in musicTracks)musicTracks[name].pause();return;}
     var g = s && s.phase !== 'lobby' && s.g;
-    if (g && g.kind === 'coop') { for (var cn in musicTracks) musicTracks[cn].pause(); $('menuMusicCredit').style.display = 'none'; return; }
+    if (g && (g.kind === 'coop' || g.kind === 'karaoke')) { for (var cn in musicTracks) musicTracks[cn].pause(); $('menuMusicCredit').style.display = 'none'; return; }
     var volley=g && g.kind==='volley', volleyResults=s && s.phase==='final' && s.selected==='volley';
     if (!g || g.kind !== 'kart' || g.phase === 'menu' || (g.phase === 'race' && g.raceId !== victoryRaceId)) kartCelebrating = false;
     var kartResults = s && s.phase === 'final' && s.selected === 'kart' && s.results && s.results.length;
@@ -345,6 +347,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
   function music(on) {
     if(on&&S&&S.paused)return;
     if(on&&document.hidden)return;
+    if(on&&karaokeFrame)return;
     // Key presses during a race must not restart menu music over the race score.
     if (on && typeof KART !== 'undefined' && KART.engine && musicWant !== 'kart-victory') return;
     if (!on) {
@@ -407,7 +410,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
       if(m.t==='rtc:signal'&&kartDirect)kartDirect.receive(m);
       if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
       if (m.t === 'tv:room') {
-        code = m.code;
+        code = m.code; if (karaokeHear) karaokeHear({ t: 'tv:room', code: code, join: location.origin + '/play?room=' + code });
         testMessage({t:'cp:test-room',room:code});
         if (window.history && history.replaceState) history.replaceState(null, '', (embeddedTest ? '/tv?room=' + code + '&test=1' : '/?room=' + code)+((/[?&]look=(?:real|classic)\b/.exec(location.search)||[''])[0].replace('?','&'))+(networkHealth&&networkHealth.enabled?'&debug=latency':''));
         $('code').textContent = code;
@@ -416,10 +419,11 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
       } else if (m.t === 'state') { render(m.s); testMessage({t:'cp:test-state',s:m.s}); }
       else if(m.t==='volley:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='volley'){S.g=m.g;renderVolley(m.g);}
       else if(m.t==='coop:frame'&&S&&S.phase==='game'&&S.g&&S.g.kind==='coop'){if(!m.g.compact)S.g=m.g;renderCoop(m.g);}
-      else if (m.t === 'fx' && FX[m.n]) FX[m.n]();
+      else if (/^(song|mic:)/.test(m.t)) { if (karaokeHear) karaokeHear(m); }
+      else if (m.t === 'fx' && FX[m.n]) { if (!karaokeFrame) FX[m.n](); }
       else if (m.t === 'kin' && KART.engine) {if(kartDirect)kartDirect.server(m);else KART.engine.setInput(m.p, { steer: m.s, gas: m.g, brake: m.b, drift: m.d, item: m.i, aim: m.a });}
     };
-    ws.onclose = function () { if(kartDirect)kartDirect.stop();$('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+    ws.onclose = function () { if(kartDirect)kartDirect.stop();if(karaokeHear)karaokeHear({t:'party:lost'});$('status').textContent = 'Reconnecting…'; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
   }
   // Draws the join QR right here (no extra download), so it shows the moment the room code arrives.
   function qrSrc(url) {
@@ -440,6 +444,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
     S = s;
     if(gamePause)gamePause.update(s);
     document.body.classList.toggle('playing', s.phase === 'final' || s.phase === 'game');
+    document.body.classList.toggle('singing', !!s.g && s.g.kind === 'karaoke');
     toast(s.notice);
     musicFor(s);
     if (s.phase === 'lobby') renderLobby(s);
@@ -449,11 +454,13 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
     else if (s.g && s.g.kind === 'kart') renderKart(s.g);
     else if (s.g && s.g.kind === 'volley') renderVolley(s.g);
     else if (s.g && s.g.kind === 'coop') renderCoop(s.g);
+    else if (s.g && s.g.kind === 'karaoke') renderKaraoke();
     if (!(s.g && s.g.kind === 'kart')) stopKart();
     if (!(s.g && s.g.kind === 'volley')) stopVolley();
     if (!(s.g && s.g.kind === 'coop')) stopCoop();
+    if (!(s.g && s.g.kind === 'karaoke')) stopKaraoke();
     if(KART.engine)KART.engine.setPaused(!!s.paused);
-    if(!s.paused&&musicOn)music(true);
+    if(!s.paused&&musicOn&&!karaokeFrame)music(true);
   }
 
   var volleyFrame=null;
@@ -487,6 +494,21 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
   function volleySound(){try{if(volleyFrame && volleyFrame.contentWindow.CPVolleySound)volleyFrame.contentWindow.CPVolleySound();}catch(e){}}
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data?.t==='volley:audio')music(e.data.enabled===true);});
   window.addEventListener('message',function(e){if(e.origin===location.origin&&volleyFrame&&e.source===volleyFrame.contentWindow&&e.data&&e.data.t==='volley:ready'&&S&&S.g&&S.g.kind==='volley'){renderVolley(S.g);if(AC&&AC.state==='running')volleySound();gameMsg({t:'tv:game',a:'volley:ready'});}});
+
+  // Karaoke runs in a frame and shares this page's connection, so nobody joins twice.
+  var karaokeFrame=null,karaokeHear=null;
+  window.CPKaraokeHost={
+    role:'tv',
+    open:function(hear){karaokeHear=hear;setTimeout(function(){if(karaokeHear!==hear)return;hear({t:'tv:room',code:code,join:location.origin+'/play?room='+code});karaokeParty();},0);},
+    send:gameMsg,room:function(){return true;},leave:function(){sendKey('menu');}
+  };
+  function karaokeParty(){if(karaokeHear&&S)karaokeHear({t:'party',players:S.players.filter(function(p){return p.connected;})});}
+  function renderKaraoke(){
+    show('karaoke');
+    if(!karaokeFrame){karaokeFrame=document.createElement('iframe');watchFrameMouse(karaokeFrame);karaokeFrame.title='Karaoke';karaokeFrame.src='/karaoke';karaokeFrame.allow='autoplay; encrypted-media; fullscreen';karaokeFrame.style.cssText='width:100%;height:100%;border:0';karaokeFrame.addEventListener('load',function(){if(karaokeFrame)karaokeFrame.contentWindow.focus();});$('karaoke').appendChild(karaokeFrame);}
+    karaokeParty();
+  }
+  function stopKaraoke(){if(karaokeFrame){karaokeHear=null;karaokeFrame.remove();karaokeFrame=null;window.focus();}}
 
   /* ---------- Kario Mart (3D, loaded on demand from the public repo) ---------- */
   var KART_JS = '/game-assets/web-dist/kart.js?ref=__KART_REF__';
@@ -687,7 +709,7 @@ body.playing:not(.mouse) .tv-fullscreen:not(:focus-visible) { opacity: 0; pointe
       var g = s.games[i];
       var st = s.settings && s.settings[g.id];
       var gi = KA.info(g.id);
-      html += '<div class="tile" data-preview-game="'+g.id+'"><div class="pic">' + KA.game(g.id) + '</div><div class="t">' + esc(g.name) + '</div><div class="b muted">' + esc(gi.tag || g.blurb) + ' · ' + esc(gi.players || (g.min + '–' + g.max + ' players')) + '</div></div>';
+      html += '<div class="tile" data-preview-game="'+g.id+'"><div class="pic">' + KA.game(g.id) + '</div><div class="t">' + esc(g.name) + '</div><div class="b muted">' + esc((gi.players || (g.min + '–' + g.max + ' players')).replace(/ [·+].*/, '')) + '</div></div>';
     }
     CPMenuPreviews.render($('tiles'),html,s.selected,true);
     html = '';
