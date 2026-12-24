@@ -80,7 +80,7 @@ let songs = createSongs({ key: process.env.YOUTUBE_API_KEY || '' });
 export function useSongs(service) { songs = service; }
 
 // ---------- the room's queue ----------
-const view = (room) => ({ t: 'songs', now: room.songs.now, next: room.songs.next, turn: room.songs.turn });
+const view = (room) => ({ t: 'songs', now: room.songs.now, next: room.songs.next, turn: room.songs.turn, paused: room.songs.paused });
 export function sendSongs(room, send, only) {
   if (!room.songs) return;
   const s = JSON.stringify(view(room));
@@ -88,12 +88,22 @@ export function sendSongs(room, send, only) {
   for (const tv of room.tvs) send(tv, s);
   for (const p of room.players.values()) send(p.ws, s);
 }
-function advance(q) { q.now = q.next.shift() || null; q.turn++; }
+function advance(q) { q.now = q.next.shift() || null; q.turn++; q.paused = false; }
+// If the server restarted mid-party, the TV hands back the queue it was showing.
+function restore(saved) {
+  const text = (v, n) => String(v ?? '').slice(0, n);
+  const clean = (s) => s && validId(s.id) && Number.isSafeInteger(s.entry) ? {
+    id: s.id, title: text(s.title, 120), channel: text(s.channel, 60), seconds: Number(s.seconds) || 0,
+    entry: s.entry, p: text(s.p, 20), name: text(s.name, 12), color: /^#[0-9A-F]{6}$/i.test(s.color) ? s.color : '#F4F5FA',
+  } : null;
+  const now = clean(saved?.now), next = (Array.isArray(saved?.next) ? saved.next : []).slice(0, MAX_QUEUE).map(clean).filter(Boolean);
+  return { now, next: now ? next : [], turn: Number.isSafeInteger(saved?.turn) ? saved.turn : 0, paused: false, entry: Math.max(0, now?.entry || 0, ...next.map((s) => s.entry)), searches: 0 };
+}
 
 // Returns true when the message was a karaoke one. `me` is null for a TV.
 export function songMessage(room, me, ws, m, send) {
   if (!m.t.startsWith('song:')) return false;
-  const q = room.songs ||= { now: null, next: [], turn: 0, entry: 0, searches: 0 };
+  const q = room.songs ||= restore(m.t === 'song:hello' && !me ? m.queue : null);
   const changed = () => sendSongs(room, send);
   if (m.t === 'song:search' && me) {
     const key = searchKey(m.q), answer = (body) => send(ws, { t: 'song:results', q: String(m.q || '').slice(0, 80), ...body });
@@ -114,6 +124,12 @@ export function songMessage(room, me, ws, m, send) {
       if (!q.now) advance(q);
       changed(); send(ws, { t: 'song:added', id: m.id, place: q.next.length });
     });
+  } else if (m.t === 'song:hello') {
+    changed();
+  } else if (m.t === 'song:toggle' && me) {
+    send(room.tvs.values().next().value, { t: 'song:toggle' });
+  } else if (m.t === 'song:playing' && !me && q.now && q.paused === !!m.on) {
+    q.paused = !m.on; changed();
   } else if (m.t === 'song:remove' && me) {
     const i = q.next.findIndex((s) => s.entry === m.entry && s.p === me.id);
     if (i >= 0) { q.next.splice(i, 1); changed(); }

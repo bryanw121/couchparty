@@ -339,7 +339,8 @@ export function handleSocket(ws) {
       if (p && p.ws === ws) {
         p.connected = false;
         p.ws = null;
-        if (room.phase === 'lobby') room.players.delete(pid);
+        // A karaoke singer whose phone slept keeps their color and their songs.
+        if (room.phase === 'lobby' && !room.songs) room.players.delete(pid);
         if (room.game && room.game.leave) room.game.leave(p);
       }
     }
