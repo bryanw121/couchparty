@@ -21,6 +21,7 @@ const server = http.createServer(async (req, res) => {
   if(['/volley','/volley-solo'].includes(url.pathname.replace(/\/+$/,''))){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('volley.html')));return;}
   if(['/coop','/coop-solo'].includes(url.pathname.replace(/\/+$/,''))){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('coop.html')));return;}
   if(url.pathname.replace(/\/+$/,'')==='/test'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('phone-test.html')));return;}
+  if(url.pathname.replace(/\/+$/,'')==='/karaoke-test'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(inc(read('karaoke-test.html')));return;}
   if(url.pathname.startsWith('/game-assets/')){
     const path=url.pathname.slice('/game-assets/'.length),type=assetType(path);
     const file=type&&new URL('../'+path,import.meta.url);

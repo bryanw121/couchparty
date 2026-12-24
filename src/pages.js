@@ -10,6 +10,13 @@ let soloCache={ref:null,page:null};
 let testCache={ref:null,page:null};
 let volleyCache={ref:null,page:null};
 let coopCache={ref:null,page:null};
+let karaokeCache={ref:null,page:null};
+export async function getKaraokeTest(){
+  const ref=String(process.env.PAGES_REF||'').trim();
+  if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
+  if(karaokeCache.ref===ref&&karaokeCache.page)return karaokeCache.page;
+  try{const response=await fetch(CDN+ref+'/web-dist/pages/karaoke-test.html');if(!response.ok)return WAIT('The karaoke test is loading…');const page=await response.text();karaokeCache={ref,page};return page;}catch{return WAIT('The karaoke test is loading…');}
+}
 export async function getCoop(){
   const ref=String(process.env.PAGES_REF||'').trim();
   if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
