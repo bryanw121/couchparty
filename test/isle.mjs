@@ -1,4 +1,5 @@
 // Lantern Isle: the open map can be finished from either hero's side, each shared power needs both heroes, and nobody gets stuck.
+import { PLACES } from '../src/games/isle-places.js';
 import assert from 'node:assert/strict';
 import { createIsle, step, setInput } from '../src/games/isle-sim.js';
 import { encode, apply, createFeed } from '../src/games/isle-wire.js';
@@ -72,6 +73,10 @@ for (const human of [0, 1]) { // every wonder can be solved by one person of eit
   }
   assert.ok(travel(s, 'peak')); run(s, 3.5); assert.ok(s.players.every((p) => p.y > 33 && Math.hypot(p.x - 12, p.z + 114) < 9)); assert.equal(travel(s, 'lampA'), false);
 }
+for (const q of PLACES) { // the phone's map puts every place where the isle has it, and each can be flown to
+  const s = pair(), n = s.level.lenses.find((k) => k.id === q.id); if (q.gift) { assert.deepEqual([n.x, n.z, n.gift], [q.x, q.z, q.gift], q.id); assert.equal(travel(s, q.id), false); n.lit = true; } run(s, 0.2);
+  assert.ok(travel(s, q.id), q.id); run(s, 4); for (const p of s.players) assert.ok(p.grounded && Math.hypot(p.x - (q.gift ? q.x : 0), p.z - (q.gift ? q.z : 8)) < 16, q.id + JSON.stringify([p.x, p.y, p.z]));
+}
 { // chests need both heroes
   const s = pair(), [L, T] = s.players, c = s.level.chests[3]; put(L, c.x + 1, c.y + 0.2, c.z); run(s, 1); assert.equal(c.open, false); put(T, c.x - 1, c.y + 0.2, c.z); run(s, 1); assert.equal(c.open, true);
 }
@@ -131,8 +136,13 @@ for (const seed of [3, 11, 29]) { // mashing every button never throws, leaves t
   const at = () => g.pub(true).f.p; const x0 = at()[0][0]; for (let i = 0; i < 6; i++) { g.input(people[0], { t: 'coop:input', x: 1, z: 0 }); await wait(60); } assert.ok(at()[0][0] > x0 + 1, 'the stick walks Lumen');
   const late = { id: 'p2', name: 'Ben' }; g.join(late); assert.deepEqual(g.pub(false).players.map((p) => [p.id, p.bot]), [['p1', false], ['p2', false]], 'a friend takes the computer seat'); g.join({ id: 'p3', name: 'Cy' }); assert.equal(g.priv({ id: 'p3' }).playing, false, 'two seats only');
   g.leave(late); assert.equal(g.pub(false).players[1].bot, true); g.join(late); assert.equal(g.pub(false).players[1].bot, false);
+  // the phone's map: no places before the first light, only lit ones can be picked, and one tap moves both heroes
+  assert.deepEqual(g.pub(false).map.lit, []); g.input(late, { t: 'coop:travel', to: 'windmill' }); g.input(late, { t: 'coop:travel', to: 'nowhere' }); g.input({ id: 'p3' }, { t: 'coop:travel', to: 'home' }); await wait(60); assert.equal(g.pub(true).f.p[0][7], 0, 'unlit places and spectators do nothing');
   g.setPaused(true); await wait(40); const n = sent.length; await wait(100); assert.equal(sent.length, n, 'paused'); g.setPaused(false);
   const kept = g.again(); assert.ok(kept.isle); g.quit(); assert.equal(ended.length, 2); assert.ok('lights' in ended[0].stats && 'stars' in ended[0].stats);
-  kept.isle.lit = ['lampA', 'windmill']; const next = coop.start({ ...ctx, again: kept }); assert.deepEqual(next.pub(true).f.gi, ['wings'], 'play again carries on'); next.stop();
+  kept.isle.lit = ['lampA', 'windmill']; const next = coop.start({ ...ctx, again: kept }); assert.deepEqual(next.pub(true).f.gi, ['wings'], 'play again carries on');
+  next.tvInput({ a: 'coop:ready' }); await wait(700); const map = next.pub(false).map; assert.deepEqual(map.lit, ['lampA', 'windmill']); assert.ok(map.seen.includes('windmill')); assert.ok(JSON.stringify(next.pub(false)).length < 700, 'phones stay light');
+  next.input(late, { t: 'coop:travel', to: 'windmill' }); await wait(60); next.input(people[0], { t: 'coop:travel', to: 'home' }); await wait(2600); // the second tap waits for the landing
+  assert.ok(next.pub(false).map.at.every(([x]) => x > -72), 'both are on the way home'); await wait(1500); assert.ok(next.pub(false).map.at.every(([x, z]) => Math.hypot(x, z - 8) < 6), 'both landed in town ' + JSON.stringify(next.pub(false).map.at)); next.stop();
 }
 console.log('isle ok');

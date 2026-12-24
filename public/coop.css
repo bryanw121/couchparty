@@ -79,3 +79,18 @@ button:active,button.held{transform:translateY(2px);filter:brightness(1.2)}
 #heroChips .hero{padding:5px!important}
 #heroChips .hero.t{padding:5px!important}
 #hud .tools button{min-width:44px;font-size:18px}
+
+/* Lantern Isle's map on the phone: an icon in the top bar, and a full screen with lit places as buttons */
+.map-button{width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;background:#ffd36b;color:#1b2430;box-shadow:0 0 0 4px #ffd36b2e}
+.map-button svg{width:26px;height:26px}
+.map-button[hidden],.isle-map[hidden],.isle-map [hidden]{display:none}
+.isle-map{position:fixed;inset:0;z-index:50;background:#184e64;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.isle-sheet{position:absolute;left:50%;top:50%;height:104%;aspect-ratio:264/260;transform:translate(-50%,-50%)}
+@media(max-aspect-ratio:1/1){.isle-sheet{height:auto;width:100%}}
+.isle-sheet img{display:block;width:100%;height:100%;pointer-events:none}
+.isle-spot{position:absolute;width:50px;height:50px;margin:-25px;padding:0;display:grid;place-items:center;border:3px solid #fff;border-radius:50%;color:#10252b;box-shadow:0 0 0 6px #ffffff3d,0 3px 12px #0009}
+.isle-spot svg{width:27px;height:27px}
+.isle-dark{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;background:#0d2733b0;border:2px solid #ffffff80;pointer-events:none}
+.isle-hero{position:absolute;width:15px;height:15px;margin:-7.5px;border-radius:50%;border:2.5px solid #08222e;pointer-events:none;transition:left .4s,top .4s}
+.isle-shut{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:48px;height:48px;padding:0;display:grid;place-items:center;border-radius:50%;background:#0d2733d9}
+.isle-shut svg{width:22px}

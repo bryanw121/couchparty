@@ -1,6 +1,7 @@
 // The wide land around Lantern Isle's town: one baked height grid that both the rules and the picture read, so feet always meet the ground.
 // West meadows, north highlands with the Peak, east pine forest, and three far islets, all around a bay with the town in the middle.
-export const LAND = { x0: -132, x1: 132, z0: -160, z1: 100, step: 2 };
+import { LAND } from './isle-land-size.js';
+export { LAND };
 const NX = (LAND.x1 - LAND.x0) / LAND.step + 1, NZ = (LAND.z1 - LAND.z0) / LAND.step + 1;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };

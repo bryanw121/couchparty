@@ -11,6 +11,7 @@ import { createFx } from './fx.js';
 import { createMap } from './map.js';
 import { createTour } from './tour.js';
 import { makeIsle } from '../../src/games/isle-map.js';
+import { ICON, TINT } from './icons.js';
 import { createFeed } from '../../src/games/isle-wire.js';
 (async () => {
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), damp = THREE.MathUtils.damp, clamp = THREE.MathUtils.clamp;
@@ -81,7 +82,7 @@ function hints(dt) { const o = mode === 'demo' ? null : currentObjective(s), t =
   for (const h of hint) { const p = s.players[h.i], hold = o && (o.action === 'PRISM' || o.action === 'BEAM'), mine = o && o.action !== 'GO' && (o.who === 'both' || o.who === (h.i ? 'tide' : 'lumen')) && !(p.lance || p.prism) && p.grounded && !p.bot; h.a = damp(h.a, mine ? 1 : 0, 7, dt); h.m.material.opacity = h.a; h.m.visible = h.a > 0.02; if (!h.m.visible) continue; h.m.position.set(p.x, p.y + 2.5 + Math.sin(t * 2.5) * 0.05, p.z); drawHint(h, hold, (t % 1.4) / 1.4); } }
 
 // ===== camera =====
-const cam = { p: V(0, 9, 26), t: V(0, 1, 6), pv: V(), cut: true, intro: 0, yaw: 0, tilt: 0, head: 0, lift: 0, lean: 0.62 }; let focusT = 0, stars = -1; const focus = { p: V(), t: 0, dur: 1, far: 9 };
+const cam = { p: V(0, 9, 26), t: V(0, 1, 6), pv: V(), cut: true, intro: 0, yaw: 0, tilt: 0, head: 0, lift: 0, lean: 0.62, rush: 1 }; let focusT = 0, stars = -1; const focus = { p: V(), t: 0, dur: 1, far: 9 };
 const look = (p, dur, far = 0) => { focus.p.copy(p); focus.t = focus.dur = dur; focus.far = far; };
 // How far along the line from a to b the first solid thing is (1 = clear view).
 function clearTo(a, b) { let best = 1; for (const w of s.level.walls) { if ((w.light === false && w.prop) || (w.w < 2 && w.d < 2)) continue; let t0 = 0, t1 = best; for (const [o, d, lo, hi] of [[a.x, b.x - a.x, w.x - w.w / 2 - 0.4, w.x + w.w / 2 + 0.4], [a.y, b.y - a.y, w.y, w.y + w.h + (w.prop ? 1 : 0.4)], [a.z, b.z - a.z, w.z - w.d / 2 - 0.4, w.z + w.d / 2 + 0.4]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { t0 = 1; t1 = 0; } continue; } const p = (lo - o) / d, q = (hi - o) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); } if (t0 < t1) best = Math.min(best, t0); } return best; }
@@ -98,9 +99,11 @@ function camera(dt, c) {
   if (c.done) { const k = clamp(wonT / 3.5, 0, 1), e = k * k * (3 - 2 * k), o = uTime.value * 0.05; T.lerp(V(28, 15.5, -44), e); eye.lerp(V(16 + Math.sin(o) * 5, 15, -10 + (portrait - 1) * 20), e); }
   else if (focus.t > 0) { focus.t -= dt; const u = 1 - focus.t / focus.dur, e = Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.7; T.lerp(focus.p, e * (focus.far ? 0.75 : 0.3)); if (focus.far) eye.lerp(V(focus.p.x - 6, focus.p.y + 6, focus.p.z + focus.far * portrait), e * 0.75); }
   if (cam.intro > 0) { // opens high over the whole isle, then swoops down to the heroes; moving cuts it short
-    const moving = mode !== 'demo' && s.players.some((p) => !p.bot && Math.hypot(p.vx, p.vz) > 1); cam.intro = Math.max(0, cam.intro - dt / (moving ? 1.2 : 5)); const k = cam.intro, e = k * k * (3 - 2 * k); T.lerp(V(2, 2, -26), e); eye.lerp(V(-30 + (1 - k) * 26, 47, 72 + (portrait - 1) * 40), e); }
+    const moving = mode !== 'demo' && s.players.some((p) => !p.bot && (p.orb || Math.hypot(p.vx, p.vz) > 1)); cam.intro = Math.max(0, cam.intro - dt / (moving ? 1.2 : 5)); const k = cam.intro, e = k * k * (3 - 2 * k); T.lerp(V(2, 2, -26), e); eye.lerp(V(-30 + (1 - k) * 26, 47, 72 + (portrait - 1) * 40), e); }
   if (cam.cut) { g.cut = true; cam.p.copy(eye); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
-  const k = 1 - Math.exp(-4.2 * dt); cam.t.lerp(T, k); cam.pv.addScaledVector(eye.sub(cam.p), 16 * dt).multiplyScalar(Math.exp(-7.6 * dt)); cam.p.addScaledVector(cam.pv, dt);
+  // flying across the isle together: a tighter camera, so the pair stays in the picture
+  cam.rush = damp(cam.rush, a.orb && b.orb ? 2.2 : 1, a.orb && b.orb ? 8 : 2, dt); const r = cam.rush;
+  const k = 1 - Math.exp(-4.2 * r * dt); cam.t.lerp(T, k); cam.pv.addScaledVector(eye.sub(cam.p), 16 * r * r * dt).multiplyScalar(Math.exp(-7.6 * r * dt)); cam.p.addScaledVector(cam.pv, dt);
   cam.p.y = Math.max(cam.p.y, landAt(cam.p.x, cam.p.z) + 0.8, SEA + 0.6); const sh = map.shake, t = uTime.value; g.camera.position.copy(cam.p).add(V(Math.sin(t * 61) * sh * 0.5, Math.sin(t * 53) * sh * 0.5, 0)); g.camera.lookAt(cam.t); map.shake = damp(map.shake, 0, 6, dt); g.follow(cam.t.x, Math.max(0, cam.t.y - 1), cam.t.z - 2);
 }
 // lamps and stars found so far
@@ -111,8 +114,6 @@ const chartImg = (() => { const { h, NX, NZ } = landGrid(), W = NX * 2, H = NZ *
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const wx = LAND.x0 + i, wz = LAND.z0 + j, y = landAt(wx, wz), e = landAt(wx + 2, wz) - landAt(wx - 2, wz) + landAt(wx, wz + 2) - landAt(wx, wz - 2), l = clamp(1 - e * 0.07, 0.6, 1.4), road = y > -0.6 && roadDist(wx, wz) < 1.5; let q = y < -1.6 ? [24, 78, 100] : road ? [214, 176, 116] : y < 0.3 ? [222, 196, 142] : y > 17 ? [150, 138, 120] : [104 - y, 128 + y, 66]; if (y >= -1.6) q = q.map((v) => v * l); d.data.set([...q, 255], (j * W + i) * 4); } void h;
   x.putImageData(d, 0, 0); x.fillStyle = '#d9b98f'; for (const p of s0.platforms) if (p.h >= 1 && p.kind !== 'boulder' && Math.abs(p.x) < 40) { x.fillStyle = p.kind === 'wood' ? '#7a5a40' : p.y + p.h / 2 > 6 ? '#c8684a' : p.y + p.h / 2 > 3 ? '#cda27c' : p.kind === 'grass' ? '#86984a' : '#bfae95'; x.fillRect(p.x - p.w / 2 - LAND.x0, p.z - p.d / 2 - LAND.z0, p.w, p.d); } return c; })();
 const mini = $('mini').getContext('2d'), big = $('chart').getContext('2d'), found = new Set(); let chartT = 0, chartOpen = false;
-const TINT = { wings: '#ffd76a', lance: '#ff9a4a', dash: '#c58bff', geyser: '#9fe8ff', sprint: '#8fe07a', wave: '#58b8ff' };
-const ICON = { wings: 'M2 9c5-5 8-4 10 2 2-6 5-7 10-2-3 1-3 5-6 5-1 0-3 0-4 4-1-4-3-4-4-4-3 0-3-4-6-5z', lance: 'M3 14h13l-3 4 8-6-8-6 3 4H3z', dash: 'M4 4l8 8-8 8M12 4l8 8-8 8', geyser: 'M12 2l5 7h-3v6h-4V9H7zM5 19h14v2H5z', sprint: 'M13 2L5 13h5l-1 9 9-12h-6z', wave: 'M2 15c4 0 4-7 9-7 4 0 5 4 2 6 5 0 5-4 9-4v9H2z' };
 function sketch(x, W, scale, cx, cz, c, all) { const X = (v) => (v - cx) * scale + W / 2, H = x.canvas.height, Z = (v) => (v - cz) * scale + H / 2; x.imageSmoothingEnabled = true; x.fillStyle = 'rgb(24,78,100)'; x.fillRect(0, 0, W, H); x.drawImage(chartImg, X(LAND.x0), Z(LAND.z0), chartImg.width * scale, chartImg.height * scale);
   const dot = (px, pz, r, col, ring) => { x.beginPath(); x.arc(px, pz, r, 0, 7); x.fillStyle = col; x.fill(); if (ring) { x.lineWidth = r * 0.45; x.strokeStyle = ring; x.stroke(); } }, u = W / 100 * (all ? 0.62 : 1), edge = (px, pz) => { if (all) return [px, pz]; const a = px - W / 2, b = pz - H / 2, d = Math.hypot(a, b), m = W / 2 - 5 * u; return d > m ? [W / 2 + a / d * m, H / 2 + b / d * m] : [px, pz]; };
   s.level.chests.forEach((q) => { if (found.has(q.id) && !q.open) { x.fillStyle = '#ffd25a'; x.fillRect(X(q.x) - 2 * u, Z(q.z) - 1.6 * u, 4 * u, 3.2 * u); } });

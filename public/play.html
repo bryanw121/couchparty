@@ -788,11 +788,13 @@ function renderCoop(){
 }
 function clearCoopFocus(){if(coopFrame)coopFrame.contentWindow.postMessage({t:'coop:reset'},location.origin);}
 window.clearCoopFocus=clearCoopFocus;
-function stopCoop(){if(coopFrame){clearCoopFocus();coopFrame.remove();coopFrame=null;}}
+function stopCoop(){document.body.classList.remove('map-open');if(coopFrame){clearCoopFocus();coopFrame.remove();coopFrame=null;}}
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||!coopFrame||e.source!==coopFrame.contentWindow||S?.g?.kind!=='coop')return;
   if(e.data?.t==='coop:ready')renderCoop();
   if(e.data?.t==='coop:input')send({...e.data,t:'coop:input'});
+  if(e.data?.t==='coop:travel')send({t:'coop:travel',to:String(e.data.to)});
+  if(e.data?.t==='coop:map')document.body.classList.toggle('map-open',!!e.data.open);
   if(e.data?.t==='game:pause'&&typeof e.data.paused==='boolean')send({t:'game:pause',paused:e.data.paused});
   if(e.data?.t==='coop:quit'&&YOU?.isHost)send({t:'quit'});
 });
