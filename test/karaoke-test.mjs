@@ -14,6 +14,12 @@ for(const bad of [{session:'x'},{kind:'answer'},{data:null},{data:{sdp:'x'.repea
 assert.equal(tv.signals().length,1,'malformed, oversized and wrong-direction signals are dropped');
 spare.input({...offer,p:id,kind:'answer'});assert.equal(a.signals().length,0);
 tv.input({...offer,p:id,kind:'answer'});assert.equal(a.signals().length,1);assert.equal(b.signals().length,0);
+// The backup route: the voice reaches only the first TV, marked with the sender's real ID, and settings pass both ways.
+const sound={t:'mic:audio',session:'session12345',rate:24000,d:'AAAA'},heard=c=>c.messages.filter(m=>m.t==='mic:audio');
+a.input({...sound,p:'forged'});assert.equal(heard(tv).at(-1).p,id);assert.equal(heard(spare).length+heard(b).length,0);
+for(const bad of [{d:'x'.repeat(3001)},{d:5},{rate:1},{session:null}])a.input({...sound,...bad});tv.input(sound);assert.equal(heard(tv).length,1);
+tv.bufferedAmount=30000;a.input(sound);assert.equal(heard(tv).length,1,'sound is dropped, not queued, when the TV falls behind');tv.bufferedAmount=0;
+a.input({...offer,kind:'data',data:{a:'pong'}});assert.equal(tv.signals().at(-1).kind,'data');tv.input({...offer,p:id,kind:'data',data:{a:'ping'}});assert.equal(a.signals().at(-1).kind,'data');
 for(const c of [a,b,tv,spare])c.close();
 
 // Clap test: claps in a reverberant, noisy room with the TV's copy at a known delay.
@@ -46,4 +52,27 @@ for(const [sung,note] of [[107.5,110],[226,220],[430,440],[452,440],[650,659.26]
   let step=0;for(let i=rate;i<out.length;i++)step=Math.max(step,Math.abs(out[i]-out[i-1]));let own=0;for(let i=1;i<rate;i++)own=Math.max(own,Math.abs(voice(note)(i)-voice(note)(i-1)));
   assert.ok(step<own*1.5,`splices must not click at ${sung} Hz: ${step} vs ${own}`);
 }
-console.log('PASS karaoke test: private mic signaling, clap delay measurement and auto-tune');
+// Backup route sound: arrives whole on a steady connection, and a stall never leaves the voice late.
+{
+  const parts={};vm.runInNewContext(fs.readFileSync(new URL('../public/karaoke-relay.js',import.meta.url),'utf8'),{sampleRate:rate,Float32Array,Int16Array,Math,AudioWorkletProcessor:class{constructor(){this.port={postMessage:m=>this.sent?.push(m)};}},registerProcessor:(n,c)=>{parts[n]=c;}});
+  function relay(lateness){
+    const send=new parts['cp-send'](),receive=new parts['cp-receive'](),air=[],out=[],wait=[];send.sent=[];
+    for(let at=0;at<rate*6;at+=128){
+      send.process([[Float32Array.from({length:128},(_,i)=>.5*Math.sin(2*Math.PI*440*(at+i)/rate))]]);
+      for(const m of send.sent.splice(0))air.push([Math.max(at/48+lateness(at/48),air.at(-1)?.[0]||0),m]);
+      while(air[0]?.[0]<=at/48)receive.port.onmessage({data:air.shift()[1]});
+      const block=new Float32Array(128);receive.process([],[[block]]);out.push(...block);wait.push(receive.waiting());
+    }
+    return {out,wait};
+  }
+  const steady=relay(()=>40),jumpy=relay(t=>40+(t*7919%40)),stalled=relay(t=>t>2000&&t<2400?2440-t:40);
+  // Share of the last five seconds that is sound rather than gaps, and how far the pitch strays.
+  const whole=x=>{let on=0,n=0;for(let i=rate;i+480<=x.length;i+=480){n++;let s=0;for(let k=i;k<i+480;k++)s+=x[k]*x[k];if(Math.sqrt(s/480)>.33)on++;}return on/n;};
+  const pitch=x=>{let n=0;for(let i=rate*2;i<rate*6;i++)if(x[i-1]<0&&x[i]>=0)n++;return n/4;};
+  if(process.env.DBG)console.log(whole(steady.out),pitch(steady.out),Math.max(...steady.wait),whole(jumpy.out),Math.max(...jumpy.wait),whole(stalled.out),Math.max(...stalled.wait.slice(-750)));
+  assert.ok(whole(steady.out)>.99&&Math.abs(pitch(steady.out)-440)<2,'the voice arrives whole and in tune');assert.ok(Math.max(...steady.wait)<65);
+  assert.ok(whole(jumpy.out)>.93&&Math.max(...jumpy.wait)<140,'jumpy: '+whole(jumpy.out)+' '+Math.max(...jumpy.wait));
+  assert.ok(Math.max(...stalled.wait.slice(-750))<100,'a stall must not leave the voice late: '+Math.max(...stalled.wait.slice(-750)));
+  let step=0;for(let i=1;i<jumpy.out.length;i++)step=Math.max(step,Math.abs(jumpy.out[i]-jumpy.out[i-1]));assert.ok(step<.2,'gaps must not click: '+step);
+}
+console.log('PASS karaoke test: private mic signaling, backup route, clap delay measurement and auto-tune');

@@ -282,13 +282,19 @@ export function handleSocket(ws) {
       }
       return;
     }
-    // Introduces a phone's microphone to the TV (karaoke sound test); the voice itself never passes through here.
+    // Introduces a phone's microphone to the TV (karaoke sound test); mic:audio is the backup for when they can't connect directly.
+    if(m.t==='mic:audio'){
+      if(role!=='player'||room.players.get(pid)?.ws!==ws||typeof m.session!=='string'||m.session.length>64||typeof m.d!=='string'||m.d.length>3000||!(m.rate>=8000&&m.rate<=48000))return;
+      const firstTv=room.tvs.values().next().value;
+      if(firstTv&&!(firstTv.bufferedAmount>20000))send(firstTv,{t:'mic:audio',p:pid,session:m.session,rate:m.rate,d:m.d}); // late sound is worse than missing sound
+      return;
+    }
     if(m.t==='mic:signal'){
       if(typeof m.session!=='string'||!/^[a-zA-Z0-9_-]{8,64}$/.test(m.session)||!m.data||typeof m.data!=='object'||JSON.stringify(m.data).length>32000)return;
       const signal={t:'mic:signal',session:m.session,kind:m.kind,data:m.data},firstTv=room.tvs.values().next().value;
-      if(role==='player'&&['offer','ice'].includes(m.kind)){
+      if(role==='player'&&['offer','ice','data'].includes(m.kind)){
         if(room.players.get(pid)?.ws===ws)send(firstTv,{...signal,p:pid});
-      }else if(role==='tv'&&ws===firstTv&&['answer','ice'].includes(m.kind)){
+      }else if(role==='tv'&&ws===firstTv&&['answer','ice','data'].includes(m.kind)){
         send(room.players.get(m.p)?.ws,signal);
       }
       return;
