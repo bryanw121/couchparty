@@ -100,6 +100,13 @@ function restore(saved) {
   return { now, next: now ? next : [], turn: Number.isSafeInteger(saved?.turn) ? saved.turn : 0, paused: false, entry: Math.max(0, now?.entry || 0, ...next.map((s) => s.entry)), searches: 0 };
 }
 
+// The screen that plays the songs and voices: whichever karaoke page opened last. A page that was reloaded or lost its
+// connection can stay on the list for a while, so the first one listed may be long gone.
+export function karaokeTv(room) {
+  const tvs = [...room.tvs].filter((tv) => tv.readyState === 1);
+  return tvs.includes(room.songTv) ? room.songTv : tvs[0];
+}
+
 // Returns true when the message was a karaoke one. `me` is null for a TV.
 export function songMessage(room, me, ws, m, send) {
   if (!m.t.startsWith('song:')) return false;
@@ -127,7 +134,7 @@ export function songMessage(room, me, ws, m, send) {
   } else if (m.t === 'song:hello') {
     changed();
   } else if (m.t === 'song:toggle' && me) {
-    send(room.tvs.values().next().value, { t: 'song:toggle' });
+    send(karaokeTv(room), { t: 'song:toggle' });
   } else if (m.t === 'song:playing' && !me && q.now && q.paused === !!m.on) {
     q.paused = !m.on; changed();
   } else if (m.t === 'song:remove' && me) {

@@ -14,24 +14,23 @@
   var Socket = window.WebSocket;
 
   function connect(hello, onMessage, onState) {
-    var ws, wait = 500, stopped = false, far = false;
+    var ws, wait = 500, stopped = false;
     function open() {
       ws = new Socket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
       ws.onopen = function () { wait = 500; ws.send(JSON.stringify(hello())); };
       ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
-        if (m.t === 'net:route') far = m.path !== 'direct'; // on another server copy, so messages go through the database: too slow for a voice
         if (m.t === 'error') stopped = m.msg.indexOf('Room') === 0;
         onMessage(m);
       };
       ws.onclose = function () { onState(false); if (!stopped) { setTimeout(open, wait); wait = Math.min(wait * 2, 8000); } };
     }
     open();
-    return { send: function (m) { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, room: function () { return ws.bufferedAmount < 6000; }, far: function () { return far; } };
+    return { send: function (m) { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, room: function () { return ws.bufferedAmount < 6000; } };
   }
   // Phone and TV talk directly when they can. The public address is a second try for computers that block their own network.
   function direct() { return new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] }); }
-  var DIRECT_MS = 5000; // then the voice goes through the room server instead
+  var DIRECT_MS = 3000; // then the voice goes through the room server instead
   function addWorklet(audio, id) { return Promise.resolve().then(function () { return audio.audioWorklet.addModule(URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }))); }); }
   function pack(buffer) { var b = new Uint8Array(buffer), t = ''; for (var i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return btoa(t); }
   function unpack(text) { var t = atob(text), b = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b.buffer; }
@@ -215,7 +214,6 @@
     function relayed(p, session) {
       var peer = peers[p] = { session: session, voice: 100, fx: { echo: false, reverb: false, tune: false } };
       function signal(kind, data) { if (peers[p] === peer) net.send({ t: 'mic:signal', p: p, session: session, kind: kind, data: data }); }
-      if (net.far()) { signal('answer', { failed: true }); drop(p); return; }
       if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
       relayReady.then(function () {
         if (peers[p] !== peer) return;
@@ -326,7 +324,7 @@
       var mine = peer = { relay: true, session: session() }, live = false;
       function signal(kind, data) { if (peer === mine) net.send({ t: 'mic:signal', session: mine.session, kind: kind, data: data }); }
       mine.channel = { readyState: 'open', send: function (text) { signal('data', JSON.parse(text)); } };
-      mine.timer = setTimeout(function () { if (peer === mine) again('The TV isn\'t answering. Reload the page on the TV.'); }, 8000);
+      mine.timer = setTimeout(function () { if (peer === mine) again('The TV isn\'t answering. Scan its code again.'); }, 8000);
       mine.heard = function (m) {
         if (m.kind === 'data') { if (m.data.a === 'ping') signal('data', { a: 'pong', at: m.data.at }); else if (m.data.a === 'note' && !measuring) status(m.data.text); return; }
         if (m.kind !== 'answer' || live) return;
@@ -338,7 +336,6 @@
         mine.sender.port.onmessage = function (e) { if (peer === mine && net.room()) net.send({ t: 'mic:audio', session: mine.session, rate: e.data.rate, d: pack(e.data.sound) }); };
         mine.source.connect(mine.sender);
       };
-      if (net.far()) { again('Can\'t reach the TV. Reload the page on the TV and scan again.'); return; }
       if (!relayReady) relayReady = addWorklet(audio, 'relayCode');
       relayReady.then(function () { signal('offer', { relay: true }); }).catch(function () { relayReady = null; if (peer === mine) again('Couldn\'t start the mic. Trying again…'); });
     }
