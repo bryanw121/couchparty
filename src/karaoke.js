@@ -147,6 +147,12 @@ export function songMessage(room, me, ws, m, send) {
   } else if (m.t === 'song:remove' && me) {
     const i = q.next.findIndex((s) => s.entry === m.entry && s.p === me.id);
     if (i >= 0) { q.next.splice(i, 1); changed(); }
+  } else if (m.t === 'song:move' && me) {
+    // Placed by song, not by number, so two people moving songs at once can't lose or repeat one.
+    const from = q.next.findIndex((s) => s.entry === m.entry), last = m.before === null;
+    if (from < 0 || m.before === m.entry || (!last && !q.next.some((s) => s.entry === m.before))) { sendSongs(room, send, ws); return true; }
+    const [song] = q.next.splice(from, 1);
+    q.next.splice(last ? q.next.length : q.next.findIndex((s) => s.entry === m.before), 0, song); changed();
   } else if ((m.t === 'song:skip' || (m.t === 'song:ended' && !me)) && q.now && m.turn === q.turn) {
     // The turn number stops two quick skips, or a skip as the song ends, from losing the next song.
     advance(q); changed();

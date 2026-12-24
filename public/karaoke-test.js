@@ -550,18 +550,64 @@
       q.next.forEach(function (s) {
         var r = row('div', s, mine(s), true);
         if (s.p === pid) { var x = el('button', 'do', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + s.title); x.onclick = function () { net.send({ t: 'song:remove', entry: s.entry }); }; r.appendChild(x); }
+        if (q.next.length > 1) { r.classList.add('moves'); r.entry = s.entry; r.appendChild(grip(r, s)); }
         list.appendChild(r);
       });
     }
+    // Drag the handle to move a song. Only the handle takes the touch, so the list still scrolls everywhere else.
+    var lifted = null, waitingQueue = null;
+    function near(r, way) { var n = r[way]; return n && n.classList.contains('moves') ? n : null; }
+    function moved(r) { var n = near(r, 'nextElementSibling'); net.send({ t: 'song:move', entry: r.entry, before: n ? n.entry : null }); }
+    function grip(r, song) {
+      var b = el('button', 'grip'); b.type = 'button'; b.setAttribute('aria-label', 'Move ' + song.title);
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2.4H4zM4 14.6h16V17H4z"/></svg>';
+      b.onpointerdown = function (e) {
+        if (lifted || e.button) return;
+        e.preventDefault(); b.setPointerCapture(e.pointerId);
+        var y = e.clientY, hold = y - r.getBoundingClientRect().top, before = near(r, 'nextElementSibling'), frame, box = $('sheet').contains(r) ? $('sheet') : document.scrollingElement;
+        lifted = r; r.classList.add('lifted');
+        // The other songs step around the lifted one; moving it in the page itself would drop the touch.
+        function place() {
+          r.style.transform = ''; var n, h = r.offsetHeight, top = y - hold;
+          while ((n = near(r, 'previousElementSibling')) && top < n.getBoundingClientRect().top + n.offsetHeight / 2) r.after(n);
+          while ((n = near(r, 'nextElementSibling')) && top + h > n.getBoundingClientRect().top + n.offsetHeight / 2) r.before(n);
+          r.style.transform = 'translateY(' + (top - r.getBoundingClientRect().top) + 'px)';
+        }
+        function glide() { // near an edge, the list scrolls along
+          var top = box === $('sheet') ? box.getBoundingClientRect().top : 0, by = y < top + 70 ? -7 : y > innerHeight - 150 ? 7 : 0;
+          if (by) { var was = box.scrollTop; box.scrollTop += by; if (box.scrollTop !== was) place(); }
+          frame = requestAnimationFrame(glide);
+        }
+        function drop(e) {
+          b.onpointermove = b.onpointerup = b.onpointercancel = b.onlostpointercapture = null; cancelAnimationFrame(frame);
+          lifted = null; r.classList.remove('lifted'); r.style.transform = '';
+          var kept = waitingQueue; waitingQueue = null;
+          if (e.type !== 'pointerup') showQueue(kept || queue);
+          else if (near(r, 'nextElementSibling') !== before) moved(r);
+          else if (kept) showQueue(kept);
+        }
+        b.onpointermove = function (e) { y = e.clientY; place(); };
+        b.onpointerup = b.onpointercancel = b.onlostpointercapture = drop; frame = requestAnimationFrame(glide);
+      };
+      b.onkeydown = function (e) {
+        var up = e.key === 'ArrowUp', n = up || e.key === 'ArrowDown' ? near(r, up ? 'previousElementSibling' : 'nextElementSibling') : null;
+        if (!n || lifted) return;
+        e.preventDefault(); if (up) r.after(n); else r.before(n); moved(r); refocus = [r.parentNode.id, r.entry];
+      };
+      return b;
+    }
+    var refocus = null;
     // The bar with the song and its buttons stays on every screen; tapping the song opens the whole queue.
     function sheet(open) { $('sheet').hidden = $('dim').hidden = !open; $('barSong').setAttribute('aria-expanded', String(open)); }
     function showQueue(q) {
+      if (lifted) { waitingQueue = q; return; } // don't pull the list from under a finger
       queue = q; views(); $('queue').textContent = ''; listNext($('queue'), q);
       var shown = !!q.now || !!q.back, list = $('sheetList'); $('bar').hidden = !shown; document.body.classList.toggle('with-bar', shown);
       if (!q.now) sheet(false);
       list.textContent = ''; if (q.now) { list.appendChild(el('h2', '', 'Now')); list.appendChild(row('div', q.now, mine(q.now), true)); listNext(list, q); }
       $('barSong').querySelector('b').textContent = q.now ? q.now.title : 'No song playing';
       $('barSong').querySelector('small').textContent = !q.now ? 'Search for one' : q.next.length ? 'Next: ' + q.next[0].title : 'Nothing next';
+      if (refocus) { [].forEach.call($(refocus[0]).children, function (r) { if (r.entry === refocus[1]) r.lastElementChild.focus(); }); refocus = null; }
       $('barSong').disabled = $('phPause').disabled = $('phSkip').disabled = !q.now; playKey($('phPause'), q.paused);
     }
     $('barSong').onclick = function () { sheet($('sheet').hidden); }; $('dim').onclick = function () { sheet(false); };

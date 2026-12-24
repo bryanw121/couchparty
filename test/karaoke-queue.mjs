@@ -39,6 +39,13 @@ for(let i=0;i<6;i++){b.input({t:'song:add',id:ids[0]});await tick();}assert.equa
 a.input({t:'song:add',id:'<script>'});a.input({t:'song:add',id:5});await tick();assert.equal(tv.last('songs').next.length,6);
 const late=new Client();late.input({t:'join',room,name:'Cy'});assert.equal(late.last('songs').next.length,6,'a phone that joins later sees the queue');
 const again=new Client();tv.close();again.input({t:'tv:hello',room});assert.equal(again.last('songs').now.name,'Bo','the queue survives a TV reload');
+// Moving songs: by neighbour, so moves that cross never lose or repeat one.
+const order=()=>again.last('songs').next.map(s=>s.entry),first=order();
+a.input({t:'song:move',entry:first[3],before:first[0]});b.input({t:'song:move',entry:first[0],before:null});
+assert.deepEqual(order(),[first[3],first[1],first[2],first[4],first[5],first[0]],'anyone can move any song, up or to the end');
+for(const bad of [{entry:first[1],before:first[1]},{entry:999,before:null},{entry:first[1],before:999},{entry:first[1]},{entry:again.last('songs').now.entry,before:first[1]}])a.input({t:'song:move',...bad});
+again.input({t:'song:move',entry:first[1],before:null});assert.deepEqual(order(),[first[3],first[1],first[2],first[4],first[5],first[0]]);
+a.input({t:'song:move',entry:first[0],before:first[4]});a.input({t:'song:move',entry:first[3],before:first[4]});a.input({t:'song:move',entry:first[0],before:first[1]});assert.deepEqual(order(),first,'songs can be put back');
 // Back: the TV decides between starting over and the song before; the song it leaves goes first in line.
 const back=()=>again.last('songs');q=back();assert.equal(q.back,true);a.input({t:'song:back',turn:q.turn-1});assert.equal(again.last('song:back'),undefined,'a late Back does nothing');
 a.input({t:'song:back',turn:q.turn});assert.ok(again.last('song:back'));assert.equal(back().turn,q.turn,'a phone cannot change songs by itself');
