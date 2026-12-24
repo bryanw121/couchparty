@@ -8,6 +8,8 @@
   var MAX_DELAY_MS = 100, SLOW_SECONDS = 4, RESET_EVERY_MS = 30000;
   function $(id) { return document.getElementById(id); }
   var room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+  // Our own testing only: add ?measure=1 to the TV link to see the delay readout and the clap test.
+  var measure = new URLSearchParams(location.search).get('measure') === '1';
   // Kept out of the page as a constructor call so the build doesn't add the game pages' socket helpers.
   var Socket = window.WebSocket;
 
@@ -58,7 +60,8 @@
 
   function tv() {
     $('tv').hidden = false;
-    var peers = {}, code = null, net, audio = null, yt = null, ytReady = null, songVolume = 70, playing = false, clapping = {}, last = '';
+    var peers = {}, code = null, net, audio = null, yt = null, ytReady = null, songVolume = 70, playing = false, clapping = {}, last = '', pending = null, canPlay = false;
+    $('tvDelay').hidden = !measure;
     function status(text) { $('tvStatus').textContent = text; }
     function singers() { return Object.keys(peers).filter(function (p) { return peers[p].element; }).length; }
     function refresh() { var n = singers(); status(n ? n + (n === 1 ? ' mic' : ' mics') + ' on' : 'Waiting for a phone'); }
@@ -119,7 +122,7 @@
     function tell(text) { status(text); Object.keys(peers).forEach(function (p) { say(peers[p], { a: 'note', text: text }); }); }
     function say(peer, m) { if (peer.channel && peer.channel.readyState === 'open') peer.channel.send(JSON.stringify(m)); }
     function load(id) {
-      if (!audio) { tell('Press Start on the TV first.'); return; }
+      if (!canPlay) { pending = id; tell('Press any key on the TV to turn on sound.'); return; }
       tell('Loading song…');
       loadYouTube().then(function () {
         if (yt) { yt.loadVideoById(id); return; }
@@ -175,20 +178,29 @@
         // Hold as little sound as the network allows. Older browsers use the second name; others ignore both.
         try { e.receiver.jitterBufferTarget = 0; } catch (err) {} try { e.receiver.playoutDelayHint = 0; } catch (err) {}
         peer.receiver = e.receiver; peer.element = new Audio(); peer.element.autoplay = true; peer.element.srcObject = new MediaStream([e.track]);
-        mixVoice(peer); peer.element.play().catch(function () { tell('Press Start on the TV so it can make sound.'); }); refresh();
+        mixVoice(peer); peer.element.play().catch(function () { if (!canPlay) tell('Press any key on the TV to turn on sound.'); }); refresh();
       };
       applyRemote(peer, m).then(function () { return peer.pc.createAnswer(); }).then(function (a) { return peer.pc.setLocalDescription(lowDelay(a)); })
         .then(function () { signal('answer', { type: 'answer', sdp: peer.pc.localDescription.sdp }); }).catch(function () { if (peers[p] === peer) drop(p); });
     }
+    // Browsers stay silent until someone clicks or presses a key, unless they already trust the site. One press anywhere does it.
+    function soundOn() {
+      if (canPlay || audio.state !== 'running') return;
+      canPlay = true; $('sound').hidden = true; refresh(); if (yt) showPlaying();
+      Object.keys(peers).forEach(function (p) { if (peers[p].element) peers[p].element.play().catch(function () {}); say(peers[p], { a: 'note', text: 'You\'re on the TV. Sing!' }); });
+      if (pending) { var id = pending; pending = null; load(id); }
+    }
+    function unlock() { stayAwake(); if (!canPlay) audio.resume().then(soundOn); }
     function begin() {
-      if (audio) return;
-      audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); audio.resume(); stayAwake();
-      $('start').hidden = true; $('invite').hidden = false; $('invite').style.display = 'grid'; status('Connecting…');
+      audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); stayAwake();
+      audio.onstatechange = soundOn; audio.resume().catch(function () {}); soundOn();
+      setTimeout(function () { if (!canPlay) { $('sound').hidden = false; $('sound').focus(); } }, 400);
+      document.addEventListener('pointerdown', unlock, true); document.addEventListener('click', unlock, true); document.addEventListener('keydown', unlock, true);
       var saved = null; try { saved = sessionStorage.getItem('karaokeRoom'); } catch (e) {}
       net = connect(function () { return { t: 'tv:hello', room: code || saved || undefined }; }, function (m) {
         if (m.t === 'tv:room') {
           code = m.code; try { sessionStorage.setItem('karaokeRoom', code); } catch (e) {}
-          var q = qrcode(0, 'L'); q.addData(location.origin + '/karaoke-test?room=' + code); q.make();
+          var q = qrcode(0, 'L'); q.addData(location.origin + '/karaoke-test?room=' + code + (measure ? '&measure=1' : '')); q.make();
           $('qr').src = q.createDataURL(8, 0); $('code').textContent = code; refresh();
         } else if (m.t === 'mic:signal') {
           if (m.kind === 'offer') offer(m.p, m);
@@ -206,7 +218,7 @@
       if (Date.now() - (resets[p] || 0) > RESET_EVERY_MS) { resets[p] = Date.now(); say(peer, { a: 'reset' }); }
       else if (peer.slow === SLOW_SECONDS) say(peer, { a: 'note', text: 'Slow Wi-Fi: your voice is ' + Math.round(ms) + ' ms late. Move closer to the router.' });
     }
-    $('start').onclick = begin; $('start').focus();
+    begin();
     $('songForm').onsubmit = function (e) { e.preventDefault(); var id = videoId($('tvSong').value); if (id) load(id); else status('That isn\'t a YouTube link.'); };
     setInterval(function () {
       Object.keys(peers).forEach(function (p) {
@@ -290,6 +302,9 @@
       for (var i = 0; i < data.length; i++) top = Math.max(top, Math.abs(data[i]));
       $('level').firstElementChild.style.transform = 'scaleX(' + Math.min(1, Math.sqrt(top)) + ')'; requestAnimationFrame(draw);
     }
+    // Ask for the mic straight away, so allowing it is a singer's only tap.
+    document.addEventListener('pointerdown', function () { if (audio && audio.state === 'suspended') audio.resume(); }, true);
+    $('clap').hidden = !measure; micOn();
     window.addEventListener('pagehide', function () { if (stream) micOff('Mic is off.'); });
     $('mic').onclick = function () { if (stream) micOff(); else micOn(); };
     $('phoneSongForm').onsubmit = function (e) {

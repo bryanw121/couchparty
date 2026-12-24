@@ -5,14 +5,15 @@ button,input{font:inherit;color:inherit}button{min-height:52px;padding:12px 20px
 input[type=text]{width:100%;min-height:52px;padding:12px 14px;font-size:18px;background:#17273d;border:1px solid #6886a988;border-radius:15px;color:var(--party-text)}
 .go{background:linear-gradient(135deg,#c7f4d9,#99dfbd);color:#14372f;border:1px solid #dbfce2;border-radius:16px;font-weight:850}
 .plain{background:#182a40;border:1px solid #7390b188;border-radius:15px;color:#d5e1ef;font-weight:700}
+#more summary{min-height:52px;padding:12px 20px;text-align:center;cursor:pointer;list-style:none}#more summary::-webkit-details-marker{display:none}#more>div{display:grid;gap:18px;padding-top:18px}
 [data-fx]{padding:12px 6px}[data-fx][aria-pressed=true]{background:#b8ecd0;color:#173b31;border-color:#d3f5e1}
-button:focus-visible,input:focus-visible{outline:3px solid var(--party-gold);outline-offset:3px}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--party-gold);outline-offset:3px}
 #tv{height:100dvh;display:flex;flex-direction:column}
 #stage{flex:1;min-height:0;position:relative;display:grid;place-items:center}
 #player,#player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 #welcome{text-align:center;display:grid;gap:20px;justify-items:center;padding:24px;max-width:640px}
 #welcome h1{font-size:clamp(34px,5vw,60px)}#qr{width:min(38vh,300px);border-radius:18px;background:#fff;padding:12px;image-rendering:pixelated}
-#code{font-size:34px;font-weight:850;letter-spacing:.2em}#songForm{display:flex;gap:10px;width:100%}
+#code{font-size:34px;font-weight:850;letter-spacing:.2em}#invite{display:grid;gap:14px;justify-items:center;width:100%}#songForm{display:flex;gap:10px;width:100%}
 #strip{display:flex;gap:24px;flex-wrap:wrap;align-items:center;min-height:56px;padding:10px 24px;background:#0b1424;font-size:18px}
 #strip b{color:var(--party-mint)}
 #phone{max-width:520px;margin:auto;padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));display:grid;gap:18px}
@@ -26,11 +27,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--party-gold);out
  <section id="stage"><div id="player" hidden></div>
   <div id="welcome">
    <h1 class="party-title">Karaoke sound test</h1>
-   <button id="start" class="go" type="button">Start</button>
-   <div id="invite" hidden style="display:grid;gap:14px;justify-items:center;width:100%"><img id="qr" alt="Scan to sing"><div id="code"></div><div class="muted">Scan with your phone. Same Wi-Fi as this screen.</div>
+   <div id="invite"><img id="qr" alt="Scan to sing"><div id="code"></div><div class="muted">Scan with your phone. Same Wi-Fi as this screen.</div>
     <form id="songForm"><input id="tvSong" type="text" placeholder="YouTube karaoke link" aria-label="YouTube karaoke link" autocomplete="off"><button class="plain">Load</button></form></div>
   </div></section>
- <footer id="strip"><button id="tvPause" class="plain" type="button" hidden>⏸ Pause</button><span id="tvStatus" role="status">Not started</span><span id="tvCode"></span><span id="tvDelay"></span></footer>
+ <footer id="strip"><button id="sound" class="go" type="button" hidden>🔊 Turn on sound</button><button id="tvPause" class="plain" type="button" hidden>⏸ Pause</button><span id="tvStatus" role="status">Connecting…</span><span id="tvCode"></span><span id="tvDelay" hidden></span></footer>
 </main>
 <main id="phone" hidden>
  <button id="mic" class="go" type="button">🎤 Turn on mic</button>
@@ -39,10 +39,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--party-gold);out
  <div id="controls" hidden>
   <form id="phoneSongForm" class="row"><input id="phoneSong" type="text" placeholder="Song name or YouTube link" aria-label="Song name or YouTube link" autocomplete="off"><button class="plain" style="flex:0 0 auto">Go</button></form>
   <button id="playPause" class="plain" type="button" hidden>⏸ Pause</button>
+  <details id="more"><summary class="plain">More</summary><div>
   <label>Voice<input id="voiceVol" type="range" min="0" max="300" value="100"></label>
   <label>Song<input id="songVol" type="range" min="0" max="100" value="70"></label>
   <div class="row"><button class="plain" type="button" data-fx="echo" aria-pressed="false">Echo</button><button class="plain" type="button" data-fx="reverb" aria-pressed="false">Reverb</button><button class="plain" type="button" data-fx="tune" aria-pressed="false">Auto-tune</button></div>
-  <button id="clap" class="plain" type="button">👏 Measure delay</button>
+  </div></details>
+  <button id="clap" class="plain" type="button" hidden>👏 Measure delay</button>
   <p id="clapResult" role="status"></p>
  </div>
 </main>
