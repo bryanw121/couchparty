@@ -20,6 +20,11 @@ a.input({...sound,p:'forged'});assert.equal(heard(tv).at(-1).p,id);assert.equal(
 for(const bad of [{d:'x'.repeat(3001)},{d:5},{rate:1},{session:null}])a.input({...sound,...bad});tv.input(sound);assert.equal(heard(tv).length,1);
 tv.bufferedAmount=30000;a.input(sound);assert.equal(heard(tv).length,1,'sound is dropped, not queued, when the TV falls behind');tv.bufferedAmount=0;
 a.input({...offer,kind:'data',data:{a:'pong'}});assert.equal(tv.signals().at(-1).kind,'data');tv.input({...offer,p:id,kind:'data',data:{a:'ping'}});assert.equal(a.signals().at(-1).kind,'data');
+// The karaoke page was reloaded but the server never heard the old one close: everything must go to the new page.
+spare.input({t:'song:hello'});const before=[tv.signals().length,heard(tv).length];a.input(offer);a.input(sound);
+assert.deepEqual([tv.signals().length,heard(tv).length],before);assert.equal(spare.signals().at(-1).p,id);assert.equal(heard(spare).length,1);
+const answers=a.signals().length;tv.input({...offer,p:id,kind:'answer'});assert.equal(a.signals().length,answers);spare.input({...offer,p:id,kind:'answer'});assert.equal(a.signals().length,answers+1);
+spare.close();a.input(sound);assert.equal(heard(tv).length,before[1]+1,'the page still open takes over again');
 for(const c of [a,b,tv,spare])c.close();
 
 // Clap test: claps in a reverberant, noisy room with the TV's copy at a known delay.
