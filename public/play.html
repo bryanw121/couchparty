@@ -221,7 +221,7 @@ if ($('room').value && !$('name').value) setTimeout(() => $('name').focus(), 50)
 function show(id) { if(!$(id).classList.contains('on'))CPMenuPreviews.stop();if(id!=='poker'&&pokerClock){clearInterval(pokerClock);pokerClock=null;}if(id!=='poker')document.body.classList.remove('poker-turn');document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
 const networkHealth=window.CPNetworkHealth?window.CPNetworkHealth():null;
 window.CPKartDirectPhone=window.CPDirectKart?window.CPDirectKart.phone({signal:send,status:value=>networkHealth?.control(value)}):null;
-window.addEventListener('pagehide',()=>window.CPKartDirectPhone?.stop());
+window.addEventListener('pagehide',()=>{window.CPKartDirectPhone?.stop();send({t:'bye'});}); // so nobody waits for a phone that left
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 // iPhones ignore user-scalable=no: block pinch and double-tap zoom ourselves
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));

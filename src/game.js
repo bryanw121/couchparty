@@ -11,6 +11,7 @@ import {wireFrame,controllerFrame,volatileSend} from './realtime.js';
 const GAMES = { poker, kart, volley, coop, karaoke };
 const GAME_LIST = [{ ...poker.meta, options: poker.OPTIONS }, { ...kart.meta, options: kart.OPTIONS }, { ...volley.meta, options: volley.OPTIONS }, { ...coop.meta, options: coop.OPTIONS }, { ...karaoke.meta, options: karaoke.OPTIONS }];
 const ROOM_IDLE_MS = 30 * 60 * 1000;
+const SILENT_MS = 45 * 1000; // more than two missed pings
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const COLORS = ['#FFC83D', '#5EE6C8', '#8FB4FF', '#FF9F6B', '#FF7AB6', '#B79CFF', '#9BE36B', '#F4F5FA'];
 const MAX_PLAYERS = 12;
@@ -214,7 +215,10 @@ export function handleSocket(ws) {
   ws.addEventListener('message', (event) => {
     let m;
     try { m = JSON.parse(typeof event.data === 'string' ? event.data : Buffer.from(event.data).toString()); } catch { return; }
-    if (!m || typeof m.t !== 'string' || m.t === 'pong') return;
+    if (!m || typeof m.t !== 'string') return;
+    ws.cpHeard = Date.now();
+    if (m.t === 'pong') { ws.cpAnswers = true; return; }
+    if (m.t === 'bye') { leave(); return; }
     if(m.t==='net:ping'&&room&&Number.isFinite(m.at)){send(ws,{t:'net:pong',at:m.at});return;}
 
     if (m.t === 'tv:hello') {
@@ -357,6 +361,7 @@ export function handleSocket(ws) {
     broadcast(room);
   }
 
+  ws.cpLeave = leave;
   ws.addEventListener('close', leave);
   ws.addEventListener('error', () => {});
 }
@@ -370,6 +375,13 @@ const beat = setInterval(() => {
       if (room.game) room.game.stop();
       rooms.delete(room.code);
       continue;
+    }
+    // The live host doesn't always tell us when a page is gone. One that used to answer our pings and stopped has left;
+    // a phone that was only asleep joins again by itself when its closed connection wakes it.
+    for (const ws of [...room.tvs, ...[...room.players.values()].map((p) => p.ws)]) {
+      if (!ws?.cpAnswers || now - ws.cpHeard < SILENT_MS) continue;
+      ws.cpLeave();
+      try { ws.close(); } catch { /* already gone */ }
     }
     for (const tv of room.tvs) send(tv, '{"t":"ping"}');
     for (const p of room.players.values()) send(p.ws, '{"t":"ping"}');
