@@ -89,6 +89,8 @@ export function sendSongs(room, send, only) {
   for (const p of room.players.values()) send(p.ws, s);
 }
 function advance(q) { if (q.now) q.past = [...q.past, q.now].slice(-20); q.now = q.next.shift() || null; q.turn++; q.paused = false; }
+// Karaoke picked from the game menu: songs left over from last time are still there.
+export function startSongs(room) { room.songs ||= restore(null); room.songs.menu = true; room.songs.paused = false; room.songs.turn++; }
 function goBack(q) { if (!q.past.length) return false; if (q.now) q.next.unshift(q.now); q.now = q.past.pop(); q.turn++; q.paused = false; return true; }
 // If the server restarted mid-party, the TV hands back the queue it was showing.
 function restore(saved) {

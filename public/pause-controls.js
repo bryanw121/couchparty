@@ -18,7 +18,7 @@
    else if(wasPaused&&e.key==='Tab'){var buttons=[resume,reset,end].filter(function(b){return !b.disabled&&!b.hidden;});var i=buttons.indexOf(document.activeElement);e.preventDefault();buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();}
    else if(wasPaused&&!cover.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}
   },true);
-  return {button:button,update:function(s,p){state=s;you=p;var active=s&&s.phase==='game'&&s.g&&(s.g.kind!=='kart'||s.g.phase==='race');button.hidden=!active;var paused=!!(active&&s.paused);cover.hidden=!paused;
+  return {button:button,update:function(s,p){state=s;you=p;var active=s&&s.phase==='game'&&s.g&&s.g.kind!=='karaoke'&&(s.g.kind!=='kart'||s.g.phase==='race');button.hidden=!active;var paused=!!(active&&s.paused);cover.hidden=!paused;
     resume.disabled=!(options.tv||p&&(p.isHost||p.id===s.pausedBy));
     end.hidden=!(paused&&s.g.kind==='kart'&&(options.tv||p&&p.isHost));if(!paused)disarm();
     var owner=(s.players||[]).find(function(player){return player.id===s.pausedBy;});cover.querySelector('.cp-pause-who').textContent=owner?'Paused by '+owner.name:'Game paused';
