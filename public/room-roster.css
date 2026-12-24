@@ -1,4 +1,4 @@
-#roomRoster[hidden],#rosterPanel[hidden]{display:none!important}
+#roomRoster[hidden],.map-open #roomRoster,#rosterPanel[hidden]{display:none!important}
 #roomRoster{border:1px solid #ffffff20;border-radius:18px;background:#1a1d33;color:#f4f5fa;overflow:hidden;flex:none}
 #rosterToggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:10px 14px;background:transparent;border:0;color:inherit;font:750 15px/1.3 system-ui;text-align:left;touch-action:manipulation}
 #rosterToggle:after{content:'⌄';font-size:20px}#rosterToggle[aria-expanded=true]:after{content:'⌃'}

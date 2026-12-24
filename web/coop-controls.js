@@ -1,5 +1,6 @@
 // Multi-touch + keyboard + Bluetooth/USB Gamepad controls for Lumen & Tide (works on phones & desktop).
 import '../public/touch-controls.js';
+import { createChart } from './isle-chart.js';
 
 export function sampleGamepad(gp) {
   if (!gp || !gp.connected) return null;
@@ -162,6 +163,10 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(pollPad);
 
   const head = $('controls').querySelector('.control-head');
+  const chart = pauseButton ? createChart({
+    after: head.querySelector('[data-controller-fullscreen]'), src: `/game-assets/public/isle-assets/chart.webp?ref=${window.__COOP_REF__ || ''}`,
+    travel: (to) => send({ t: 'coop:travel', to }), toggled: (on) => { reset(true); send({ t: 'coop:map', open: on }); },
+  }) : null;
   const styleBtn = document.createElement('button');
   styleBtn.type = 'button'; styleBtn.textContent = 'Style: Coastal'; styleBtn.hidden = true;
   const order = ['coastal', 'neon', 'crafted'];
@@ -190,6 +195,7 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
       styleBtn.hidden = true;
       end.hidden = !you?.isHost;
       if (pause) pause.disabled = !playing;
+      chart?.update(g.map, playing && g.phase === 'playing');
       $('controls').classList.toggle('spectator', !playing);
       const isLumen = role === 'stitch';
       $('identity').textContent = p ? (isLumen ? '☀️ LUMEN' : '🔔 TIDE') : '👁';
@@ -200,7 +206,7 @@ export function installControls(send, { pauseButton = false, onSwap = null, onVa
     stop() {
       if (stopped) return;
       reset(true); stopped = true; unprotect(); unbindGaps(); clearInterval(timer);
-      listeners.forEach((fn) => fn()); styleBtn.remove(); end.remove(); pause?.remove();
+      listeners.forEach((fn) => fn()); styleBtn.remove(); end.remove(); pause?.remove(); chart?.remove();
     },
   };
 }
