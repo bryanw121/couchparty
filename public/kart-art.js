@@ -75,7 +75,7 @@ var KA = (function () {
   function game(id) {
     if(id==='karaoke')return '<span class="cp-menu-art"><img alt="A microphone on a small stage" src="__KARAOKE_ART__" decoding="async"></span>';
     var cover=id==='volley'?'__VOLLEY_ART__':id==='coop'?'__COOP_ART__':id==='poker'?'__POKER_NIGHT_ART__':'__KART_COVER_ART__';
-    var alt=id==='volley'?'Beach volleyball court and players':id==='coop'?'Lumen, Tide, and Tempest-9 on the Clockwork Lighthouse pier':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
+    var alt=id==='volley'?'Beach volleyball court and players':id==='coop'?'Lumen and Tide lighting the lighthouse on Lantern Isle':id==='poker'?'Poker cards and chips':'Mario, Luigi and Peach racing in their 3D karts';
     var kind=id==='volley'?'volley':id==='coop'?'coop':id==='poker'?'poker':'kart';
     var ref=id==='coop'?'__KART_REF__':'__MENU_REF__';
     return '<span class="cp-menu-art"><img alt="'+alt+'" src="'+cover+'" decoding="async"><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-preview-src="/game-assets/public/menu-previews/'+kind+'.mp4?ref='+ref+'"></video></span>';

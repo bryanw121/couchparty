@@ -1,10 +1,14 @@
 import { createAdventure, cleanInput, setInput, setVariant, step, snapshot, compactFrame, adventureResults } from './coop-sim.js';
+import * as isle from './isle.js';
 
 export const meta = { id: 'coop', name: 'Lumen & Tide', min: 1, max: 2, blurb: 'Co-op adventure' };
-export const OPTIONS = { chapter: [1, 4, 2, 3] };
-export const DEFAULTS = { chapter: 1 };
+// People get Lantern Isle, the open world (isle.js). The earlier chapters are still here: to bring them back, put
+// chapter: [1, 4, 2, 3] in OPTIONS and chapter: 1 in DEFAULTS.
+export const OPTIONS = {};
+export const DEFAULTS = { chapter: 'isle' };
 
 export function start(ctx) {
+  if (ctx.settings?.chapter === 'isle') return isle.start(ctx);
   const s = createAdventure(ctx.players().slice(0, 2), ctx.settings?.chapter || 1, ctx.settings?.style || 'coastal');
   let stopped = false, last = performance.now(), nextBroadcast = last, lastEvent = -1, lastPhone = 0, accumulator = 0, resultsAt = null;
   const results = () => adventureResults(s);

@@ -49,7 +49,7 @@
     "test:kart-wrong-way": "node test/kart-wrong-way.mjs",
     "test:karaoke": "node test/karaoke-test.mjs && node test/karaoke-queue.mjs && node test/karaoke-menu.mjs",
     "test:join": "node test/join-recovery.mjs && node test/join-storage.mjs && node test/join-safari.mjs",
-    "test:coop": "node test/coop.mjs && node test/coop-fixes.mjs && node test/coop-puzzles.mjs"
+    "test:coop": "node test/coop.mjs && node test/coop-fixes.mjs && node test/coop-puzzles.mjs && node test/isle.mjs"
   },
   "keywords": [],
   "author": "",

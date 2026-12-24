@@ -90,7 +90,7 @@ export function createCoopAudio({ voiceUrl = null } = {}) {
   }
 
   async function loadAudioBuffer(id) {
-    if (!voiceUrl || !id || !ctx) return null;
+    if (!voiceUrl || !id || !ctx || !voiceUrl(id)) return null; // no address = this game doesn't use it
     if (bufCache.has(id)) return bufCache.get(id);
     if (bufPending.has(id)) return bufPending.get(id);
     const p = fetch(voiceUrl(id))

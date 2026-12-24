@@ -17,11 +17,19 @@ export async function getKaraokeTest(){
   if(karaokeCache.ref===ref&&karaokeCache.page)return karaokeCache.page;
   try{const response=await fetch(CDN+ref+'/web-dist/pages/karaoke-test.html');if(!response.ok)return WAIT('The karaoke test is loading…');const page=await response.text();karaokeCache={ref,page};return page;}catch{return WAIT('The karaoke test is loading…');}
 }
+let isleCache={ref:null,page:null};
 export async function getCoop(){
   const ref=String(process.env.PAGES_REF||'').trim();
   if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
   if(coopCache.ref===ref&&coopCache.page)return coopCache.page;
   try{const response=await fetch(CDN+ref+'/web-dist/pages/coop.html');if(!response.ok)return WAIT('Lumen & Tide is loading…');const page=await response.text();coopCache={ref,page};return page;}catch{return WAIT('Lumen & Tide is loading…');}
+}
+// Lantern Isle, the open world of Lumen & Tide (the TV's picture).
+export async function getIsle(){
+  const ref=String(process.env.PAGES_REF||'').trim();
+  if(!/^[0-9a-f]{7,40}$/.test(ref))return FALLBACK.tv;
+  if(isleCache.ref===ref&&isleCache.page)return isleCache.page;
+  try{const response=await fetch(CDN+ref+'/web-dist/pages/isle.html');if(!response.ok)return WAIT('Lumen & Tide is loading…');const page=await response.text();isleCache={ref,page};return page;}catch{return WAIT('Lumen & Tide is loading…');}
 }
 export async function getVolley(){
   const ref=String(process.env.PAGES_REF||'').trim();

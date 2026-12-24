@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createAdventure, setInput, setVariant, step, snapshot, compactFrame, currentObjective } from '../src/games/coop-sim.js';
 import { assetType } from '../src/assets.js';
 import { handleSocket } from '../src/game.js';
+import { start as startCoop } from '../src/games/coop.js';
 import { COOP_SFX_SPRITES } from '../web/coop-sfx-manifest.js';
 
 const advance = (s, n) => { for (let i = 0; i < n; i++) step(s, 1 / 60); };
@@ -113,15 +114,17 @@ const host = new Client(); host.input({ t: 'join', room, name: 'Bryan' });
 host.input({ t: 'pick', game: 'coop' });
 host.input({ t: 'start' });
 assert.equal(tv.state.s.phase, 'setup', 'coop opens setup screen');
-host.input({ t: 'set', game: 'coop', key: 'chapter', value: 2 });
 host.input({ t: 'deal' });
 assert.equal(tv.state.s.phase, 'game');
 assert.equal(tv.state.s.g.kind, 'coop');
-assert.equal(tv.state.s.g.chapter, 2);
+assert.equal(tv.state.s.g.world, 'isle', 'people get the open world');
 assert.equal(tv.state.s.g.players[1].bot, true, 'AI partner fills empty second slot');
 host.input({ t: 'quit' });
 assert.equal(tv.state.s.phase, 'final');
 host.close(); tv.close();
+// The earlier chapters still run in a room, so going back is a settings change in src/games/coop.js.
+const old = startCoop({ players: () => [{ id: 'p1', name: 'A' }], settings: { chapter: 2 }, broadcast() {}, toTv() {}, end() {} });
+assert.equal(old.pub().chapter, 2); assert.equal(old.pub().players[1].bot, true); old.stop();
 
 // 5. Verify built coop.html has zero unreplaced template tokens (e.g. __KART_REF__)
 const builtCoop = fs.readFileSync('web-dist/pages/coop.html', 'utf8');

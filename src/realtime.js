@@ -15,7 +15,7 @@ export class RelayOutbox{
     try{m=JSON.parse(body);}catch{}
     if(m?.c)channel+=':'+m.c;
     if(m?.d){try{m=JSON.parse(m.d);}catch{m=null;}}
-    if(m?.t==='volley:frame'||m?.t==='khud')key=channel+':'+m.t;
+    if(m?.t==='volley:frame'||m?.t==='khud'||(m?.t==='coop:frame'&&m.g?.world==='isle'))key=channel+':'+m.t;
     // Only merge movement while every action/button level is unchanged.
     if(m?.t==='kin')key=channel+':kin:'+JSON.stringify([m.g,m.b,m.d,m.i,m.a]);
     if(m?.t==='volley:input')key=channel+':volley:'+JSON.stringify([m.jump,m.spike,m.pass,m.set,m.hit,m.dive,m.reset]);
