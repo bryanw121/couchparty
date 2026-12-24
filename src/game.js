@@ -284,9 +284,9 @@ export function handleSocket(ws) {
     }
     // Introduces a phone's microphone to the TV (karaoke sound test); mic:audio is the backup for when they can't connect directly.
     if(m.t==='mic:audio'){
-      if(role!=='player'||room.players.get(pid)?.ws!==ws||typeof m.session!=='string'||m.session.length>64||typeof m.d!=='string'||m.d.length>3000||!(m.rate>=8000&&m.rate<=48000))return;
+      if(role!=='player'||room.players.get(pid)?.ws!==ws||typeof m.session!=='string'||m.session.length>64||typeof m.d!=='string'||m.d.length>3000||!(m.rate>=8000&&m.rate<=48000)||!Number.isSafeInteger(m.n)||m.n<0)return;
       const firstTv=karaokeTv(room);
-      if(firstTv&&!(firstTv.bufferedAmount>20000))send(firstTv,{t:'mic:audio',p:pid,session:m.session,rate:m.rate,d:m.d}); // late sound is worse than missing sound
+      if(firstTv&&!(firstTv.bufferedAmount>20000))send(firstTv,{t:'mic:audio',p:pid,session:m.session,n:m.n,rate:m.rate,d:m.d}); // late sound is worse than missing sound
       return;
     }
     if(m.t==='mic:signal'){
