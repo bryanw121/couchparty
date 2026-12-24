@@ -27,6 +27,7 @@ fs.writeFileSync('dist/play.html', mini(incLight(fs.readFileSync('public/play.ht
 fs.writeFileSync('dist/kart-art-review.html',mini(inc(fs.readFileSync('public/kart-art-review.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/kart-solo.html',mini(inc(fs.readFileSync('public/kart-solo.html','utf8')).replace('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('dist/phone-test.html',mini(inc(fs.readFileSync('public/phone-test.html','utf8')),'es2018'));
+fs.writeFileSync('dist/karaoke-test.html',mini(inc(fs.readFileSync('public/karaoke-test.html','utf8')),'es2018'));
 fs.writeFileSync('dist/volley.html',mini(inc(fs.readFileSync('public/volley.html','utf8')).replaceAll('__KART_REF__',kartRef),'es2018'));
 fs.writeFileSync('web-dist/kart-menu-art.js', kartMenuArt);
 fs.writeFileSync('dist/coop.html',mini(inc(fs.readFileSync('public/coop.html','utf8')).replaceAll('__KART_REF__',kartRef),'es2018'));
@@ -36,6 +37,7 @@ for (const n of ['tv', 'play']) fs.copyFileSync(`dist/${n}.html`, `web-dist/page
 fs.copyFileSync('dist/kart-art-review.html','web-dist/pages/kart-art-review.html');
 fs.copyFileSync('dist/kart-solo.html','web-dist/pages/kart-solo.html');
 fs.copyFileSync('dist/phone-test.html','web-dist/pages/phone-test.html');
+fs.copyFileSync('dist/karaoke-test.html','web-dist/pages/karaoke-test.html');
 fs.copyFileSync('dist/volley.html','web-dist/pages/volley.html');
 fs.copyFileSync('dist/coop.html','web-dist/pages/coop.html');
 await build({

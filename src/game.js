@@ -279,6 +279,17 @@ export function handleSocket(ws) {
       }
       return;
     }
+    // Introduces a phone's microphone to the TV (karaoke sound test); the voice itself never passes through here.
+    if(m.t==='mic:signal'){
+      if(typeof m.session!=='string'||!/^[a-zA-Z0-9_-]{8,64}$/.test(m.session)||!m.data||typeof m.data!=='object'||JSON.stringify(m.data).length>32000)return;
+      const signal={t:'mic:signal',session:m.session,kind:m.kind,data:m.data},firstTv=room.tvs.values().next().value;
+      if(role==='player'&&['offer','ice'].includes(m.kind)){
+        if(room.players.get(pid)?.ws===ws)send(firstTv,{...signal,p:pid});
+      }else if(role==='tv'&&ws===firstTv&&['answer','ice'].includes(m.kind)){
+        send(room.players.get(m.p)?.ws,signal);
+      }
+      return;
+    }
     // The TV's own pause screen can end a race, in case every phone is gone.
     if (role === 'tv' && m.t === 'quit') { if(room.paused&&room.phase==='game'&&room.selected==='kart'&&room.game)room.game.quit(); return; }
     if (role === 'tv' && m.t === 'tv:key') { if(!room.paused)tvKey(room, String(m.k)); return; }
