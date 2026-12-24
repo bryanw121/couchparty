@@ -6,9 +6,11 @@ import { createRelay } from './relay.js';
 import { route,phoneTestRedirect } from './routes.js';
 import { tvApi as memTvApi } from './httptv.js';
 import { gameAsset } from './assets.js';
+import { createSongs, useSongs } from './karaoke.js';
 
 // With Postgres on the branch, rooms work across server copies; otherwise everything stays in memory.
 const db = process.env.DATABASE_URL ? neonHttp(process.env.DATABASE_URL) : null;
+if (db) useSongs(createSongs({ key: process.env.YOUTUBE_API_KEY || '', sql: db, log: console.error }));
 const relay = db ? createRelay({ sql: db, game, log: console.error }) : null;
 const attach = relay ? relay.attach : game.handleSocket;
 const tvApi = relay ? relay.tvApi : memTvApi;

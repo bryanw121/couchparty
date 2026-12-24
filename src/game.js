@@ -4,6 +4,7 @@ import * as poker from './games/poker.js';
 import * as kart from './games/kart.js';
 import * as volley from './games/volley.js';
 import * as coop from './games/coop.js';
+import { songMessage, sendSongs } from './karaoke.js';
 import {wireFrame,controllerFrame,volatileSend} from './realtime.js';
 
 const GAMES = { poker, kart, volley, coop };
@@ -223,6 +224,7 @@ export function handleSocket(ws) {
       room.lastActive = Date.now();
       send(ws, { t: 'tv:room', code: room.code });
       broadcast(room);
+      sendSongs(room, send, ws);
       return;
     }
 
@@ -251,6 +253,7 @@ export function handleSocket(ws) {
       if (r.game && r.game.join) r.game.join(p);
       if (wasNew) makeCtx(r).fx('join', p.id);
       broadcast(r);
+      sendSongs(r, send, ws);
       return;
     }
 
@@ -288,6 +291,11 @@ export function handleSocket(ws) {
       }else if(role==='tv'&&ws===firstTv&&['answer','ice'].includes(m.kind)){
         send(room.players.get(m.p)?.ws,signal);
       }
+      return;
+    }
+    if (m.t.startsWith('song:')) {
+      const singer = role === 'player' ? room.players.get(pid) : null;
+      if (role === 'tv' ? ws === room.tvs.values().next().value : singer?.ws === ws) songMessage(room, singer, ws, m, send);
       return;
     }
     // The TV's own pause screen can end a race, in case every phone is gone.
@@ -331,7 +339,8 @@ export function handleSocket(ws) {
       if (p && p.ws === ws) {
         p.connected = false;
         p.ws = null;
-        if (room.phase === 'lobby') room.players.delete(pid);
+        // A karaoke singer whose phone slept keeps their color and their songs.
+        if (room.phase === 'lobby' && !room.songs) room.players.delete(pid);
         if (room.game && room.game.leave) room.game.leave(p);
       }
     }

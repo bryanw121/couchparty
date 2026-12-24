@@ -49,10 +49,14 @@
   }
   function videoId(text) {
     text = String(text || '').trim();
-    if (/^[\w-]{11}$/.test(text)) return text;
     var m = /(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{11})(?![\w-])/.exec(text);
     return m && /youtu\.?be/.test(text) ? m[1] : null;
   }
+  // Singers have no names to type: each phone is known by the color the room gave it.
+  var COLOR_NAMES = { '#FFC83D': 'Yellow', '#5EE6C8': 'Teal', '#8FB4FF': 'Blue', '#FF9F6B': 'Orange', '#FF7AB6': 'Pink', '#B79CFF': 'Purple', '#9BE36B': 'Green', '#F4F5FA': 'White' };
+  function el(tag, className, text) { var e = document.createElement(tag); if (className) e.className = className; if (text) e.textContent = text; return e; }
+  function who(song) { return COLOR_NAMES[song.color] || 'Singer'; }
+  function dot(song) { var d = el('i', 'dot'); d.style.background = song.color; return d; }
   function stayAwake() {
     if (!navigator.wakeLock || document.hidden) return;
     navigator.wakeLock.request('screen').catch(function () {});
@@ -60,11 +64,12 @@
 
   function tv() {
     $('tv').hidden = false;
-    var peers = {}, code = null, net, audio = null, yt = null, ytReady = null, songVolume = 70, playing = false, clapping = {}, last = '', pending = null, canPlay = false;
+    var peers = {}, code = null, net, audio = null, yt = null, ytReady = null, songVolume = 70, playing = false, clapping = {}, last = '', canPlay = false;
+    var queue = { now: null, next: [], turn: 0, paused: false }, current = null, loaded = null, making = false, waiting = false, card = null;
     $('tvDelay').hidden = !measure;
     function status(text) { $('tvStatus').textContent = text; }
     function singers() { return Object.keys(peers).filter(function (p) { return peers[p].element; }).length; }
-    function refresh() { var n = singers(); status(n ? n + (n === 1 ? ' mic' : ' mics') + ' on' : 'Waiting for a phone'); }
+    function refresh() { var n = singers(); status(!code ? 'Connecting…' : n ? n + (n === 1 ? ' mic' : ' mics') + ' on' : queue.now ? '' : 'Waiting for a phone'); }
     function drop(p) {
       var peer = peers[p]; if (!peer) return;
       delete peers[p]; delete clapping[p]; peer.pc.onconnectionstatechange = null; peer.pc.close();
@@ -121,38 +126,54 @@
     }
     function tell(text) { status(text); Object.keys(peers).forEach(function (p) { say(peers[p], { a: 'note', text: text }); }); }
     function say(peer, m) { if (peer.channel && peer.channel.readyState === 'open') peer.channel.send(JSON.stringify(m)); }
-    function load(id) {
-      if (!canPlay) { pending = id; tell('Press any key on the TV to turn on sound.'); return; }
-      tell('Loading song…');
-      loadYouTube().then(function () {
-        if (yt) { yt.loadVideoById(id); return; }
-        $('player').hidden = false; $('welcome').hidden = true;
-        var mount = document.createElement('div'); $('player').appendChild(mount);
-        var player = new window.YT.Player(mount, { videoId: id, width: '100%', height: '100%', playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin }, events: {
-          onReady: function () { yt = player; yt.setVolume(songVolume); $('tvCode').textContent = 'Room ' + code; showPlaying(); yt.playVideo(); },
-          onStateChange: function (e) { playing = e.data === 1 || e.data === 3; showPlaying(); if (e.data === 1) tell('Song playing'); else if (e.data === 2) tell(held ? 'Measuring delay…' : 'Song paused'); else if (e.data === 0) tell('Song finished'); },
-          onError: function (e) { tell(e.data === 101 || e.data === 150 ? 'That video only plays on YouTube. Try another one.' : 'That video didn\'t play (YouTube error ' + e.data + '). Try another one.'); }
-        } });
-      }).catch(function () { tell('This screen couldn\'t reach YouTube.'); });
+    // ---------- songs: the server keeps the queue, this screen plays it ----------
+    function show(q) {
+      queue = q; strip();
+      if (!q.now) { clearTimeout(card); card = null; current = null; waiting = false; if (yt) yt.pauseVideo(); screen('welcome'); refresh(); return; }
+      if (q.now.entry === current) return;
+      var between = current !== null; current = q.now.entry; clearTimeout(card); card = null;
+      if (!between) { start(); return; }
+      if (yt) yt.pauseVideo();
+      $('nextTitle').textContent = q.now.title; $('nextWho').textContent = ''; $('nextWho').appendChild(dot(q.now)); $('nextWho').appendChild(document.createTextNode(who(q.now) + ', you\'re on'));
+      screen('nextUp'); card = setTimeout(start, 5000); strip();
     }
+    function screen(id) { ['welcome', 'nextUp', 'player'].forEach(function (x) { $(x).hidden = x !== id; }); $('join').hidden = id === 'welcome'; }
+    function strip() {
+      var list = $('upList'); list.textContent = ''; $('upLabel').hidden = !queue.next.length; $('upLabel').textContent = card ? 'THEN' : 'NEXT';
+      queue.next.slice(0, 4).forEach(function (s) { var item = el('span'); item.appendChild(dot(s)); item.appendChild(document.createTextNode(s.title)); list.appendChild(item); });
+      $('tvPause').hidden = !queue.now || !!card; $('tvPause').textContent = queue.paused ? '▶ Play' : '⏸ Pause';
+    }
+    function start() {
+      card = null; if (!queue.now) return; strip();
+      if (!canPlay) { waiting = true; tell('Press any key on the TV to turn on sound.'); return; }
+      waiting = false; screen('player'); refresh();
+      if (yt) { loaded = current; yt.loadVideoById(queue.now.id); return; }
+      if (making) return; // the player loads whatever is current once it's ready
+      making = true;
+      loadYouTube().then(function () {
+        var mount = document.createElement('div'); $('player').appendChild(mount); var first = queue.now ? queue.now.id : undefined; loaded = current;
+        var player = new window.YT.Player(mount, { videoId: first, width: '100%', height: '100%', playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin }, events: {
+          onReady: function () { yt = player; making = false; yt.setVolume(songVolume); if (!queue.now || card) return; if (queue.now.id !== first) start(); else yt.playVideo(); },
+          onStateChange: function (e) {
+            if (card || loaded !== current) return;
+            if (e.data === 0) finished(); else if (e.data === 1 || e.data === 2) { playing = e.data === 1; if (!held) net.send({ t: 'song:playing', on: playing }); }
+          },
+          onError: function (e) { if (loaded !== current) return; tell('"' + queue.now.title + '" can\'t play here. Skipping it.'); setTimeout(finished, 2500, current); }
+        } });
+      }).catch(function () { making = false; tell('This screen couldn\'t reach YouTube.'); });
+    }
+    function finished(entry) { if (queue.now && (entry === undefined || entry === current)) net.send({ t: 'song:ended', turn: queue.turn }); }
     // Songs would bury the claps, so they stop while anyone measures.
     var held = false, tuneReady = null;
     function resume() { if (held && !Object.keys(clapping).length) { held = false; if (yt) yt.playVideo(); } }
-    function toggle() { if (!yt) return; held = false; if (playing) yt.pauseVideo(); else yt.playVideo(); }
-    function label(on) { return on ? '⏸ Pause' : '▶ Play'; }
-    function showPlaying() {
-      $('tvPause').hidden = !yt; $('tvPause').textContent = label(playing);
-      Object.keys(peers).forEach(function (p) { say(peers[p], { a: 'playing', on: playing, text: label(playing) }); });
-    }
+    function toggle() { if (!yt || !queue.now || card) return; held = false; if (playing) yt.pauseVideo(); else yt.playVideo(); }
     $('tvPause').onclick = toggle;
     document.addEventListener('keydown', function (e) { // space bar or a TV remote's play/pause key
       if (e.key === 'MediaPlayPause' || (e.key === ' ' && !/INPUT|BUTTON/.test(e.target.tagName))) { e.preventDefault(); toggle(); }
     });
     function command(p, m) {
       var peer = peers[p];
-      if (m.a === 'load' && videoId(m.id)) load(m.id);
-      else if (m.a === 'toggle') toggle();
-      else if (m.a === 'voice' && m.v >= 0 && m.v <= 300) { peer.voice = m.v; mixVoice(peer); }
+      if (m.a === 'voice' && m.v >= 0 && m.v <= 300) { peer.voice = m.v; mixVoice(peer); }
       else if (m.a === 'fx' && Object.prototype.hasOwnProperty.call(peer.fx, m.n)) { peer.fx[m.n] = m.on === true; mixVoice(peer); }
       else if (m.a === 'song' && m.v >= 0 && m.v <= 100) { songVolume = m.v; if (yt) yt.setVolume(m.v); }
       else if (m.a === 'clap') { if (m.on) { clapping[p] = 1; if (yt && playing) { held = true; yt.pauseVideo(); } } else { delete clapping[p]; resume(); } }
@@ -171,7 +192,6 @@
       peer.pc.ondatachannel = function (e) {
         peer.channel = e.channel;
         e.channel.onmessage = function (event) { var c; try { c = JSON.parse(event.data); } catch (err) { return; } if (c && peers[p] === peer) command(p, c); };
-        e.channel.onopen = function () { if (peers[p] === peer && yt) showPlaying(); };
         e.channel.onclose = function () { if (peers[p] === peer) drop(p); };
       };
       peer.pc.ontrack = function (e) {
@@ -186,9 +206,9 @@
     // Browsers stay silent until someone clicks or presses a key, unless they already trust the site. One press anywhere does it.
     function soundOn() {
       if (canPlay || audio.state !== 'running') return;
-      canPlay = true; $('sound').hidden = true; refresh(); if (yt) showPlaying();
-      Object.keys(peers).forEach(function (p) { if (peers[p].element) peers[p].element.play().catch(function () {}); say(peers[p], { a: 'note', text: 'You\'re on the TV. Sing!' }); });
-      if (pending) { var id = pending; pending = null; load(id); }
+      canPlay = true; $('sound').hidden = true; refresh();
+      Object.keys(peers).forEach(function (p) { if (peers[p].element) peers[p].element.play().catch(function () {}); say(peers[p], { a: 'note', text: '' }); });
+      if (waiting) start();
     }
     function unlock() { stayAwake(); if (!canPlay) audio.resume().then(soundOn); }
     function begin() {
@@ -201,7 +221,10 @@
         if (m.t === 'tv:room') {
           code = m.code; try { sessionStorage.setItem('karaokeRoom', code); } catch (e) {}
           var q = qrcode(0, 'L'); q.addData(location.origin + '/karaoke-test?room=' + code + (measure ? '&measure=1' : '')); q.make();
-          $('qr').src = q.createDataURL(8, 0); $('code').textContent = code; refresh();
+          $('qr').src = $('joinQr').src = q.createDataURL(8, 0); $('code').textContent = $('joinCode').textContent = code; refresh();
+          net.send({ t: 'song:hello', queue: queue });
+        } else if (m.t === 'songs') { show(m);
+        } else if (m.t === 'song:toggle') { toggle();
         } else if (m.t === 'mic:signal') {
           if (m.kind === 'offer') offer(m.p, m);
           else if (peers[m.p] && peers[m.p].session === m.session) applyRemote(peers[m.p], m).catch(function () {});
@@ -219,7 +242,6 @@
       else if (peer.slow === SLOW_SECONDS) say(peer, { a: 'note', text: 'Slow Wi-Fi: your voice is ' + Math.round(ms) + ' ms late. Move closer to the router.' });
     }
     begin();
-    $('songForm').onsubmit = function (e) { e.preventDefault(); var id = videoId($('tvSong').value); if (id) load(id); else status('That isn\'t a YouTube link.'); };
     setInterval(function () {
       Object.keys(peers).forEach(function (p) {
         var peer = peers[p]; if (!peer.receiver) return;
@@ -245,17 +267,21 @@
 
   function phone() {
     document.body.className = 'phone-surface'; $('phone').hidden = false;
-    var stream = null, audio = null, meter = null, peer = null, pid = null, wanted = null, joined = false, measuring = false, starting = false, retry = null;
+    var stream = null, audio = null, meter = null, peer = null, pid = null, joined = false, measuring = false, starting = false, retry = null;
     try { pid = sessionStorage.getItem('karaokePid:' + room); } catch (e) {}
     function status(text) { $('phoneStatus').textContent = text; }
+    function mic(text) { $('micText').textContent = text; }
     function say(m) { if (!peer || !peer.channel || peer.channel.readyState !== 'open') return false; peer.channel.send(JSON.stringify(m)); return true; }
     var net = connect(function () { return { t: 'join', room: room, name: 'Singer', pid: pid || undefined }; }, function (m) {
-      if (m.t === 'joined') { pid = m.pid; joined = true; try { sessionStorage.setItem('karaokePid:' + room, pid); } catch (e) {} if (stream && !peer) call(); }
+      if (m.t === 'joined') { pid = m.pid; joined = true; try { sessionStorage.setItem('karaokePid:' + room, pid); } catch (e) {} $('search').hidden = false; if (stream && !peer) call(); }
+      else if (m.t === 'songs') showQueue(m);
+      else if (m.t === 'song:results') showResults(m);
+      else if (m.t === 'song:added') added(m);
       else if (m.t === 'error') status('This code has expired. Scan the TV again.');
       else if (m.t === 'mic:signal' && peer && m.session === peer.session && m.data.full) micOff('All ' + m.data.full + ' mics are taken. Try again when someone stops.');
       else if (m.t === 'mic:signal' && peer && m.session === peer.session) applyRemote(peer, m).catch(function () {});
     }, function () { joined = false; });
-    function hangUp() { clearTimeout(retry); var old = peer; peer = null; if (old) { old.pc.onconnectionstatechange = null; clearTimeout(old.timer); old.pc.close(); } $('controls').hidden = true; $('playPause').hidden = true; }
+    function hangUp() { clearTimeout(retry); var old = peer; peer = null; if (old) { old.pc.onconnectionstatechange = null; clearTimeout(old.timer); old.pc.close(); } $('controls').hidden = true; }
     function again(text) { hangUp(); status(text); retry = setTimeout(function () { if (stream && !peer) call(); }, 4000); }
     function call() {
       if (!joined || !stream) return;
@@ -264,11 +290,10 @@
       function signal(kind, data) { if (peer === mine) net.send({ t: 'mic:signal', session: mine.session, kind: kind, data: data }); }
       mine.channel = mine.pc.createDataChannel('karaoke');
       mine.channel.onopen = function () {
-        if (peer !== mine) return; clearTimeout(mine.timer); $('controls').hidden = false; status('You\'re on the TV. Sing!');
+        if (peer !== mine) return; clearTimeout(mine.timer); $('controls').hidden = false; status('');
         say({ a: 'voice', v: Number($('voiceVol').value) }); say({ a: 'song', v: Number($('songVol').value) }); fxButtons.forEach(sendFx);
-        if (wanted) { say({ a: 'load', id: wanted }); wanted = null; }
       };
-      mine.channel.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.a === 'note' && !measuring) status(m.text); if (m.a === 'reset' && !measuring) { call(); return; } if (m.a === 'playing') { $('playPause').hidden = false; $('playPause').textContent = m.text; } };
+      mine.channel.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.a === 'note' && !measuring) status(m.text); if (m.a === 'reset' && !measuring) call(); };
       mine.channel.onclose = function () { if (peer === mine) again('Lost the TV. Reconnecting…'); };
       mine.pc.onicecandidate = function (e) { if (e.candidate) signal('ice', e.candidate.toJSON()); };
       mine.pc.onconnectionstatechange = function () { if (peer === mine && mine.pc.connectionState === 'failed') again('Can\'t reach the TV. Put this phone on the same Wi-Fi.'); };
@@ -280,19 +305,19 @@
     function micOff(text) {
       if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
       stream = null; meter = null; hangUp(); if (audio) { audio.close(); audio = null; }
-      $('mic').className = 'go'; $('mic').textContent = '🎤 Turn on mic'; $('level').firstElementChild.style.transform = 'scaleX(0)'; status(text || 'Mic is off.');
+      $('mic').className = 'go'; mic('🎤 Turn on mic'); $('level').firstElementChild.style.transform = 'scaleX(0)'; status(text || '');
     }
     function micOn() {
       if (starting) return;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status('This browser can\'t use the mic. Open the link in Safari or Chrome.'); return; }
       starting = true;
-      audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); audio.resume(); stayAwake();
+      audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); audio.resume().catch(function () {}); stayAwake();
       // The phone's call clean-up is off: it treats singing and music as noise, and it adds delay.
       navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, latency: { ideal: 0 } } }).then(function (s) {
         stream = s; starting = false; var track = s.getAudioTracks()[0]; try { track.contentHint = 'music'; } catch (e) {}
         track.onended = function () { micOff('The phone stopped the mic. Turn it on again.'); };
         meter = audio.createAnalyser(); meter.fftSize = 1024; audio.createMediaStreamSource(s).connect(meter);
-        $('mic').className = 'go live'; $('mic').textContent = '🎤 Mic is on'; draw(); call();
+        $('mic').className = 'go live'; mic('🎤 On'); draw(); call();
       }).catch(function (e) {
         starting = false; micOff(e && e.name === 'NotAllowedError' ? 'Allow the microphone for this site, then tap again.' : 'Couldn\'t open the mic. Close other apps using it.');
       });
@@ -303,23 +328,73 @@
       $('level').firstElementChild.style.transform = 'scaleX(' + Math.min(1, Math.sqrt(top)) + ')'; requestAnimationFrame(draw);
     }
     // Ask for the mic straight away, so allowing it is a singer's only tap.
-    document.addEventListener('pointerdown', function () { if (audio && audio.state === 'suspended') audio.resume(); }, true);
+    document.addEventListener('pointerdown', function () { if (audio && audio.state === 'suspended') audio.resume().catch(function () {}); }, true);
     $('clap').hidden = !measure; micOn();
     window.addEventListener('pagehide', function () { if (stream) micOff('Mic is off.'); });
     $('mic').onclick = function () { if (stream) micOff(); else micOn(); };
-    $('phoneSongForm').onsubmit = function (e) {
-      e.preventDefault(); var id = videoId($('phoneSong').value);
-      if (!id) { // in-app search would need a Google API key, so words open YouTube's own search
-        var words = $('phoneSong').value.trim(); if (!words) return;
-        window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(words + ' karaoke'), '_blank', 'noopener');
-        status('Pick a video, tap Share, copy the link, then paste it here.'); $('phoneSong').value = ''; return;
-      }
-      $('phoneSong').blur(); if (!say({ a: 'load', id: id })) wanted = id;
+    // ---------- finding and queueing songs ----------
+    var queue = { now: null, next: [], turn: 0 }, asked = '', tries = 0, slow = null, toastTimer = null, taken = {};
+    function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { $('toast').hidden = true; }, 2600); }
+    function clock(s) { var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
+    function row(tag, song, small, singer) {
+      var r = el(tag, 'song'), pic = el('span', 'pic'), name = el('span', 'name'), line = el('small');
+      pic.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + song.id + '/mqdefault.jpg)'; if (song.seconds) pic.appendChild(el('u', '', clock(song.seconds)));
+      if (singer) line.appendChild(dot(song)); line.appendChild(document.createTextNode(small));
+      name.appendChild(el('b', '', song.title)); name.appendChild(line); r.appendChild(pic); r.appendChild(name); return r;
+    }
+    function views() { var searching = !!asked; $('results').hidden = !searching; $('queue').hidden = searching || !queue.now; $('more').hidden = searching; $('clear').hidden = !asked && !$('songText').value; }
+    function say2(text) { clearTimeout(slow); var r = $('results'); r.textContent = ''; r.appendChild(el('p', 'source', text)); views(); }
+    function search(text) {
+      asked = text; $('results').textContent = ''; $('results').appendChild(el('div', 'spin')); views(); clearTimeout(slow);
+      slow = setTimeout(function () { say2('That took too long. Try again.'); }, 12000);
+      net.send({ t: 'song:search', q: text });
+    }
+    function showResults(m) {
+      if (m.q !== asked) return;
+      if (m.error === 'wait' && tries++ < 2) { setTimeout(function () { if (asked === m.q) net.send({ t: 'song:search', q: m.q }); }, 1100); return; }
+      if (m.error) { say2(m.error === 'limit' ? 'Today\'s searches are used up. Paste a YouTube link instead.' : m.error === 'off' ? 'Search isn\'t on yet. Paste a YouTube link instead.' : 'Search didn\'t work. Try again.'); return; }
+      if (!m.songs.length) { say2('No songs found. Try other words.'); return; }
+      clearTimeout(slow); var r = $('results'); r.textContent = '';
+      m.songs.forEach(function (song) {
+        var b = row('button', song, song.channel); b.type = 'button'; b.dataset.id = song.id; b.appendChild(el('span', 'do', '+'));
+        b.onclick = function () { if (taken[song.id]) return; taken[song.id] = true; net.send({ t: 'song:add', id: song.id }); };
+        r.appendChild(b);
+      });
+      var source = el('p', 'source', '▶ Results from YouTube · '), terms = el('a', '', 'Terms'), privacy = el('a', '', 'Privacy');
+      terms.href = 'https://www.youtube.com/t/terms'; privacy.href = 'https://policies.google.com/privacy'; terms.target = privacy.target = '_blank'; terms.rel = privacy.rel = 'noopener';
+      source.appendChild(terms); source.appendChild(document.createTextNode(' · ')); source.appendChild(privacy); r.appendChild(source);
+    }
+    function added(m) {
+      if (m.error) { delete taken[m.id]; toast(m.error === 'full' ? 'You have 5 songs waiting. Sing one first.' : 'That video can\'t play here. Try another.'); return; }
+      [].forEach.call(document.querySelectorAll('#results .song'), function (b) { if (b.dataset.id === m.id) { b.classList.add('done'); b.lastElementChild.textContent = '✓'; } });
+      var n = m.place + 1, end = n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+      toast(m.place ? 'Added. You\'re ' + n + end + '.' : 'Added. You\'re up!');
+    }
+    function showQueue(q) {
+      queue = q; var list = $('queue'); list.textContent = ''; views(); if (!q.now) return;
+      function mine(s) { return s.p === pid ? 'You' : who(s); }
+      function button(text, act) { var b = el('button', 'plain', text); b.type = 'button'; b.onclick = act; return b; }
+      list.appendChild(el('h2', '', 'Now')); list.appendChild(row('div', q.now, mine(q.now), true));
+      var keys = el('div', 'row');
+      keys.appendChild(button(q.paused ? '▶ Play' : '⏸ Pause', function () { net.send({ t: 'song:toggle' }); }));
+      keys.appendChild(button('⏭ Skip', function () { net.send({ t: 'song:skip', turn: q.turn }); })); list.appendChild(keys);
+      if (q.next.length) list.appendChild(el('h2', '', 'Next'));
+      q.next.forEach(function (s) {
+        var r = row('div', s, mine(s), true);
+        if (s.p === pid) { var x = el('button', 'do', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + s.title); x.onclick = function () { net.send({ t: 'song:remove', entry: s.entry }); }; r.appendChild(x); }
+        list.appendChild(r);
+      });
+    }
+    function clear() { clearTimeout(slow); asked = ''; $('songText').value = ''; views(); }
+    $('clear').onclick = clear; $('songText').oninput = function () { if (!this.value) clear(); else views(); };
+    $('search').onsubmit = function (e) {
+      e.preventDefault(); var text = $('songText').value.trim(), id = videoId(text); if (!text) return;
+      $('songText').blur(); taken = {}; tries = 0;
+      if (id) { clear(); net.send({ t: 'song:add', id: id }); } else if (text.length < 2) toast('Type a little more.'); else search(text.slice(0, 80));
     };
     var fxButtons = [].slice.call(document.querySelectorAll('[data-fx]'));
     function sendFx(b) { say({ a: 'fx', n: b.dataset.fx, on: b.getAttribute('aria-pressed') === 'true' }); }
     fxButtons.forEach(function (b) { b.onclick = function () { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); sendFx(b); }; });
-    $('playPause').onclick = function () { say({ a: 'toggle' }); };
     $('voiceVol').oninput = function () { say({ a: 'voice', v: Number(this.value) }); };
     $('songVol').oninput = function () { say({ a: 'song', v: Number(this.value) }); };
     function clapTest() {
