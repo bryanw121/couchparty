@@ -12,6 +12,7 @@ import { createMap } from './map.js';
 import { createTour } from './tour.js';
 import { makeIsle } from '../../src/games/isle-map.js';
 import { ICON, TINT } from './icons.js';
+import { createOpening } from './opening.js';
 import { createFeed } from '../../src/games/isle-wire.js';
 (async () => {
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), damp = THREE.MathUtils.damp, clamp = THREE.MathUtils.clamp;
@@ -29,9 +30,10 @@ g.setQuality(qs.get('q') || (touch ? 'med' : 'high'));
 const fit = () => g.size(innerWidth, innerHeight); addEventListener('resize', fit); fit();
 
 // ===== game =====
+const opening = createOpening(fx);
 const s0 = makeIsle(), ME = 'me', TWO = 'two';
 let s, tour, mode = 'demo', me = 0, wonT = 0;
-function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createIsle(m === 'two' ? [{ id: ME }, { id: TWO }] : who ? [null, { id: ME }] : [{ id: ME }, null]); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); found.clear(); gifts(); openChart(false); cam.cut = true; cam.yaw = cam.tilt = 0; cam.intro = 1; focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; seen.saves = [0, 0]; lastKept = ''; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
+function start(m, who = 0) { mode = m; me = who; wonT = 0; s = createIsle(m === 'two' ? [{ id: ME }, { id: TWO }] : who ? [null, { id: ME }] : [{ id: ME }, null]); tour = createTour(who ? 'patch' : 'stitch'); map.reset(s.level); found.clear(); gifts(); openChart(false); cam.cut = true; cam.yaw = cam.tilt = 0; cam.intro = m === 'demo' ? 1 : 0; if (m === 'demo') opening.stop(); else opening.start(); focus.t = 0; stars = -1; seen.fx = { ...s.fx }; seen.falls = [0, 0]; seen.saves = [0, 0]; lastKept = ''; document.body.dataset.mode = m; document.body.dataset.me = who; $('end').hidden = true; }
 function swap() { if (mode !== 'solo') return; const a = s.players[me], b = s.players[1 - me]; [a.id, b.id] = [b.id, a.id]; [a.bot, b.bot] = [b.bot, a.bot]; me = 1 - me; document.body.dataset.me = me; focusT = 0.8; }
 
 // ===== input: thumb stick and buttons, or keyboard =====
@@ -63,7 +65,7 @@ let kept = null, lastKept = '', keepT = 0;
 const progress = (d) => d.lit.length + d.chests.length + d.stars.length;
 function keep(force) { if (mode === 'demo') return; const d = { ...saveIsle(s), mode, me }, k = JSON.stringify([d.lit, d.chests, d.stars.length, d.won]); if (!progress(d) || (!force && k === lastKept)) return; lastKept = k; kept = d; writeSave(d); }
 function offer() { $('go').hidden = !kept; }
-$('go').onclick = () => { const d = kept; begin(d.mode === 'two' && !touch ? 'two' : 'solo', d.me ? 1 : 0); loadIsle(s, d); gifts(); seen.fx = { ...s.fx }; seenVictory.v = !!d.won; cam.intro = 0; cam.cut = true; };
+$('go').onclick = () => { const d = kept; begin(d.mode === 'two' && !touch ? 'two' : 'solo', d.me ? 1 : 0); loadIsle(s, d); gifts(); seen.fx = { ...s.fx }; seenVictory.v = !!d.won; opening.stop(); cam.cut = true; };
 readSave().then((d) => { if (d && progress(d)) { kept ||= d; offer(); } });
 addEventListener('pagehide', () => keep(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(true); });
 // a graphics reset (sleeping laptop, driver hiccup) loses the picture's light maps: keep the game and draw afresh
@@ -78,7 +80,7 @@ function drawHint(h, hold, k) { const x = h.c, col = h.i ? '#58d8f5' : '#ffc44d'
   if (h.i) { x.beginPath(); x.moveTo(64, 32); x.bezierCurveTo(92, 66, 90, 92, 64, 92); x.bezierCurveTo(38, 92, 36, 66, 64, 32); x.fill(); } else { x.beginPath(); x.arc(64, 64, 14, 0, 7); x.fill(); for (let i = 0; i < 8; i++) { const a = i * 0.785; x.beginPath(); x.moveTo(64 + Math.cos(a) * 22, 64 + Math.sin(a) * 22); x.lineTo(64 + Math.cos(a) * 31, 64 + Math.sin(a) * 31); x.stroke(); } }
   x.lineWidth = 8; if (hold) { x.beginPath(); x.arc(64, 64, 54, -1.571, -1.571 + Math.min(1, k * 1.5) * 6.283); x.stroke(); } else { x.globalAlpha = 1 - k; x.beginPath(); x.arc(64, 64, 38 + k * 22, 0, 7); x.stroke(); x.globalAlpha = 1; } h.t.needsUpdate = true; }
 const mark = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.9, 1.1), depthTest: false, transparent: true })); mark.renderOrder = 19; g.scene.add(mark);
-function hints(dt) { const o = mode === 'demo' ? null : currentObjective(s), t = uTime.value; mark.visible = !!o; if (o) { mark.position.set(o.x, o.y + 0.3 + Math.sin(t * 3) * 0.12, o.z); mark.rotation.y = t * 2; }
+function hints(dt) { const o = mode === 'demo' || !opening.hud ? null : currentObjective(s), t = uTime.value; mark.visible = !!o; if (o) { mark.position.set(o.x, o.y + 0.3 + Math.sin(t * 3) * 0.12, o.z); mark.rotation.y = t * 2; }
   for (const h of hint) { const p = s.players[h.i], hold = o && (o.action === 'PRISM' || o.action === 'BEAM'), mine = o && o.action !== 'GO' && (o.who === 'both' || o.who === (h.i ? 'tide' : 'lumen')) && !(p.lance || p.prism) && p.grounded && !p.bot; h.a = damp(h.a, mine ? 1 : 0, 7, dt); h.m.material.opacity = h.a; h.m.visible = h.a > 0.02; if (!h.m.visible) continue; h.m.position.set(p.x, p.y + 2.5 + Math.sin(t * 2.5) * 0.05, p.z); drawHint(h, hold, (t % 1.4) / 1.4); } }
 
 // ===== camera =====
@@ -98,8 +100,9 @@ function camera(dt, c) {
   from.set(h.x, h.y + 1.2, h.z); while (up < 0.84) { const q = P(base + up, dist); if (clearTo(from, q) >= 1 && landClear(from, q)) break; up += 0.12; } cam.lift = damp(cam.lift, up, 2.6, dt); eye.copy(P(base + cam.lift, dist)); const T = spot.clone();
   if (c.done) { const k = clamp(wonT / 3.5, 0, 1), e = k * k * (3 - 2 * k), o = uTime.value * 0.05; T.lerp(V(28, 15.5, -44), e); eye.lerp(V(16 + Math.sin(o) * 5, 15, -10 + (portrait - 1) * 20), e); }
   else if (focus.t > 0) { focus.t -= dt; const u = 1 - focus.t / focus.dur, e = Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.7; T.lerp(focus.p, e * (focus.far ? 0.75 : 0.3)); if (focus.far) eye.lerp(V(focus.p.x - 6, focus.p.y + 6, focus.p.z + focus.far * portrait), e * 0.75); }
-  if (cam.intro > 0) { // opens high over the whole isle, then swoops down to the heroes; moving cuts it short
-    const moving = mode !== 'demo' && s.players.some((p) => !p.bot && (p.orb || Math.hypot(p.vx, p.vz) > 1)); cam.intro = Math.max(0, cam.intro - dt / (moving ? 1.2 : 5)); const k = cam.intro, e = k * k * (3 - 2 * k); T.lerp(V(2, 2, -26), e); eye.lerp(V(-30 + (1 - k) * 26, 47, 72 + (portrait - 1) * 40), e); }
+  if (opening.on) opening.frame(eye, T, s.players, portrait);
+  else if (cam.intro > 0) { // the picture behind the menu opens high over the whole isle, then swoops down to the heroes
+    cam.intro = Math.max(0, cam.intro - dt / 5); const k = cam.intro, e = k * k * (3 - 2 * k); T.lerp(V(2, 2, -26), e); eye.lerp(V(-30 + (1 - k) * 26, 47, 72 + (portrait - 1) * 40), e); }
   if (cam.cut) { g.cut = true; cam.p.copy(eye); cam.t.copy(T); cam.pv.set(0, 0, 0); cam.cut = false; }
   // flying across the isle together: a tighter camera, so the pair stays in the picture
   cam.rush = damp(cam.rush, a.orb && b.orb ? 2.2 : 1, a.orb && b.orb ? 8 : 2, dt); const r = cam.rush;
@@ -143,7 +146,8 @@ function onHero(e, h, k) { const p = h.holder.position;
   if (e === 'jump') say('jump'); if (e === 'flip') { say('jump'); fx.burst(p.x, p.y + 0.5, p.z, 16, 2, h.i ? { ...fx.water, life: 0.5 } : { ...fx.spark, life: 0.6, size: 0.06 }); } }
 
 const A = V(), B = V(), prevY = [0, 0]; let geyserOn = 0, beamHum = 0;
-function draw(dt) {
+function draw(dt, real = dt) { // `real` keeps the opening on time on a slow screen, where dt is capped
+  const moving = s.players.some((p) => !p.bot && (p.orb || Math.hypot(p.vx, p.vz) > 1)), unstage = opening.on ? opening.stage(s.players, real, moving, say, (i) => { heroes.list[i].cheerT = 1.5; }) : null; document.body.classList.toggle('opening', !opening.hud);
   const c = combosOut(s); uTime.value += dt; const t = uTime.value; map.cx = cam.t.x; map.cz = cam.t.z;
   s.players.forEach((p, i) => { uHeroes.value[i].set(p.x, p.y, p.z); map.hv[i].set(p.vx, p.vy, p.vz);
     if (p.y < SEA + 0.2 && prevY[i] >= SEA + 0.2) { fx.splash(p.x, p.z); say('wave'); } prevY[i] = p.y;
@@ -170,7 +174,7 @@ function draw(dt) {
   if (c.done) { wonT += dt; if (Math.random() < dt * 9) { const h = Math.random(); fx.burst(28 + (Math.random() - 0.5) * 20, 18 + Math.random() * 7, -42 + Math.random() * 6, 46, 5.5, { ...fx.hueCol(h, 1.9), life: 1.5, size: 0.11, g: 4 }, 0.6); } if (wonT > 5 && mode !== 'demo' && !feed) $('end').hidden = false; if (wonT > 9 && mode === 'demo') start('demo'); }
   if (mode === 'demo' && s.time > 120) start('demo');
   const dusk = map.dusk; g.uDusk.value = dusk; g.renderer.toneMappingExposure = 0.85 - dusk * 0.36; g.sun.intensity = 3.2 - dusk * 1.7; g.scene.fog.color.setRGB(0.58 - dusk * 0.36, 0.49 - dusk * 0.27, 0.39 - dusk * 0.08);
-  map.update(dt, c); fx.update(dt, c, s); hints(dt); tally(c); if (mode !== 'demo') chart(dt, c); camera(dt, c); g.render(dt);
+  map.update(dt, c); fx.update(dt, c, s); unstage?.(); hints(dt); tally(c); if (mode !== 'demo') chart(dt, c); camera(dt, c); g.render(dt);
   if (geyserOn) geyserOn = 0; focusT -= dt;
 }
 const seenVictory = { v: false };
@@ -199,7 +203,7 @@ if (FILM) {
   window.advance = (n, drawIt = true) => { for (let i = 0; i < n; i++) tickSim(); if (drawIt) draw(n / 60); };
   window.skip = (sec) => { for (let i = 0; i < sec * 15; i++) { for (let k = 0; k < 4; k++) tickSim(); const r = g.render; g.render = () => {}; draw(4 / 60); g.render = r; } };
   window.state = () => ({ t: s.time, phase: s.phase, p: s.players.map((p) => [p.x, p.y, p.z, p.facing]) }); window.ghosts = (x0, x1, z0, z1, st) => { const R = new THREE.Raycaster(), out = [], ms = []; R.layers.enableAll(); g.scene.traverse((o) => { if (o.isMesh && o.visible && o.frustumCulled !== false && !o.material.transparent && !o.isSkinnedMesh && !(o.material.alphaTest > 0)) ms.push(o); }); for (let x = x0; x <= x1; x += st) for (let z = z0; z <= z1; z += st) for (const lv of [60, 5.5, 2.5]) { const q = groundAt(s.level, x, z, lv); if (!q || solidAt(s.level, x, z, q.top + 0.2)) continue; R.set(new THREE.Vector3(x, q.top + 1.1, z), new THREE.Vector3(0, -1, 0)); R.far = 0.75; const h = R.intersectObjects(ms, false)[0]; if (h) out.push([x.toFixed(1), (q.top).toFixed(1), z.toFixed(1), (h.point.y - q.top).toFixed(2)]); if (lv === 60 && q.top < 2.6) break; } return out; };
-window.landY = landAt; window.camYaw = (v) => { cam.yaw = v; cam.cut = true; }; window.camHead = () => cam.head; window.camSnap = () => { cam.intro = 0; cam.cut = true; }; window.g = g; window.begin = begin; window.pad = pad; window.S = () => s; window.THREE_ = THREE;
+window.landY = landAt; window.camYaw = (v) => { cam.yaw = v; cam.cut = true; }; window.camHead = () => cam.head; window.camSnap = () => { cam.intro = 0; opening.stop(); cam.cut = true; }; window.g = g; window.begin = begin; window.pad = pad; window.S = () => s; window.THREE_ = THREE;
   $('menu').hidden = !qs.has('menu');
 } else {
   const saved = (() => { try { return sessionStorage.getItem('isle-quality'); } catch { return null; } })(), keepLevel = () => { try { sessionStorage.setItem('isle-quality', g.level); } catch { /* private window */ } };
@@ -208,7 +212,7 @@ window.landY = landAt; window.camYaw = (v) => { cam.yaw = v; cam.cut = true; }; 
   if (!qs.has('q')) {
     const gl = g.renderer.getContext(), px = new Uint8Array(4), done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), cost = (level) => { g.setQuality(level); for (let i = 0; i < 2; i++) draw(1 / 60); done(); const t0 = performance.now(); for (let i = 0; i < 4; i++) { draw(1 / 60); done(); } return (performance.now() - t0) / 4; };
     if (ORDER.includes(saved)) g.setQuality(saved); else { const med = cost('med'); if (med < 8) { if (cost('high') > 15) g.setQuality('med'); } else if (med > 20) { const low = cost('low'); if (low > 26) g.setQuality('min'); } }
-    cam.intro = 1; cam.cut = true;
+    if (TV) opening.start(); else cam.intro = 1; cam.cut = true;
   }
   if (TV) { seen.fx = { ...s.fx }; parent.postMessage({ t: 'coop:ready' }, location.origin); }
   let last = performance.now(), acc = 0, slow = 0, n = 0;
@@ -216,9 +220,9 @@ window.landY = landAt; window.camYaw = (v) => { cam.yaw = v; cam.cut = true; }; 
     const raw = Math.max(0, (now - last) / 1000), dt = Math.min(raw, 0.05); last = now; // the first picture can be stamped before `last`
     if (feed) { audio.updateFluid({ paused }); if (paused) { g.render(0); return; } tickRoom(Math.min(raw, 1)); }
     else { acc += dt; let k = 0; while (acc >= 1 / 60 && k++ < 4) { tickSim(); acc -= 1 / 60; } if (acc > 0.1) acc = 0; }
-    draw(dt);
+    draw(dt, Math.min(raw, 0.25));
     // step down a level when frames run long, and remember it for the next round
-    if (cam.intro > 0) n = 0; if (++n > 90 && raw < 0.5 && !qs.has('q')) { slow = slow * 0.97 + raw * 0.03; if (slow > 0.024) { const i = ORDER.indexOf(g.level); if (i < ORDER.length - 1) { g.setQuality(ORDER[i + 1]); keepLevel(); } n = 0; slow = 0.016; } } else if (n <= 90) slow = 0.016; });
+    if (cam.intro > 0 || opening.on) n = 0; if (++n > 90 && raw < 0.5 && !qs.has('q')) { slow = slow * 0.97 + raw * 0.03; if (slow > 0.024) { const i = ORDER.indexOf(g.level); if (i < ORDER.length - 1) { g.setQuality(ORDER[i + 1]); keepLevel(); } n = 0; slow = 0.016; } } else if (n <= 90) slow = 0.016; });
 }
-$('loading').remove(); document.body.classList.add('ready'); window.ready = true; window.isleState = () => ({ level: g.level, at: s.players.map((p) => [p.x, p.y, p.z]), camera: cam.p.toArray(), time: s.time });
+{ const l = $('loading'); l.classList.add('gone'); setTimeout(() => l.remove(), 900); } document.body.classList.add('ready'); window.ready = true; window.isleState = () => ({ level: g.level, at: s.players.map((p) => [p.x, p.y, p.z]), camera: cam.p.toArray(), time: s.time });
 })().catch((e) => { console.error(e); const box = document.getElementById('loading'); if (box) box.textContent = window.WebGL2RenderingContext ? 'Could not load. Check the internet and try again.' : 'This screen can\u2019t show 3D games.'; });
